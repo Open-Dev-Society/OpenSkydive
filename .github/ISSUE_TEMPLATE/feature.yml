@@ -1,0 +1,21 @@
+name: Suggest a workflow
+description: Describe a task you want to complete by voice or text.
+title: "[Workflow] "
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: What would you say and which app would you use?
+      description: Use fictitious names and example data.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: How should OpenSkydive know the task is complete?
+    validations:
+      required: true
+  - type: textarea
+    id: review
+    attributes:
+      label: Where should it pause for review?

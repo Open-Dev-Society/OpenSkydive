@@ -1,0 +1,624 @@
+import ApplicationServices
+import SwiftUI
+
+@MainActor final class Session: ObservableObject {
+  let models = Profiles()
+  let voice = Voice()
+  let picker = WindowShare()
+  @Published var attachment: Attachment?
+  @Published var screenGranted = CGPreflightScreenCaptureAccess()
+  @Published var screenSetup = false
+  @Published var readWindowText = UserDefaults.standard.bool(forKey: "readWindowText") {
+    didSet { UserDefaults.standard.set(readWindowText, forKey: "readWindowText") }
+  }
+  @Published var helperRead = false
+  var checkingHelper = false
+  func checkHelper() {
+    guard !checkingHelper else { return }
+    checkingHelper = true
+    Task {
+      helperRead = await Desktop.helperGranted()
+      checkingHelper = false
+      UserDefaults.standard.set(helperRead, forKey: "helperRead")
+
+    }
+  }
+  let web = WebWindow()
+  var speechTask: Task<Void, Never>?
+  @Published var speaking = false
+  @Published var speechMode =
+    SpeechMode(rawValue: UserDefaults.standard.string(forKey: "speechMode") ?? "") ?? .off
+  {
+    didSet {
+      UserDefaults.standard.set(speechMode.rawValue, forKey: "speechMode")
+      if speechMode == .off { silence(resume: true) }
+    }
+  }
+  @Published var browserHelp = false
+  var lastWebsite: URL?
+
+  func connectedWindow() {
+    let url = lastWebsite ?? URL(string: "https://www.google.com/")!
+    interrupt()
+    mute()
+    browserHelp = false
+    answer = ""
+    status = "Connecting Vivaldi"
+    work = Task {
+      do {
+        try await web.open(url)
+        let (_, items) = try await web.snapshot()
+        try Task.checkCancellation()
+        answer =
+          "Separate Vivaldi window connected. Found " + String(items.count)
+          + " controls. You can now give a page command."
+      } catch {
+        guard !Task.isCancelled else { return }
+        answer = error.localizedDescription
+      }
+      status = ""
+      expanded = true
+      work = nil
+    }
+  }
+  @Published var draft = ""
+  @Published var answer = ""
+  @Published var status = ""
+  @Published var listening = false
+  @Published var transcript = ""
+  @Published var level = 0.0
+  @Published var review = ""
+  @Published var expanded = true
+  @Published var focus = UUID()
+  @Published var accessNeeded = false
+  @Published var permissions = AccessState.live
+  var history: [String] = []
+  var previous: Profile?
+  var inFlight: [String] = []
+  var hide: () -> Void = {}
+  var resign: () -> Void = {}
+  var marker: (CGPoint?, String) -> Void = { _, _ in }
+  var settings: () -> Void = {}
+  var work: Task<Void, Never>?
+  var spokenLaunch: String?
+  var preferredBrowser: String?
+  @Published var lastRequest = ""
+  @Published var strictReview = UserDefaults.standard.bool(forKey: "strictReview") {
+    didSet { UserDefaults.standard.set(strictReview, forKey: "strictReview") }
+  }
+  func editLast() {
+    stop()
+    draft = lastRequest
+    typeMode()
+  }
+  var quiet: Task<Void, Never>?
+  var authorization: CheckedContinuation<Bool, Never>?
+  var busy: Bool { !status.isEmpty }
+  var active: Bool { busy || listening || speaking }
+  var label: String { speaking ? "Speaking" : busy ? status : "Listening" }
+  var width: CGFloat {
+    if attachment != nil || expanded || accessNeeded || !answer.isEmpty || !review.isEmpty {
+      return 380
+    }
+    if !transcript.isEmpty { return 308 }
+    return min(314, max(104, CGFloat(label.count) * 7.7 + 52))
+  }
+  var height: CGFloat {
+    var value: CGFloat = 70
+    if active { value += 34 }
+    if !transcript.isEmpty { value += 32 }
+    if attachment != nil { value += 98 }
+    if screenSetup { value += 166 } else if accessNeeded { value += 191 }
+    if !answer.isEmpty { value += 110 }
+    if !review.isEmpty { value += 146 }
+    if expanded { value += 50 }
+    return value
+  }
+  func typeMode() {
+    mute()
+    expanded = true
+    focus = UUID()
+  }
+  func toggleVoice() {
+    silence()
+    if listening {
+      typeMode()
+      return
+    }
+    answer = ""
+    accessNeeded = false
+    expanded = false
+    startListening()
+  }
+  func startListening() {
+    listening = true
+    Task { [self] in
+      do {
+        try await voice.begin(
+          receive: { [weak self] text, final in self?.hear(text, final: final) },
+          level: { [weak self] volume in self?.level = volume },
+          failed: { [weak self] error in self?.speechError(error) })
+      } catch { if listening { speechError(error.localizedDescription) } }
+    }
+  }
+  func speechError(_ error: String) {
+    mute()
+    answer = error
+    expanded = true
+  }
+  func mute() {
+    silence()
+    quiet?.cancel()
+    spokenLaunch = nil
+    voice.stop()
+    listening = false
+    transcript = ""
+    level = 0
+  }
+  func hear(_ text: String, final: Bool) {
+    guard listening else { return }
+    let clean = text.lowercased().trimmingCharacters(in: .punctuationCharacters.union(.whitespaces))
+    if ["stop", "cancel", "stop now", "stop skydive"].contains(clean) {
+      stop()
+      return
+    }
+    guard !clean.isEmpty else { return }
+    // Start only a complete, recognized app-launch clause before dictation ends.
+    if attachment == nil, spokenLaunch == nil, !busy, let join = clean.range(of: " and "),
+      let launch = Step.quick(String(clean[..<join.lowerBound]))
+    {
+      spokenLaunch = launch.value
+      submit("Open " + launch.value)
+    }
+    transcript = text
+    quiet?.cancel()
+    quiet = Task {
+      if !final {
+        let delay = Step.quick(text) == nil ? 1.55 : 0.98
+        try? await Task.sleep(for: .seconds(delay))
+      }
+      guard !Task.isCancelled, listening else { return }
+      voice.stop()
+      transcript = ""
+      if !review.isEmpty && ["allow once", "approve"].contains(clean) {
+        approve(true)
+      } else if let launched = spokenLaunch,
+        let join = text.range(of: " and ", options: .caseInsensitive),
+        Step.quick(String(text[..<join.lowerBound]))?.value == launched
+      {
+        submit(String(text[join.upperBound...]))
+      } else {
+        submit(text)
+      }
+      spokenLaunch = nil
+      if listening { startListening() }
+    }
+  }
+  func approve(_ ok: Bool) {
+    review = ""
+    authorization?.resume(returning: ok)
+    authorization = nil
+    resign()
+  }
+  func interrupt() {
+    silence()
+    work?.cancel()
+    work = nil
+    approve(false)
+    marker(nil, "")
+    status = ""
+  }
+  func stop() {
+    inFlight = []
+    screenSetup = false
+    attachment = nil
+    interrupt()
+    mute()
+    expanded = true
+    answer = ""
+    accessNeeded = false
+  }
+  func submit(_ raw: String) {
+    let query = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !query.isEmpty else { return }
+    if query.lowercased() == "stop" {
+      stop()
+      return
+    }
+    interrupt()
+    browserHelp = false
+    screenSetup = false
+    if !listening { draft = "" }
+    answer = ""
+    accessNeeded = false
+    expanded = false
+    let profile = models.current
+    let snapshot = attachment
+    attachment = nil
+    if previous != profile {
+      history.removeAll()
+      previous = profile
+    } else if !inFlight.isEmpty {
+      history = Array(
+        (history + inFlight + ["User interrupted. Follow the new request."]).suffix(12))
+    }
+    inFlight = []
+    if snapshot == nil && query.lowercased() == "clear" {
+      lastRequest = ""
+      preferredBrowser = nil
+      lastWebsite = nil
+      history.removeAll()
+      stop()
+      return
+    }
+    lastRequest = query
+    status = "Thinking"
+    inFlight = ["Previous request: " + query]
+    work = Task {
+      do {
+        try await Task.sleep(for: .milliseconds(140))
+        let result: String
+        if let snapshot {
+          result = try await describe(snapshot, query: query, profile: profile)
+        } else {
+          result = try await run(query, profile: profile)
+        }
+        try Task.checkCancellation()
+        if snapshot == nil && LocalRequest.parse(query) == nil {
+          history += ["User: " + query, "Assistant: " + result]
+        }
+        history = Array(history.suffix(12))
+        answer = result
+      } catch {
+        guard !Task.isCancelled else { return }
+        answer = error.localizedDescription
+        refreshPermissions()
+        if answer == Native.access && !permissions.read {
+          answer =
+            "I couldn’t interact with that app. Check Device Control in the OpenSkydive menu."
+        }
+      }
+      inFlight = []
+      status = ""
+      expanded = !listening
+      work = nil
+      if transcript.isEmpty && spokenLaunch == nil
+        && (speechMode == .always || (speechMode == .voice && listening))
+      {
+        readReply()
+      }
+    }
+  }
+  func run(_ query: String, profile: Profile) async throws -> String {
+    var query = query
+    let activeBrowser = NSWorkspace.shared.frontmostApplication?.localizedName.flatMap {
+      Intent.browser($0)
+    }
+    refreshPermissions()
+    if let command = LocalRequest.parse(query) {
+      return try await direct(command)
+    }
+    let insideSettings =
+      NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.systempreferences"
+    if let target = SettingsDestination.match(query, inside: insideSettings) {
+      if target.identifier == SettingsDestination.control {
+        openAccess()
+        return permissions.ready ? "OpenSkydive has device access." : ""
+      }
+      guard NSWorkspace.shared.open(target.url) else {
+        throw Problem("Couldn’t open " + target.title + ".")
+      }
+      return "Requested " + target.title + " in System Settings."
+    }
+    let original = query.lowercased()
+    if ["enable device control", "enable controls", "allow interaction"].contains(original) {
+      if permissions.ready { return "Device access is enabled." }
+      openAccess()
+      return ""
+    }
+    let chess = original.contains("chess") || lastWebsite?.host?.hasSuffix("chess.com") == true
+    if chess
+      && !(original.contains("safari") || original.contains("chrome")
+        || original.contains("firefox"))
+      && original.range(of: #"\b(3|three)[ -]?(min|minutes?|mins)\b"#, options: .regularExpression)
+        != nil
+      && original.range(
+        of: #"\b(start|play|choose|set|select|pick|open|new|prepare|game|match|blitz)\b"#,
+        options: .regularExpression) != nil
+    {
+      status = "Setting up Blitz"
+      lastWebsite = URL(string: "https://www.chess.com/play/online")!
+      preferredBrowser = "Vivaldi"
+      return try await web.setupBlitz()
+    }
+    if original.contains("chess.com") && !original.contains("http") {
+      lastWebsite = URL(string: "https://www.chess.com/play/online")
+    }
+    if let calc = Calculation(
+      query,
+      active: NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.calculator")
+    {
+      status = "Calculating"
+      return try await calc.perform()
+    }
+    for _ in 0..<6 {
+      try Task.checkCancellation()
+      guard let route = Intent.resolve(query, using: preferredBrowser ?? activeBrowser) else {
+        break
+      }
+      switch route {
+      case .app(let name), .first(let name, _):
+        status = "Opening " + name
+        try await Desktop.launch(name)
+        try Task.checkCancellation()
+        if let b = Intent.browser(name) { preferredBrowser = b }
+        if case .first(_, let rest) = route {
+          inFlight.append("Opened " + name)
+          query = rest
+          try await Task.sleep(for: .milliseconds(300))
+          continue
+        }
+        return "Opened \(name)."
+      case .folder(let url):
+        guard NSWorkspace.shared.open(url) else {
+          throw Problem("I couldn’t open \(url.lastPathComponent).")
+        }
+        return "Opened \(url.lastPathComponent)."
+      case .web(let url, let browser):
+        lastWebsite = url
+        if browser == "Vivaldi" && web.active {
+          status = "Loading page"
+          try await web.open(url)
+          return "Opened " + (url.host ?? "page") + " in connected Vivaldi."
+        }
+        status = "Opening " + (browser ?? "browser")
+        let used = try await Desktop.navigate(url, in: browser)
+        try Task.checkCancellation()
+        if let browser { preferredBrowser = browser }
+        return "Opened \(url.host ?? "page") in \(used)."
+      }
+    }
+    if query != lastRequest, let command = LocalRequest.parse(query) {
+      return try await direct(command)
+    }
+    if query != lastRequest,
+      let calc = Calculation(
+        query,
+        active: NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.calculator")
+    {
+      return try await calc.perform()
+    }
+    let connectedTarget =
+      web.connected
+      && (web.active || original.contains("connected window")
+        || original.contains("connected vivaldi") || original.contains("chess.com"))
+    let plain = Intent.strip(
+      Intent.clean(query).lowercased(), #"\s+in (?:the )?connected (?:window|vivaldi)$"#)
+    let requestedBrowser = Intent.namedBrowser(in: plain) ?? preferredBrowser
+    let browserKeys = [
+      "new tab": "cmd+t", "open new tab": "cmd+t", "open a new tab": "cmd+t", "reload": "cmd+r",
+      "refresh": "cmd+r", "refresh the page": "cmd+r", "new window": "cmd+n",
+      "open a new window": "cmd+n", "address bar": "cmd+l", "find on page": "cmd+f",
+    ]
+    if !connectedTarget, let key = browserKeys[plain],
+      let app = NSWorkspace.shared.frontmostApplication?.localizedName, Intent.browser(app) != nil,
+      !strictReview
+    {
+      if let front = NSWorkspace.shared.frontmostApplication, front.localizedName == app,
+        permissions.ready
+      {
+        try Native.press(key, pid: front.processIdentifier)
+      } else {
+        _ = try await Desktop.call(["press", "--app", app, key])
+      }
+      return "Done in \(app)."
+    }
+    var actions = [String]()
+    var profile = profile
+    if connectedTarget { profile.vision = false }
+    let vision = profile.sendsDisplay
+    for _ in 0..<15 {
+      try Task.checkCancellation()
+      status = "Looking"
+      let front = NSWorkspace.shared.frontmostApplication
+      let managed = connectedTarget
+      let app = managed ? "Vivaldi" : front?.localizedName ?? "Finder"
+      let nativeGranted = AXIsProcessTrusted()
+      var trusted = managed || nativeGranted
+      if !trusted {
+        helperRead = await Desktop.helperGranted()
+        trusted = helperRead
+        try Task.checkCancellation()
+      }
+      var controls = [Control]()
+      var issue = ""
+      if managed {
+        let page = try await web.snapshot()
+        controls = page.1
+        if controls.isEmpty {
+          try await Task.sleep(for: .milliseconds(800))
+          controls = try await web.snapshot().1
+        }
+      } else if trusted, let front {
+        if nativeGranted { controls = try await Native.tree(front.processIdentifier) }
+        let browser = Intent.browser(app) != nil
+        let missingLinks = browser && !controls.contains { $0.label.hasPrefix("Link ") }
+        if !WindowInput.usable(controls, app: app) || missingLinks || controls.count < 4 {
+          do {
+            let fallback = try await Desktop.observe(app)
+            if WindowInput.usable(fallback, app: app)
+              && (fallback.count > controls.count || !WindowInput.usable(controls, app: app)
+                || (missingLinks && fallback.contains { $0.label.lowercased().contains("link ") }))
+            {
+              controls = fallback
+            }
+          } catch { issue = error.localizedDescription }
+        }
+      } else {
+        issue = Native.access
+      }
+      try Task.checkCancellation()
+      let lower = plain
+      let prefix = ["point to ", "show me ", "where is ", "click "].first { lower.hasPrefix($0) }
+      if profile.provider == .device && profile.vision {
+        let words = try await Desktop.readDisplay()
+        try Task.checkCancellation()
+        controls.insert(contentsOf: words, at: min(controls.count, 25))
+      }
+      if !managed && screenGranted && readWindowText && !vision
+        && !(profile.provider == .device && profile.vision),
+        let front, front.processIdentifier != getpid()
+      {
+        let needsText =
+          !WindowInput.usable(controls, app: app)
+          || controls.count < 6
+          || (prefix != nil
+            && !controls.contains {
+              $0.label.lowercased().hasSuffix(" " + String(lower.dropFirst(prefix?.count ?? 0)))
+            })
+          || (app == "Vivaldi"
+            && !controls.contains(where: { $0.label.lowercased().contains("link ") }))
+          || plain.range(
+            of: #"\b(see|screen|visible|read|looking at|on my display|window)\b"#,
+            options: .regularExpression) != nil
+        if needsText {
+          status = "Reading " + app
+          do {
+            let words = try await Desktop.windowText(pid: front.processIdentifier)
+            try Task.checkCancellation()
+            guard
+              NSWorkspace.shared.frontmostApplication?.processIdentifier == front.processIdentifier
+            else { throw Problem("Active window changed. Please retry.") }
+            controls.insert(contentsOf: words, at: min(12, controls.count))
+          } catch {
+            try Task.checkCancellation()
+            if controls.isEmpty { throw error }
+          }
+        }
+      }
+      let missingPage =
+        !managed && app == "Vivaldi"
+        && !controls.contains(where: { $0.ref == "ocr" || $0.label.lowercased().contains("link ") })
+      UserDefaults.standard.set(controls.count, forKey: "lastControlCount")
+      if !vision && (!WindowInput.usable(controls, app: app) || missingPage) {
+        if actions.isEmpty && Planner.isStandaloneQuestion(query) {
+          return try await Planner.chat(query: query, profile: profile)
+        }
+        if !managed && !screenGranted && !trusted && WindowInput.observationOnly(plain) {
+          throw Problem(
+            "No screen data for " + app
+              + ". Use Share Window or check Screen Recording in the menu.")
+        }
+        browserHelp = !managed && app == "Vivaldi" && lastWebsite != nil
+        if browserHelp {
+          throw Problem(
+            "No page controls were available. Use the separate connected window, or enable Device Control for your regular window."
+          )
+        }
+        throw Problem(
+          WindowInput.failure(app: app, trusted: trusted, issue: issue, managed: managed))
+      }
+      var step: Step
+      status = "Thinking"
+      if let prefix, actions.isEmpty,
+        let i = controls.firstIndex(where: {
+          $0.label.lowercased().hasSuffix(
+            " " + lower.dropFirst(prefix.count).trimmingCharacters(in: .punctuationCharacters))
+        })
+      {
+        step = Step(kind: prefix == "click " ? .click : .point, target: i + 1, value: "")
+      } else {
+        step = try await Planner.next(
+          query: query, history: history + actions, app: app,
+          controls: controls, profile: profile)
+      }
+      try Task.checkCancellation()
+      if step.kind == .answer || step.kind == .finish {
+        return step.value.isEmpty ? (actions.last ?? "Ready.") : step.value
+      }
+      if !trusted && step.kind != .launch && step.kind != .point { throw Problem(Native.access) }
+      if step.kind == .launch {
+        if let b = Intent.browser(step.value), let requestedBrowser, requestedBrowser != b {
+          step.value = requestedBrowser
+        }
+        if let canonical = Intent.application(step.value) { step.value = canonical }
+      }
+      let (description, args, point) = try step.action(controls, app: app, vision: vision)
+      if managed && step.kind == .point {
+        try await web.perform(step, controls)
+        return description
+      }
+      if step.kind == .point {
+        guard let point else {
+          throw Problem("I found the control, but it has no screen position.")
+        }
+        marker(point, String(description.prefix(40)))
+        return step.value.isEmpty || step.target == 0 ? description : step.value
+      }
+      let repeatLimit = step.kind == .scroll ? 3 : 1
+      guard
+        actions.count < repeatLimit
+          || !actions.suffix(repeatLimit).allSatisfy({ $0 == description })
+      else {
+        throw Problem("I paused because the next action was a duplicate.")
+      }
+      if let point {
+        marker(point, step.kind == .type ? "Type here" : String(description.prefix(40)))
+      }
+      if step.needsReview(in: controls, app: app, strict: strictReview)
+        || (managed && description.lowercased().contains("start game"))
+      {
+        status = "Review"
+        review = description
+        let allowed = await withCheckedContinuation { authorization = $0 }
+        try Task.checkCancellation()
+        guard allowed else {
+          marker(nil, "")
+          return "Cancelled."
+        }
+      }
+      defer { marker(nil, "") }
+      status = String(description.split(separator: "\n").first ?? "Working")
+      try await Task.sleep(for: .milliseconds(200))
+      if step.kind == .launch {
+        try await Desktop.launch(step.value)
+      } else {
+        guard
+          managed
+            || NSWorkspace.shared.frontmostApplication?.processIdentifier
+              == front?.processIdentifier
+        else { throw Problem("The active app changed. Try again in \(app).") }
+        if managed {
+          try await web.perform(step, controls)
+        } else if let front, nativeGranted && CGPreflightPostEventAccess() && step.kind == .press {
+          try Native.press(step.value, pid: front.processIdentifier)
+        } else if let front, let el = controls[safe: step.target - 1]?.native, step.kind != .press {
+          if [.scroll, .doubleClick, .drag].contains(step.kind), let point {
+            let dest = Int(step.value).flatMap { $0 > 0 ? controls[safe: $0 - 1]?.point : nil }
+            try Native.pointer(step, at: point, pid: front.processIdentifier, destination: dest)
+          } else {
+            try Native.act(step, element: el, pid: front.processIdentifier)
+          }
+        } else if let front, nativeGranted, step.kind == .click, let point,
+          step.target == 0 || controls[safe: step.target - 1]?.ref == "ocr"
+        {
+          try Native.pointer(step, at: point, pid: front.processIdentifier)
+        } else {
+          _ = try await Desktop.call(args, input: step.kind == .type ? step.value : nil)
+        }
+      }
+      try Task.checkCancellation()
+      inFlight.append("Completed: " + description)
+      actions.append(description)
+      try await Task.sleep(for: .milliseconds(420))
+      if prefix == "click " && step.kind == .click && !plain.contains(" and ") {
+        if managed { _ = try await web.snapshot() }
+        return "Clicked \(controls[safe:step.target-1]?.label ?? step.value)."
+      }
+    }
+    throw Problem("Paused after 15 steps. Check the result and tell me how to continue.")
+  }
+}
+extension Array {
+  subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
+}

@@ -1,0 +1,47 @@
+name: macOS
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+      - name: Check tools and project files
+        run: |
+          xcodebuild -version
+          swift --version
+          python3 --version
+          plutil -lint Info.plist
+          node --check Browser.cjs
+          node --check Practice/game.js
+          for script in build.sh Practice/build.sh Tests/interaction.sh; do bash -n "$script"; done
+      - name: Install locked dependencies
+        run: |
+          npm ci
+          npm --prefix Practice ci --ignore-scripts
+      - name: Test OpenSkydive
+        run: npm test
+      - name: Test Chess Practice
+        run: npm run test:practice
+      - name: Build and verify app bundles
+        run: |
+          npm run build
+          codesign --verify --deep --strict build/OpenSkydive.app
+          codesign --verify --deep --strict "build/Chess Practice.app"

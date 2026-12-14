@@ -1,0 +1,155 @@
+<p align="center">
+  <img src="docs/images/openskydive.jpg" width="100%" alt="OpenSkydive by Open Dev Society. A floating Mac assistant listens to the request ‘Find privacy on this page’." />
+</p>
+
+<p align="center">
+  <a href="https://github.com/Open-Dev-Society/OpenSkydive/actions/workflows/macos.yml"><img alt="macOS build and tests" src="https://github.com/Open-Dev-Society/OpenSkydive/actions/workflows/macos.yml/badge.svg" /></a>
+  <a href="#install"><img alt="macOS 26 or later" src="https://img.shields.io/badge/macOS-26%2B-1c2535?logo=apple" /></a>
+  <a href="#how-it-works"><img alt="Swift and SwiftUI" src="https://img.shields.io/badge/Swift-SwiftUI-f05238?logo=swift&amp;logoColor=white" /></a>
+  <a href="LICENSE"><img alt="AGPL version 3" src="https://img.shields.io/badge/license-AGPLv3-225ad6" /></a>
+</p>
+
+<p align="center">
+  <a href="#install"><strong>Install</strong></a> ·
+  <a href="#first-run">First run</a> ·
+  <a href="#choose-your-ai">AI providers</a> ·
+  <a href="docs/guide.md">User guide</a> ·
+  <a href="CONTRIBUTING.md">Contribute</a>
+</p>
+
+# OpenSkydive
+
+**Speak a request, watch your Mac carry it out, and interrupt when you need to.** OpenSkydive is a native SwiftUI assistant that floats above the app you're using. It can find text on a page, type into a focused field, click a labeled control, or point to something you can't find.
+
+> “Open Vivaldi and search for jazz on YouTube.”<br>
+> “Where is the captions button?”<br>
+> “Click it.”
+
+The first request can go straight to the browser. For the follow-ups, OpenSkydive reads the active window and asks your chosen model for the next step. You can use Apple Intelligence, run a model through Ollama, or connect an existing AI account.
+
+[Open Dev Society](https://github.com/Open-Dev-Society) builds OpenSkydive independently. The project takes inspiration from [OpenAI’s Skydive](https://openai.com/index/meet-skydive/). OpenAI describes a continuous stream of desktop video and voice. This implementation transcribes speech on the Mac and observes the window between actions. It has no affiliation with OpenAI.
+
+**Status** · Early preview for macOS. Build from source and supervise actions. Support varies by app, model, language, and the controls macOS exposes.
+
+## Install
+
+Use a Mac running **macOS 26 or later**, Xcode with the macOS 26 SDK or newer, Git, and Node.js with npm. Node 24 is a good starting point. Python 3 is needed for the main tests. Apple Intelligence is optional unless you use the on-device planner.
+
+```sh
+git clone https://github.com/Open-Dev-Society/OpenSkydive.git
+cd OpenSkydive
+npm ci
+npm run build
+npm start
+```
+
+The build creates `build/OpenSkydive.app` and `build/Chess Practice.app`. Keep them together. After the first build, you can open OpenSkydive from Finder or run `npm start` again.
+
+The first install needs internet access. The pinned `agent-desktop` package downloads its platform helpers during installation. The build also installs the locked chess dependency. Review [the dependencies](THIRD_PARTY.md) before granting desktop access.
+
+## First run
+
+1. Find the cursor icon in the menu bar. Press **Control–Space** to show the panel. If that shortcut is taken, the menu shows the fallback.
+2. Type **Open Downloads**. This checks basic routing without an AI account or permission to control other apps.
+3. Open an empty document in TextEdit, put the caret in it, then choose **Device Control and Data Access** in the OpenSkydive menu. Enable the running app in System Settings. Return to the document.
+4. Focus the panel, press **Command–D**, allow the microphone and speech prompts, and say **“Type pick up the library books at four.”** Pause. Check the document. The direct typing command leaves Return to you.
+5. For a task that needs reasoning, choose **Personal AI** in the menu, select a provider, and use **Save & use**.
+
+Voice mode keeps listening for follow-ups. Spoken replies are off by default. Say **“Stop”** while listening, click **Stop**, or press **Esc twice** within one second to cancel upcoming steps. Stopping cannot undo input already sent.
+
+## What to try
+
+| Say or type | What to expect |
+| --- | --- |
+| **Open Wi-Fi settings** | Opens the requested pane without changing a setting. |
+| **Enter 50 divided by 2 in Calculator** | Clears Calculator’s current entry, sends the expression, and tries to verify the displayed result. |
+| **Find privacy on this page** | Opens Find in the foreground app and checks for an editable field before entering the search. |
+| **Point to Play** | Marks the matching control so you can inspect it first. |
+| **What text can you see in this window?** | Uses accessible labels and optional local text recognition. |
+| **Play chess with me** | Opens the unrated practice board with a local opponent. |
+
+For Vivaldi, ordinary requests use your installed browser. **Open connected Vivaldi window** starts a separate, temporary profile that can read and operate page controls through Playwright. Your normal tabs, cookies, and sign-ins stay separate. Closing that session discards the temporary profile.
+
+## Choose your AI
+
+Open **Personal AI** with the sliders button. Profiles remember a provider, model, and optional endpoint. **Test connection** sends a synthetic prompt and can consume provider credits. It omits desktop content.
+
+| Profile | What you need | What it can receive |
+| --- | --- | --- |
+| On Device | Apple Intelligence enabled on a supported Mac | Text processed locally, including optional OCR |
+| ChatGPT · Codex | A signed-in `codex` CLI | Text and optional images |
+| Claude | A signed-in Claude Code CLI | Text and optional images |
+| Antigravity | A configured `agy` CLI | Text |
+| OpenCode | A configured `opencode` CLI | Text |
+| Ollama | A running server and a local model | Text at your configured endpoint |
+| Custom API | A chat-completions endpoint, model ID, and optional key | Text at your configured endpoint |
+
+CLI profiles use the tool’s active login. For Ollama, the default endpoint is `http://127.0.0.1:11434/v1`. Other endpoints require HTTPS unless they use loopback HTTP. API keys use the macOS Keychain. See the [provider guide](docs/guide.md#personal-ai) for setup details.
+
+## What can it see and do?
+
+<img align="right" width="310" src="docs/images/review.jpg" alt="Example of the OpenSkydive review panel showing a proposed TextEdit action with Cancel and Allow once" />
+
+**Device control** lets OpenSkydive read controls and send input. This is broad access. In some macOS versions the setting is named **Accessibility**. Use **Show in Finder** to identify the exact copy you launched.
+
+**Screen Recording** enables visual features. With **Read active window text** enabled, Apple Vision can extract text locally when an app exposes few controls. The selected model may receive that text.
+
+**Share Window** lets you preview a single still before asking a read-only question. Claude and Codex can receive the image when you submit. Other profiles use recognized text.
+
+**Full-display images** are a separate opt-in for Claude and Codex. Enabling this can send the entire primary display on each planning step, including unrelated windows.
+
+<br clear="right" />
+
+> [!IMPORTANT]
+> Keep passwords and sensitive documents out of view. An external provider can receive your request, recent actions, and window text even when screenshots are disabled. Choose **Review every step** for closer supervision. The default review rules rely on labels and action types and can miss a consequential action. A macOS permission grants a capability. **Allow once** approves a particular proposed action.
+
+[Privacy, permissions, and troubleshooting](docs/guide.md#mac-permissions) · [Security policy](SECURITY.md)
+
+## How it works
+
+1. [Voice](Sources/Voice.swift) transcribes on the Mac. Typed and spoken requests enter the same [session](Sources/Session.swift).
+2. The [intent router](Sources/Intent.swift) and [direct commands](Sources/Direct.swift) handle common tasks such as opening a site or typing a literal phrase.
+3. For other requests, the assistant reads native [Accessibility controls](Sources/Native.swift) first. [Vercel’s agent-desktop](https://github.com/vercel-labs/agent-desktop) can fill gaps. The connected browser has its own [page adapter](Browser.cjs).
+4. The [planner](Sources/Planner.swift) asks for one structured action. The app checks the target, evaluates review rules, and checks the foreground process before desktop input.
+5. After an action, the session can inspect the updated window and plan again. It pauses on repeated steps and stops after 15 iterations.
+
+Some apps draw their own controls. OCR may identify a label without exposing a writable field. If the app reports missing controls, try pointing first, sharing a window for a question, or using the connected browser for a web task.
+
+## Teach it a chess line
+
+The companion board is a small, reproducible way to see how the assistant can work with structured state. It knows the position and legal moves directly, so it needs no desktop permissions or matchmaking.
+
+<p align="center">
+  <img src="docs/images/chess.png" width="740" alt="Chess Practice with a local opponent, a move field, history, and a Remember this line button" />
+</p>
+
+Choose **Teach both sides**, play `e4` and `c5`, then click **Remember this line**. Start a new game, choose **Local opponent**, and play `e4` again. The opponent should reply `c5`. The saved position-to-move mapping stays on your Mac. The underlying model weights never change.
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| The panel is missing | Look for the menu bar cursor, then use the shortcut listed there. |
+| I can read a window but cannot type | Check device control, focus an editable field, and retry. Password fields and some custom editors are unsupported. |
+| Permissions changed after a rebuild | The default build is ad hoc signed. Use **Show in Finder**, check the current copy in System Settings, then reopen it if prompted. Use `npm start` for normal launches. |
+| A CLI is installed but the app cannot find it | Compare its path with the [executable search paths](Sources/Providers.swift). Finder launches can have a different environment from your shell. |
+| I want to test without a cloud account | Start with direct commands, the local chess opponent, or the test suite below. |
+
+## Development
+
+```sh
+npm test
+npm run test:practice
+```
+
+The main suite covers command routing, permission handling, text recognition, provider fixtures, and a local HTTP test. Chess tests cover legal moves, checkmate, undo, and learned replies. Tests have separate app identifiers. A passing suite does not demonstrate that a particular cloud account, microphone, or third-party app works.
+
+For an optional desktop integration check, run `npm run test:interaction` on an unlocked Mac. It brings up a temporary form, uses a scripted planner, types a test string, clicks **Play**, and reads back the result. The runner needs Accessibility permission.
+
+[Contributing](CONTRIBUTING.md) · [Report a bug](https://github.com/Open-Dev-Society/OpenSkydive/issues/new/choose) · [Report a vulnerability privately](https://github.com/Open-Dev-Society/OpenSkydive/security/advisories/new)
+
+## License
+
+OpenSkydive is licensed under the [GNU Affero General Public License v3.0](LICENSE). Third-party components retain their [own licenses](THIRD_PARTY.md).
+
+Built by [Open Dev Society](https://github.com/Open-Dev-Society).

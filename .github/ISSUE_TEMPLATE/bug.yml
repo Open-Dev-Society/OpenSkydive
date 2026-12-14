@@ -1,0 +1,34 @@
+name: Report a bug
+description: Share a reproducible problem with a command, provider, or build.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use invented text. Omit private screenshots, tokens, and account names.
+        For security or sensitive privacy issues, [report privately](https://github.com/Open-Dev-Society/OpenSkydive/security/advisories/new).
+  - type: input
+    id: environment
+    attributes:
+      label: macOS version, Mac architecture, and OpenSkydive commit
+      placeholder: macOS 26, Apple silicon, git rev-parse --short HEAD
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you try?
+      description: Include a sanitized command, the focused app, voice or text input, and the provider type. For a build error, include the failing command.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: permissions
+    attributes:
+      label: Which permission checks and review options were enabled?
+      description: List the setting names only. Please leave out screen content.
