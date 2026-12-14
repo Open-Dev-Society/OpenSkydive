@@ -176,8 +176,13 @@ enum Planner {
       )
     }
     let session = LanguageModelSession(instructions: instructions)
-    let response = try await session.respond(
-      to: prompt, generating: Step.self, options: GenerationOptions(samplingMode: .greedy))
+    // The Foundation Models SDK renamed this argument in Xcode 27.
+    #if compiler(>=6.4)
+      let options = GenerationOptions(samplingMode: .greedy)
+    #else
+      let options = GenerationOptions(sampling: .greedy)
+    #endif
+    let response = try await session.respond(to: prompt, generating: Step.self, options: options)
     return response.content
   }
 
