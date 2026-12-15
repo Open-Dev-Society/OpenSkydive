@@ -43,7 +43,7 @@ function postText(element) {
   const body = article.querySelector('[data-testid="tweetText"],[data-post-text]');
   if (body) return body.innerText.trim().slice(0,3000);
   const copy = article.cloneNode(true);
-  copy.querySelectorAll('button,[role="button"],time').forEach(node => node.remove());
+  copy.querySelectorAll('button,[role="button"],[role="checkbox"],time').forEach(node => node.remove());
   return (copy.textContent || '').trim().slice(0,3000);
 }
 
@@ -154,6 +154,7 @@ async function act({ref,kind,value='',like=false,post=''}) {
       const hit = document.elementFromPoint(r.x+r.width/2, r.y+r.height/2);
       const name = (e.getAttribute('aria-label') || e.innerText || '').trim();
       return r.width>0 && r.height>0 && e.contains(hit) && e.getAttribute('aria-pressed')!=='true'
+        && e.getAttribute('aria-checked')!=='true' && !e.checked
         && /\blike\b/i.test(name) && !/\bunlike\b/i.test(name);
     });
     if (!safe) throw Error('The Like button changed. No action taken.');

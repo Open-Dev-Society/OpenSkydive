@@ -284,7 +284,9 @@ extension Desktop {
 extension Step {
   // Default review policy: keep an explicit boundary around changes with
   // consequences outside the current view, and ambiguous physical input.
-  func needsReview(in controls: [Control], app: String, strict: Bool) -> Bool {
+  func needsReview(in controls: [Control], app: String, strict: Bool, like: LikeTarget? = nil)
+    -> Bool
+  {
     if strict { return true }
     switch kind {
     case .launch:
@@ -302,6 +304,12 @@ extension Step {
     case .click, .rightClick, .doubleClick, .type:
       guard let control = try? control(in: controls), control.ref.hasPrefix("@") else {
         return true
+      }
+      if control.isReaction {
+        guard kind == .click, let like, Intent.browser(app) != nil, !control.alreadyLiked,
+          (try? like.index(in: controls)) == target - 1
+        else { return true }
+        return false
       }
       let label = control.label.lowercased()
       if label.range(

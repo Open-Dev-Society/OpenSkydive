@@ -447,6 +447,7 @@ import SwiftUI
       Intent.clean(query).lowercased(), #"\s+in (?:the )?connected (?:window|vivaldi)$"#)
     let targetQuery = Intent.strip(query, #"\s+in (?:the )?connected (?:window|vivaldi)[.!?]?$"#)
     let feed = FeedAction.parse(targetQuery)
+    let requestedLike = feed?.likeTarget ?? LikeTarget.finalAction(in: targetQuery)
     if case .prompt(let text) = feed {
       if text.isEmpty { return "What should I enter? Say “Add prompt” followed by your text." }
       if !connectedTarget, permissions.ready, let app = NSWorkspace.shared.frontmostApplication,
@@ -526,19 +527,19 @@ import SwiftUI
       var controls = [Control]()
       var issue = ""
       if managed {
-        let page = try await web.snapshot(posts: feed == .like)
+        let page = try await web.snapshot(posts: requestedLike != nil)
         controls = page.1
         if controls.isEmpty {
           try await Task.sleep(for: .milliseconds(800))
-          controls = try await web.snapshot().1
+          controls = try await web.snapshot(posts: requestedLike != nil).1
         }
       } else if trusted, let front {
         if nativeGranted {
-          controls = try await Native.tree(front.processIdentifier, posts: feed == .like)
+          controls = try await Native.tree(front.processIdentifier, posts: requestedLike != nil)
         }
         let browser = Intent.browser(app) != nil
         let missingLinks = browser && !controls.contains { $0.label.hasPrefix("Link ") }
-        if try QuickCommand.match(targetQuery, in: controls) == nil,
+        if try (feed != nil || QuickCommand.match(targetQuery, in: controls) == nil),
           feed?.candidates(controls).isEmpty != false,
           !WindowInput.usable(controls, app: app) || missingLinks || controls.count < 4
         {
@@ -561,7 +562,7 @@ import SwiftUI
         issue = Native.access
       }
       try Task.checkCancellation()
-      let named = actions.isEmpty ? QuickCommand.target(targetQuery) : nil
+      let named = actions.isEmpty && feed == nil ? QuickCommand.target(targetQuery) : nil
       let resolved =
         (named != nil && (try? QuickCommand.match(targetQuery, in: controls)) != nil)
         || feed?.candidates(controls).isEmpty == false
@@ -677,12 +678,22 @@ import SwiftUI
           )
         }
       }
+      let like: LikeTarget?
+      if let requestedLike, step.kind == .click, let item = try? step.control(in: controls),
+        item.isReaction
+      {
+        guard try requestedLike.index(in: controls) == step.target - 1 else {
+          throw Problem("That Like button doesn’t match the requested post.")
+        }
+        if item.alreadyLiked { return "This post is already liked." }
+        like = requestedLike
+      } else {
+        like = nil
+      }
       if let point {
         marker(point, step.kind == .type ? "Type here" : String(description.prefix(40)))
       }
-      let explicitLike =
-        feed == .like && match?.kind == .click && !strictReview && Intent.browser(app) != nil
-      if !explicitLike && step.needsReview(in: controls, app: app, strict: strictReview) {
+      if step.needsReview(in: controls, app: app, strict: strictReview, like: like) {
         status = "Review"
         review = description
         let allowed = await withCheckedContinuation { authorization = $0 }
@@ -712,15 +723,14 @@ import SwiftUI
         if managed && step.kind == .scroll {
           try await web.scroll(step.value, reel: false)
         } else if managed {
-          try await web.perform(step, controls, like: feed == .like)
-        } else if feed == .like, let front, step.kind == .click {
+          try await web.perform(step, controls, like: like != nil)
+        } else if let like, let front {
           let pid = front.processIdentifier
           try Native.verify(pid)
           let original = try step.control(in: controls)
-          let latest = try await Native.tree(pid, posts: true).filter {
-            $0.visible == true && $0.isReaction
-          }
-          guard latest.count == 1, let refreshed = latest.first, !refreshed.alreadyLiked,
+          let latest = try await Native.tree(pid, posts: true)
+          let refreshed = latest[try like.index(in: latest)]
+          guard !refreshed.alreadyLiked,
             refreshed.post == original.post, refreshed.pageURL == original.pageURL,
             let element = refreshed.native, element == original.native
           else { throw Problem("The Like button changed. No action taken.") }
@@ -750,34 +760,34 @@ import SwiftUI
       inFlight.append("Completed: " + description)
       actions.append(description)
       if match?.kind == .type { return "Typed in " + app + "." }
-      if match?.kind == .click, let feed {
-        if feed == .like {
-          let original = try step.control(in: controls)
-          for _ in 0..<3 {
-            try await Task.sleep(for: .milliseconds(160))
-            let latest: [Control]
-            do {
-              if managed {
-                latest = try await web.snapshot(posts: true).1
-              } else if let front {
-                try Native.verify(front.processIdentifier)
-                latest = try await Native.tree(front.processIdentifier, posts: true)
-              } else {
-                break
-              }
-            } catch {
-              try Task.checkCancellation()
+      if let like {
+        let original = try step.control(in: controls)
+        for _ in 0..<3 {
+          try await Task.sleep(for: .milliseconds(160))
+          let latest: [Control]
+          do {
+            if managed {
+              latest = try await web.snapshot(posts: true).1
+            } else if let front {
+              try Native.verify(front.processIdentifier)
+              latest = try await Native.tree(front.processIdentifier, posts: true)
+            } else {
               break
             }
-            let buttons = latest.filter { $0.visible == true && $0.isReaction }
-            if buttons.count == 1, let button = buttons.first, button.alreadyLiked,
-              button.post == original.post, button.pageURL == original.pageURL
-            {
-              return "Liked."
-            }
+          } catch {
+            try Task.checkCancellation()
+            break
           }
-          return "I clicked Like once but couldn’t verify the change. I won’t click again."
+          if let index = try? like.index(in: latest), let button = latest[safe: index],
+            button.alreadyLiked,
+            button.post == original.post, button.pageURL == original.pageURL
+          {
+            return "Liked."
+          }
         }
+        return "I clicked Like once but couldn’t verify the change. I won’t click again."
+      }
+      if match?.kind == .click, feed != nil {
         return "Selected " + (controls[safe: step.target - 1]?.label ?? "video") + "."
       }
       if named?.kind == .click && step.kind == .click {

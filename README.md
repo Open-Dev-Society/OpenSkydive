@@ -80,7 +80,8 @@ Voice mode keeps listening for follow-ups. Spoken replies are off by default. Sa
 | **Scroll** or **Next reel** | Moves the indicator to the window center and scrolls smoothly. A reel gets a longer scroll. |
 | **Click the Explore button** | Finds a visible Explore control. Also recognizes “expore”. |
 | **Add a prompt saying Blue sky** | Enters a draft into a recognized prompt field without submitting it. |
-| **Like this post** | Looks for one visible Like button. Open the specific post if there are several. |
+| **Like this post** or **Click the Like button** | Looks for one visible Like button and checks whether the post is already liked. |
+| **Like the first tweet** | Selects the first visible Like control, including one shown as a checkbox with a count. Say “second” or “third” to pick another post. |
 | **Scroll and like the first post about agents** | Looks through the current view and up to five scrolls for an article containing “agents”. Checks the Like state after clicking. |
 | **Find the best video on screen and play it** | Asks the selected provider to choose among visible video titles when there are multiple candidates. |
 | **Point to Play** | Marks the matching control so you can inspect it first. |

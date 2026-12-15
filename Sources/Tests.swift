@@ -126,6 +126,28 @@ import SwiftUI
     }
     let repeatResult = try await test.run(request, profile: profile)
     guard repeatResult.contains("already liked") else { throw Problem("Repeated topic Like") }
+    _ = try await pipe.call(["op": "open", "url": endpoint + "/likes", "current": true])
+    // A review would suspend this test. Cancel it and fail instead of granting it.
+    let watchdog = Task { @MainActor in
+      while !Task.isCancelled {
+        if !test.review.isEmpty {
+          test.approve(false)
+          return
+        }
+        try? await Task.sleep(for: .milliseconds(30))
+      }
+    }
+    defer { watchdog.cancel() }
+    let result = try await test.run(
+      "Click Explore and like the first post in connected window", profile: profile)
+    let again = try await test.run("Like the first tweet in connected window", profile: profile)
+    let checked = try await test.web.snapshot(posts: true).1
+    guard result == "Liked.", again.contains("already liked"), test.review.isEmpty,
+      checked.contains(where: { $0.name == "explored" }),
+      checked.contains(where: { $0.post == "Example A" && $0.alreadyLiked }),
+      checked.contains(where: { $0.post == "Example B" && !$0.alreadyLiked })
+    else { throw Problem("Unexpected Like review or wrong selection: " + result + " / " + again) }
+    print("Verified planned and direct Likes on a counted checkbox without repeated review")
     print("Scrolled to a matching article and verified Like without toggling it again")
     print("Local feed verified Explore, draft, Like, visible video ranking and reel scrolling")
   }
@@ -253,14 +275,49 @@ import SwiftUI
     for _ in 0..<3 { precondition(progress.advance(article, direction: "down")) }
     precondition(!progress.advance(article, direction: "down"))
     precondition(QuickCommand.parts("scroll and like this post") == ["scroll", "like this post"])
-    precondition(FeedAction.parse("Like this post") == .like)
+    precondition(FeedAction.parse("Like this post") == .like(.single))
     precondition(FeedAction.parse("Add a prompt: Blue sky!") == .prompt("Blue sky!"))
     precondition(FeedAction.parse("Add a prompt about the ocean") == nil)
+    let checkbox = Control(
+      ref: "@native:22", label: "CheckBox 62 Likes. Like", point: here, visible: true)
+    let nextLike = Control(
+      ref: "@native:23", label: "CheckBox 8 Likes. Like", point: there, visible: true)
+    let feed = [checkbox, nextLike]
+    let clickFirst = Step(kind: .click, target: 1, value: "")
+    for phrase in [
+      "Like the first post", "Like the top tweet", "Click the Like button on the first post",
+      "Like the first visible post on screen",
+    ] {
+      guard let selection = FeedAction.parse(phrase)?.likeTarget, selection == .position(1),
+        !clickFirst.needsReview(in: feed, app: "Vivaldi", strict: false, like: selection)
+      else {
+        throw Problem("Unexpected Like confirmation: " + phrase)
+      }
+    }
+    precondition(LikeTarget.parse("Click the Like button") == .single)
+    precondition(LikeTarget.parse("Like the second post") == .position(2))
+    precondition(
+      LikeTarget.finalAction(in: "Click Explore and like the first post") == .position(1))
+    precondition(LikeTarget.finalAction(in: "Scroll and don't like this post") == nil)
+    precondition(LikeTarget.finalAction(in: "Type scroll and like this post") == nil)
+    precondition(LikeTarget.parse("I like this post") == nil)
+    precondition(LikeTarget.parse("Unlike the first post") == nil)
+    precondition(clickFirst.needsReview(in: feed, app: "Vivaldi", strict: true, like: .position(1)))
+    precondition(
+      clickFirst.needsReview(in: feed, app: "Vivaldi", strict: false, like: .position(2)))
+    precondition(clickFirst.needsReview(in: feed, app: "Vivaldi", strict: false))
+    precondition(
+      clickFirst.needsReview(in: feed, app: "Terminal", strict: false, like: .position(1)))
+    var checked = checkbox
+    checked.selected = true
+    precondition(
+      clickFirst.needsReview(in: [checked], app: "Vivaldi", strict: false, like: .single))
     let like = Control(ref: "@web1:e1", label: "button Like", point: nil, visible: true)
     let hiddenLike = Control(ref: "@web1:e2", label: "button Like", point: nil, visible: false)
-    precondition(FeedAction.like.candidates([like, hiddenLike]) == [0])
+    precondition(FeedAction.like(.single).candidates([like, hiddenLike]) == [0])
     do {
-      _ = try await FeedAction.like.choose([like, like], app: "Vivaldi", profile: Profile(.device))
+      _ = try await FeedAction.like(.single).choose(
+        [like, like], app: "Vivaldi", profile: Profile(.device))
       throw Problem("Ambiguous Like was allowed")
     } catch let error as Problem {
       guard error.message.contains("Several") else { throw error }

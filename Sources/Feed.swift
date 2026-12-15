@@ -3,18 +3,18 @@ import AppKit
 // Use a fresh observation for every command. A Like or draft must never
 // become a general-purpose request to a model to find something to submit.
 enum FeedAction: Equatable {
-  case like
+  case like(LikeTarget)
   case prompt(String)
   case play(String)
 
+  var likeTarget: LikeTarget? {
+    if case .like(let target) = self { return target }
+    return nil
+  }
+
   static func parse(_ raw: String) -> FeedAction? {
     let q = Intent.clean(raw).lowercased()
-    if [
-      "like", "like it", "like this", "like the post", "like a post", "like this post",
-      "like the current post", "like this video", "like this reel", "like the reel",
-    ].contains(q) {
-      return .like
-    }
+    if let target = LikeTarget.parse(q) { return .like(target) }
     if Intent.group(q, #"^(?:add|enter|put|write|insert) (?:a |the )?prompt(?: here)?$"#) != nil {
       return .prompt("")
     }
@@ -58,7 +58,7 @@ enum FeedAction: Equatable {
       if label.contains("[disabled]") { return false }
       switch self {
       case .like:
-        return item.visible == true && item.isReaction && !item.alreadyLiked
+        return item.visible == true && item.isReaction
       case .prompt:
         guard ["textbox", "textarea", "textfield", "combobox"].contains(role) else { return false }
         return label.isEmpty
@@ -84,18 +84,12 @@ enum FeedAction: Equatable {
   func choose(_ controls: [Control], app: String, profile: Profile) async throws -> Step? {
     var ids = candidates(controls)
     switch self {
-    case .like:
-      let reactions = controls.filter { $0.visible == true && $0.isReaction }
-      if reactions.count == 1 && reactions[0].alreadyLiked {
+    case .like(let target):
+      let index = try target.index(in: controls)
+      if controls[index].alreadyLiked {
         return Step(kind: .answer, target: 0, value: "This post is already liked.")
       }
-      guard ids.count == 1, reactions.count == 1 else {
-        throw Problem(
-          ids.isEmpty
-            ? "I couldn’t verify a visible Like button."
-            : "Several posts have Like buttons. Open the post you mean, then say “like this post”.")
-      }
-      return Step(kind: .click, target: ids[0] + 1, value: "")
+      return Step(kind: .click, target: index + 1, value: "")
     case .prompt(let text):
       if text.isEmpty {
         return Step(
@@ -155,5 +149,80 @@ struct ScrollProgress {
     stalled = current == previous ? stalled + 1 : 0
     previous = current
     return stalled < 3
+  }
+}
+
+// Only the user's words can authorize a Like. Keep checked buttons in the
+// ordering so repeating “like the first post” never moves to a different post.
+enum LikeTarget: Equatable {
+  case single
+  case position(Int)
+
+  static func parse(_ request: String) -> LikeTarget? {
+    let words = Intent.clean(request).lowercased()
+    if words.range(
+      of: #"^(?:click|tap|hit|press)(?: on)? (?:the )?like(?: button| checkbox)?$"#,
+      options: .regularExpression) != nil
+    {
+      return .single
+    }
+    let text = Intent.strip(
+      words, #"^(?:click|tap|hit|press)(?: on)? (?:the )?like(?: button)? on "#)
+    let object = text == words ? Intent.strip(words, #"^like(?: on)? "#) : text
+    if ["like", "give it a like", "give this a like", "give this post a like"].contains(words) {
+      return .single
+    }
+    guard words != object else { return nil }
+    if ["it", "this", "that", "this one", "that one"].contains(object) { return .single }
+    guard
+      let parts = Intent.group(
+        object,
+        #"^(?:(?:this|that|the|a) )?(?:(current|first|1st|top|second|2nd|third|3rd) )?(?:visible )?(?:post|tweet|reel|video|short|one)(?: here| (?:on|in) (?:the |my |this )?(?:screen|page|feed))?$"#
+      )
+    else { return nil }
+    switch parts[0] {
+    case "first", "1st", "top": return .position(1)
+    case "second", "2nd": return .position(2)
+    case "third", "3rd": return .position(3)
+    default: return .single
+    }
+  }
+
+  // Compound requests can reach the planner after navigation. Never infer
+  // permission from the planner response or from a label on the page.
+  static func finalAction(in request: String) -> LikeTarget? {
+    let text = Intent.clean(request).lowercased()
+    guard
+      text.range(
+        of:
+          #"\b(?:don.?t|not|never|avoid|unless|except|if|without|instead|unlike|type|write|say|quote|post a|send)\b|["“”]"#,
+        options: .regularExpression) == nil,
+      let pair = Intent.group(
+        text,
+        #"^((?:open|go to|scroll|visit|navigate to|switch to|click|tap)\b.*),? (?:and then|then|and) (.+)$"#
+      )
+    else { return nil }
+    return parse(pair[1])
+  }
+
+  func index(in controls: [Control]) throws -> Int {
+    let indices = controls.indices.filter {
+      controls[$0].visible == true && controls[$0].isReaction
+    }
+    let index: Int?
+    switch self {
+    case .single:
+      guard indices.count <= 1 else {
+        throw Problem(
+          "Several posts have Like buttons. Say “like the first post” or name a position.")
+      }
+      index = indices.first
+    case .position(let n):
+      index = indices[safe: n - 1]
+    }
+    guard let index, controls[index].ref.hasPrefix("@") else {
+      throw Problem("I couldn’t verify that visible Like button.")
+    }
+    return index
   }
 }

@@ -13,6 +13,13 @@ class Completions(BaseHTTPRequestHandler):
         <h2>Waiting</h2>
         <div style="position:absolute;top:112vh;height:120vh">
         <button>Like</button><button>Play video Hidden</button></div>"""
+        if self.path == "/v1/likes":
+            page = b"""<!doctype html><title>Local likes</title>
+            <button onclick="this.textContent='Explored'">Explore</button>
+            <article><span data-post-text>Example A</span>
+            <button role="checkbox" aria-checked="false" onclick="this.setAttribute('aria-checked','true');this.textContent='63 Likes. Unlike'">62 Likes. Like</button></article>
+            <article><span data-post-text>Example B</span>
+            <button onclick="document.body.innerText='Wrong post'">8 Likes. Like</button></article>"""
         if self.path == "/v1/posts":
             page = b"""<!doctype html><title>Local posts</title>
             <article><div data-post-text>Art and science</div>
@@ -28,12 +35,17 @@ class Completions(BaseHTTPRequestHandler):
     def do_POST(self):
         assert self.path == "/v1/chat/completions"
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        assert body["model"] == "test" and "Play" in body["messages"][0]["content"]
+        assert body["model"] == "test"
         prompt = body["messages"][0]["content"]
+        planned_like = "Click Explore and like the first post" in prompt
+        assert "Play" in prompt or planned_like
+        if planned_like:
+            assert "2 checkbox 62 Likes. Like" in prompt
         ranking = "Choose one visible video" in prompt
         if ranking:
             assert "Play video Ocean" in prompt and "Play video Hidden" not in prompt
-        action = json.dumps(dict(kind="click", target=2 if ranking else 1, value=""))
+        second = ranking or (planned_like and "1 button Explored" in prompt)
+        action = json.dumps(dict(kind="click", target=2 if second else 1, value=""))
         result = json.dumps(dict(choices=[dict(message=dict(content=action))])).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
