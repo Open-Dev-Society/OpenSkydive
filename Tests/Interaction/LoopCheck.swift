@@ -134,6 +134,16 @@ import AppKit
         throw Problem("Keyboard read-back failed")
       }
       print("Verified Unicode keyboard fallback with read-back")
+      guard p.isActive else { throw Problem("Test interrupted before scrolling.") }
+      _ = try await session.run("Scroll", profile: profile)
+      session.status = ""
+      try await Task.sleep(for: .milliseconds(150))
+      let scrolled = try await Native.tree(p.processIdentifier)
+      guard let confirmation = scrolled.first(where: { $0.label.contains("Scroll verified") })
+      else {
+        throw Problem("No scroll input reached the temporary form")
+      }
+      print(confirmation.label)
     }
     _ = p.terminate()
     try await Task.sleep(for: .milliseconds(450))

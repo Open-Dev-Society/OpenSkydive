@@ -3,7 +3,7 @@ import SwiftUI
 enum Motion {
   static func arc(from: CGPoint, to: CGPoint, fraction: Double) -> CGPoint {
     let t = min(1, max(0, fraction))
-    let u = 1 - pow(1 - t, 2.4)
+    let u = t * t * (3 - 2 * t)
     let dx = to.x - from.x
     let dy = to.y - from.y
     let bend = min(48, hypot(dx, dy) * 0.10) * 4 * u * (1 - u)
@@ -178,6 +178,8 @@ private final class OverlayPanel: NSPanel {
   var islandFrame: CGRect? { island.isVisible ? island.frame : nil }
   private let flight = overlay()
   private let cursor = overlay()
+  private let pulse = overlay()
+  private var pulseEnd: Task<Void, Never>?
   private var docked = false
   private var launched = Date.distantPast
   private var landing: Task<Void, Never>?
@@ -250,6 +252,27 @@ private final class OverlayPanel: NSPanel {
 
   func arrive() async {
     await movement?.value
+    guard !Task.isCancelled, !reduced, let tip, cursor.isVisible else { return }
+    pulseEnd?.cancel()
+    let start = Date()
+    let ripple = TimelineView(.animation) { clock in
+      let t = min(1, max(0, clock.date.timeIntervalSince(start) / 0.34))
+      Circle().stroke(.cyan.opacity(1 - t), lineWidth: 2)
+        .background(Circle().fill(.indigo.opacity(0.22 * (1 - t))))
+        .scaleEffect(0.18 + 0.8 * (1 - pow(1 - t, 2)))
+    }
+    let host = NSHostingView(rootView: ripple)
+    host.sizingOptions = []
+    pulse.contentView = host
+    pulse.setFrame(
+      CGRect(
+        x: tip.x - 24, y: NSScreen.screens[0].frame.maxY - tip.y - 24,
+        width: 48, height: 48), display: true)
+    pulse.orderFrontRegardless()
+    pulseEnd = Task {
+      try? await Task.sleep(for: .milliseconds(350))
+      if !Task.isCancelled { pulse.orderOut(nil) }
+    }
   }
 
   func mark(_ point: CGPoint?, _ label: String) {
@@ -257,6 +280,8 @@ private final class OverlayPanel: NSPanel {
     guard let point else {
       if label.isEmpty {
         movement?.cancel()
+        pulseEnd?.cancel()
+        pulse.orderOut(nil)
         tip = nil
         cursor.orderOut(nil)
       } else {
@@ -280,7 +305,7 @@ private final class OverlayPanel: NSPanel {
     let up = destination.y - 55 < (bounds?.minY ?? -.infinity)
     let start = tip ?? CGPoint(x: island.frame.midX, y: base - island.frame.minY)
     let length = hypot(point.x - start.x, point.y - start.y)
-    let duration = reduced || length < 3 ? 0 : min(0.125, 0.048 + length / 15000)
+    let duration = reduced || length < 3 ? 0 : min(0.33, 0.135 + length / 6300)
     let host = NSHostingView(rootView: PointView(name: label, flip: flip, up: up))
     host.sizingOptions = []
     cursor.contentView = host
@@ -297,7 +322,7 @@ private final class OverlayPanel: NSPanel {
           CGPoint(x: p.x - (flip ? 263 : 2), y: base - p.y + (up ? 53 : 2)))
         if !cursor.isVisible { cursor.orderFrontRegardless() }
         if t >= 1 { return }
-        try? await Task.sleep(for: .milliseconds(12))
+        try? await Task.sleep(for: .milliseconds(10))
       }
     }
   }

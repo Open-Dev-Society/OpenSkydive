@@ -21,7 +21,7 @@ enum Intent {
   static let aliases = [
     "vivaldi": "Vivaldi", "vivaldibrowser": "Vivaldi", "vivaldy": "Vivaldi", "vivalti": "Vivaldi",
     "vivaaldi": "Vivaldi", "wevaldi": "Vivaldi", "vevaldi": "Vivaldi", "vavaldy": "Vivaldi",
-    "vvaldi": "Vivaldi",
+    "vvaldi": "Vivaldi", "viability": "Vivaldi",
     "vivalent": "Vivaldi", "vivaldee": "Vivaldi", "vivaldhi": "Vivaldi", "vivaallday": "Vivaldi",
     "chrome": "Google Chrome", "brave": "Brave Browser", "edge": "Microsoft Edge",
     "calc": "Calculator", "settings": "System Settings", "systempreferences": "System Settings",
@@ -312,7 +312,7 @@ extension Step {
       if kind == .rightClick { return false }
       return label.range(
         of:
-          #"\b(back|forward|previous|next|home|search|find|view|show|play|pause|textfield|textarea|searchfield|stop|library|browse|tab|tabs|history|bookmarks|sidebar|menu|filter|sort|expand|collapse|zoom|reload|refresh|help|inbox|today|calendar|favorites|recents|folder|axlink|link|axtab)\b"#,
+          #"\b(back|forward|previous|next|home|explore|reels|shorts|search|find|view|show|play|pause|textfield|textarea|searchfield|stop|library|browse|tab|tabs|history|bookmarks|sidebar|menu|filter|sort|expand|collapse|zoom|reload|refresh|help|inbox|today|calendar|favorites|recents|folder|axlink|link|axtab)\b"#,
         options: .regularExpression) == nil
     case .drag: return true
     }

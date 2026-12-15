@@ -77,9 +77,16 @@ Voice mode keeps listening for follow-ups. Spoken replies are off by default. Sa
 | **Type Blue sky into the Search field** | Locates a uniquely labeled field. Leaves Return to you. |
 | **Type jazz then click Play** | Types into the focused field, reads the window again and looks for a unique Play control. |
 | **Open TextEdit and make a new document and type Hello** | Waits for a new document in TextEdit before typing. A system dialog can interrupt this sequence. |
-| **Scroll down** | Scrolls at the center of the active window when the app owns that point. |
+| **Scroll** or **Next reel** | Moves the indicator to the window center and scrolls smoothly. A reel gets a longer scroll. |
+| **Click the Explore button** | Finds a visible Explore control. Also recognizes “expore”. |
+| **Add a prompt saying Blue sky** | Enters a draft into a recognized prompt field without submitting it. |
+| **Like this post** | Looks for one visible Like button. Open the specific post if there are several. |
+| **Scroll and like the first post about agents** | Looks through the current view and up to five scrolls for an article containing “agents”. Checks the Like state after clicking. |
+| **Find the best video on screen and play it** | Asks the selected provider to choose among visible video titles when there are multiple candidates. |
 | **Point to Play** | Marks the matching control so you can inspect it first. |
 | **What text can you see in this window?** | Uses accessible labels and optional local text recognition. |
+
+**Likes affect your account.** An explicit Like command can act immediately. Enable **Review every step** to confirm first. [Feed commands and limits](docs/guide.md#feed-commands)
 
 For Vivaldi, ordinary requests use your installed browser. **Open connected Vivaldi window** starts a separate, temporary profile that can read and operate page controls through Playwright. Your normal tabs, cookies, and sign-ins stay separate. Closing that session discards the temporary profile.
 

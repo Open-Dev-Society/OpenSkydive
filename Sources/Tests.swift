@@ -88,6 +88,48 @@ import SwiftUI
     try! bitmap.representation(using: .png, properties: [:])!.write(
       to: URL(fileURLWithPath: path + "/motion.png"))
   }
+  static func testFeed(profile: Profile, endpoint: String) async throws {
+    let test = Session()
+    let pipe = try BrowserPipe(headlessTest: true)
+    test.web.pipe = pipe
+    defer { test.web.close() }
+    _ = try await pipe.call(["op": "open", "url": endpoint + "/feed"])
+    for (request, confirmation) in [
+      ("click the button expore", "Explored"),
+      ("add prompt Blue sky!", "Draft ready"),
+      ("like this post", "Unlike"),
+      ("find the best video from the screen and play it", "Now playing Ocean"),
+    ] {
+      let result = try await test.run(request + " in connected window", profile: profile)
+      let items = try await test.web.snapshot().1
+      guard items.contains(where: { $0.label.contains(confirmation) }) else {
+        throw Problem("Local feed check failed for " + request + " with " + result)
+      }
+    }
+    let repeated = try await test.run("Like this post in connected window", profile: profile)
+    guard repeated.contains("already liked") else { throw Problem("Repeated Like") }
+    _ = try await test.run("scroll the reel in connected window", profile: profile)
+    try await Task.sleep(for: .milliseconds(350))
+    let after = try await test.web.snapshot().1
+    guard after.contains(where: { $0.visible == true && $0.label.contains("Hidden") }) else {
+      throw Problem("Visible controls did not change after scrolling.")
+    }
+    _ = try await pipe.call(["op": "open", "url": endpoint + "/posts", "current": true])
+    let request = "Scroll and like the first post about agents in connected window"
+    let liked = try await test.run(request, profile: profile)
+    let posts = try await test.web.snapshot(posts: true).1
+    guard liked.contains("Liked the first"),
+      posts.contains(where: { $0.post == "First post about agents" && $0.selected })
+    else {
+      throw Problem(
+        "Matching post failed: " + liked + " " + posts.map { $0.label }.joined(separator: ", "))
+    }
+    let repeatResult = try await test.run(request, profile: profile)
+    guard repeatResult.contains("already liked") else { throw Problem("Repeated topic Like") }
+    print("Scrolled to a matching article and verified Like without toggling it again")
+    print("Local feed verified Explore, draft, Like, visible video ranking and reel scrolling")
+  }
+
   static func run() async throws {
     for (q, title) in [
       ("open Wi-Fi settings", "Wi-Fi"),
@@ -175,6 +217,54 @@ import SwiftUI
     let there = CGPoint(x: 560, y: 340)
     precondition(Motion.arc(from: here, to: there, fraction: 0) == here)
     precondition(Motion.arc(from: here, to: there, fraction: 1) == there)
+    precondition(QuickCommand.scroll("scroll") == "down")
+    precondition(QuickCommand.scroll("scroll the reel") == "down")
+    precondition(QuickCommand.scroll("previous reel") == "up")
+    let plan = PostTask.parse(
+      "Open viability and search for x.com and scroll down and like the first post about agents")
+    precondition(plan?.browser == "Vivaldi" && plan?.topic == "agents")
+    var reaction = Control(
+      ref: "@post", label: "CheckBox 0 Likes. Like", point: nil, visible: true,
+      post: "News about agents", pageURL: URL(string: "https://x.com/home"))
+    precondition(plan?.matching([reaction]) == nil)
+    reaction.pageURL = plan?.search
+    precondition(plan?.matching([reaction])?.ref == "@post")
+    reaction.post = "Sponsored\nNews about agents"
+    precondition(plan?.matching([reaction]) == nil)
+    precondition(plan?.search?.absoluteString == "https://x.com/search?q=agents&src=typed_query")
+    precondition(PostTask.parse("Don't like the first post about agents") == nil)
+    precondition(PostTask.parse("Search for like the first post about agents") == nil)
+    precondition(PostTask.parse("Scroll and dont like the first post about agents") == nil)
+    precondition(PostTask.parse("Scroll but never like the first post about agents") == nil)
+    let article = Control.flatten([
+      "role": "AXDocumentArticle",
+      "children": [
+        ["role": "AXStaticText", "value": "Post about agents"],
+        ["role": "AXButton", "name": "1 Like. Like", "pressed": true],
+      ],
+    ])
+    precondition(article.last?.post == "Post about agents" && article.last?.alreadyLiked == true)
+    var progress = ScrollProgress()
+    for i in 0...6 {
+      precondition(
+        progress.advance(
+          [Control(ref: "a", label: "Post", point: CGPoint(x: 0, y: i))], direction: "down"))
+    }
+    for _ in 0..<3 { precondition(progress.advance(article, direction: "down")) }
+    precondition(!progress.advance(article, direction: "down"))
+    precondition(QuickCommand.parts("scroll and like this post") == ["scroll", "like this post"])
+    precondition(FeedAction.parse("Like this post") == .like)
+    precondition(FeedAction.parse("Add a prompt: Blue sky!") == .prompt("Blue sky!"))
+    precondition(FeedAction.parse("Add a prompt about the ocean") == nil)
+    let like = Control(ref: "@web1:e1", label: "button Like", point: nil, visible: true)
+    let hiddenLike = Control(ref: "@web1:e2", label: "button Like", point: nil, visible: false)
+    precondition(FeedAction.like.candidates([like, hiddenLike]) == [0])
+    do {
+      _ = try await FeedAction.like.choose([like, like], app: "Vivaldi", profile: Profile(.device))
+      throw Problem("Ambiguous Like was allowed")
+    } catch let error as Problem {
+      guard error.message.contains("Several") else { throw error }
+    }
     let button = Control(ref: "@e1", label: "Button Play", point: here)
     let hit = try QuickCommand.match("Please click on the play button", in: [button])
     precondition(hit?.kind == .click && hit?.target == 1)
@@ -364,6 +454,9 @@ import SwiftUI
         query: "Click Play", history: [], app: "Test", controls: controls, profile: api)
       precondition(reply.kind == .click && reply.target == 1)
       print("Loopback chat completion passed")
+      if FileManager.default.fileExists(atPath: "/Applications/Vivaldi.app") {
+        try await testFeed(profile: api, endpoint: url)
+      }
     }
     api.endpoint = "http://example.com"
     precondition((try? api.base()) == nil)

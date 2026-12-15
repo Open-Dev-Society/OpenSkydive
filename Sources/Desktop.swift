@@ -82,6 +82,23 @@ struct Control {
   var label: String
   var point: CGPoint?
   var native: AXUIElement? = nil
+  var visible: Bool? = nil
+  var selected = false
+  var video = false
+  var post: String? = nil
+  var pageURL: URL? = nil
+
+  static func attachPost(to items: inout [Control], from start: Int) {
+    let range = start..<items.count
+    let reactions = range.filter { items[$0].isReaction }
+    guard reactions.count == 1, let i = reactions.first, items[i].post == nil else { return }
+    let text = items[range].filter {
+      !["button", "link", "time", "checkbox", "togglebutton"].contains($0.role)
+    }
+    .map { String($0.label.drop(while: { $0 != " " }).dropFirst()) }
+    .filter { !$0.isEmpty }.joined(separator: "\n")
+    if !text.isEmpty { items[i].post = String(text.prefix(3000)) }
+  }
 
   static func flatten(_ tree: Object) -> [Control] {
     var items = [Control]()
@@ -97,11 +114,20 @@ struct Control {
       if let b = node["bounds"] as? [String: Double], let x = b["x"], let y = b["y"] {
         point = CGPoint(x: x + (b["width"] ?? 0) / 2, y: y + (b["height"] ?? 0) / 2)
       }
+      let start = items.count
       if !ref.isEmpty || !words.isEmpty {
         let name = String(words.joined(separator: " ").prefix(280))
-        items.append(Control(ref: ref, label: "\(role) \(name)", point: point))
+        items.append(
+          Control(
+            ref: ref, label: "\(role) \(name)", point: point,
+            selected: node["pressed"] as? Bool == true || node["selected"] as? Bool == true))
       }
       for child in node["children"] as? [Object] ?? [] { visit(child) }
+      if [role, node["role_description"] as? String, node["subrole"] as? String].contains(where: {
+        ["article", "axarticle", "axdocumentarticle"].contains($0?.lowercased() ?? "")
+      }) {
+        attachPost(to: &items, from: start)
+      }
     }
     visit(tree)
     return items

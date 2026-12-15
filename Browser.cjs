@@ -37,15 +37,28 @@ async function current() {
   return page;
 }
 
-async function snapshot() {
+function postText(element) {
+  const article = element.closest('article,[role="article"]');
+  if (!article || /^(promoted|sponsored|ad)$/im.test(article.innerText)) return '';
+  const body = article.querySelector('[data-testid="tweetText"],[data-post-text]');
+  if (body) return body.innerText.trim().slice(0,3000);
+  const copy = article.cloneNode(true);
+  copy.querySelectorAll('button,[role="button"],time').forEach(node => node.remove());
+  return (copy.textContent || '').trim().slice(0,3000);
+}
+
+async function snapshot(posts = false) {
   const p = await current();
-  const tree = await p.locator('body').ariaSnapshot({mode:'ai',timeout:5000});
+  const tree = await p.locator('body').ariaSnapshot({mode:'ai',boxes:true,timeout:5000});
+  const [width, height] = await p.evaluate(() => [innerWidth, innerHeight]);
   const controls = [];
   refs.clear();
   generation++;
   lastPage = p;
   lastURL = p.url();
   for (const line of tree.split('\n')) {
+    if (/^\s*- \/url: .*?(?:youtu\.be\/|\/(?:watch\?|shorts\/|reels?\/|videos?\/))/.test(line)
+        && controls.at(-1)?.label.startsWith('link ')) controls.at(-1).video = 'true';
     const match = line.match(/^\s*-\s+(.+?)\s+\[ref=((?:f\d+)?e\d+)\](.*)$/);
     if (!match) continue;
     const [,head,id,tail] = match;
@@ -53,19 +66,35 @@ async function snapshot() {
     if (/password|passcode|credit card|security code/i.test(head)) continue;
     const ref = '@web'+generation+':'+id;
     refs.set(ref,id);
-    controls.push({ref,label:(head.replace(/ \[active\]$/, '').replaceAll('"','')+(tail.includes('[disabled]')?' disabled':'')).slice(0,170)});
+    const box = tail.match(/\[box=([^\]]+)\]/)?.[1].split(',').map(Number);
+    const [x,y,w,h] = box ?? [0,0,0,0];
+    const visible = w>0 && h>0 && x+w/2>=0 && x+w/2<width && y+h/2>=0 && y+h/2<height;
+    const label = head.replace(/ \[(active|pressed|checked|selected)\]/g, '').replaceAll('"','');
+    controls.push({ref,visible:String(visible),selected:String(/\[(pressed|selected|checked)\]/.test(head)),
+      label:(label+((head+tail).includes('[disabled]')?' disabled':'')).slice(0,170)});
     if (controls.length >= 400) break;
+  }
+  if (posts) {
+    const reactions = controls.filter(c => /^(?:button|checkbox) .*\b(?:un)?like\b/i.test(c.label));
+    reactions.sort((a,b) => Number(b.visible === 'true') - Number(a.visible === 'true'));
+    await Promise.all(reactions.slice(0,30).map(async c => {
+      const text = await p.locator('aria-ref='+refs.get(c.ref)).evaluate(postText);
+      if (text) { c.post = text; c.pageURL = p.url(); }
+    }));
   }
   return {host:new URL(p.url()).host,controls};
 }
 
 // In this isolated window page coordinates may differ from desktop coordinates.
 // Anchor the indicator to the same Playwright locator that receives the action.
-async function indicate(el) {
-  await el.scrollIntoViewIfNeeded(options);
-  await el.evaluate(async element => {
+let lastTip;
+async function indicate(el, center = false) {
+  if (!center) await el.scrollIntoViewIfNeeded(options);
+  lastTip = await el.evaluate(async (element, {start, center}) => {
     const rect = element.getBoundingClientRect();
-    const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+    const x = center ? innerWidth/2 : rect.left + rect.width/2;
+    const y = center ? innerHeight/2 : rect.top + rect.height/2;
+    const dx = (start?.x ?? innerWidth/2) - x, dy = (start?.y ?? 0) - y;
     const indicator = document.createElement('div');
     indicator.setAttribute('aria-hidden', 'true');
     indicator.style.cssText = 'all:initial;position:fixed;pointer-events:none;z-index:2147483647;'
@@ -75,18 +104,40 @@ async function indicate(el) {
     document.documentElement.appendChild(indicator);
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const animation = indicator.animate([
-      {transform: reduced ? 'none' : 'translate(' + (innerWidth / 2 - x) + 'px,' + (-y) + 'px)'},
+      {transform: 'translate(' + dx + 'px,' + dy + 'px)'},
+      {transform: 'translate(' + dx*0.5 + 'px,' + (dy*0.5-24) + 'px)'},
       {transform: 'none'}
-    ], {duration: reduced ? 0 : 95, easing: 'ease-out'});
+    ], {duration: reduced ? 0 : Math.min(330, 135 + Math.hypot(dx,dy)/6), easing: 'ease-in-out'});
     try {
       await animation.finished;
       indicator.animate([{opacity: 1}, {opacity: 0}], {delay: 230, duration: 140})
         .finished.finally(() => indicator.remove());
     } catch { indicator.remove(); }
-  }, undefined, options);
+    return {x,y};
+  }, {start:lastTip, center}, options);
 }
 
-async function act({ref,kind,value=''}) {
+async function scrollPage(p, direction, reel) {
+  if (!['up','down','left','right'].includes(direction)) throw Error('Invalid direction');
+  await indicate(p.locator('body'), true);
+  if (p !== await current()) throw Error('The page changed.');
+  const distance = await p.evaluate(reel => reel ? innerHeight * 0.89 : 420, reel);
+  await p.mouse.move(...await p.evaluate(() => [innerWidth / 2, innerHeight / 2]));
+  const horizontal = direction==='left'||direction==='right';
+  const amount = ['down','right'].includes(direction) ? distance : -distance;
+  const frames = await p.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 10);
+  let sent = 0;
+  for (let n = 1; n <= frames; n++) {
+    const t = n/frames;
+    const next = Math.round(amount*t*t*(3-2*t));
+    await p.mouse.wheel(horizontal ? next-sent : 0, horizontal ? 0 : next-sent);
+    sent = next;
+  }
+  refs.clear();
+  return {};
+}
+
+async function act({ref,kind,value='',like=false,post=''}) {
   const p = await current();
   if (lastPage!==p || lastURL!==p.url() || !refs.has(ref))
     throw Error('The page changed. Ask again to use its current controls.');
@@ -95,6 +146,17 @@ async function act({ref,kind,value=''}) {
   if (['click','doubleClick','rightClick','type','point'].includes(kind)) {
     await indicate(el);
     if (lastPage!==await current() || lastURL!==p.url()) throw Error('Page changed during action.');
+  }
+  if (like) {
+    if (post && await el.evaluate(postText) !== post) throw Error('The post changed. No action taken.');
+    const safe = await el.evaluate(e => {
+      const r = e.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.x+r.width/2, r.y+r.height/2);
+      const name = (e.getAttribute('aria-label') || e.innerText || '').trim();
+      return r.width>0 && r.height>0 && e.contains(hit) && e.getAttribute('aria-pressed')!=='true'
+        && /\blike\b/i.test(name) && !/\bunlike\b/i.test(name);
+    });
+    if (!safe) throw Error('The Like button changed. No action taken.');
   }
   if (kind==='click') await el.click(options);
   else if (kind==='doubleClick') await el.dblclick(options);
@@ -115,7 +177,8 @@ async function act({ref,kind,value=''}) {
 async function handle(input) {
   switch(input.op) {
     case 'open':await open(input.url, input.current);return {};
-    case 'snapshot':return snapshot();
+    case 'snapshot':return snapshot(input.posts);
+    case 'scroll':return scrollPage(await current(), input.direction, input.reel);
     case 'act':return act(input);
     case 'press': {
       const p = await current();

@@ -28,7 +28,18 @@ enum Native {
     return CGPoint(x: p.x + s.width / 2, y: p.y + s.height / 2)
   }
 
-  static func tree(_ pid: pid_t) async throws -> [Control] {
+  static func frame(_ window: AXUIElement) -> CGRect? {
+    guard let middle = center(window), let bounds: AXValue = attr(window, kAXSizeAttribute) else {
+      return nil
+    }
+    var size = CGSize.zero
+    guard AXValueGetValue(bounds, .cgSize, &size) else { return nil }
+    return CGRect(
+      x: middle.x - size.width / 2, y: middle.y - size.height / 2, width: size.width,
+      height: size.height)
+  }
+
+  static func tree(_ pid: pid_t, posts: Bool = false) async throws -> [Control] {
     guard AXIsProcessTrusted() else { throw Problem(access) }
     let root = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(root, 0.45)
@@ -40,11 +51,14 @@ enum Native {
       [
         kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute,
         kAXValueAttribute, kAXPositionAttribute, kAXSizeAttribute, kAXChildrenAttribute,
+        kAXURLAttribute, kAXSelectedAttribute, kAXPlaceholderValueAttribute,
+        kAXRoleDescriptionAttribute,
       ] as CFArray
+    let frame = Native.frame(window)
     var list = [Control]()
     var count = 0
     let until = Date().addingTimeInterval(3)
-    func walk(_ node: AXUIElement, depth: Int) {
+    func walk(_ node: AXUIElement, depth: Int, page: URL? = nil) {
       if Task.isCancelled || depth > 56 || count > 1800 || list.count > 480 || Date() > until {
         return
       }
@@ -52,25 +66,40 @@ enum Native {
       // One AX round trip per node, including bounds and children.
       var values: CFArray?
       guard AXUIElementCopyMultipleAttributeValues(node, attributes, [], &values) == .success,
-        let fields = values as? [AnyObject], fields.count == 8
+        let fields = values as? [AnyObject], fields.count == 12
       else { return }
       let role = fields[0] as? String ?? ""
       let sub = fields[1] as? String ?? ""
       guard !sub.lowercased().contains("secure"), !sub.lowercased().contains("password") else {
         return
       }
+      let document = posts && role == "AXWebArea" ? fields[8] as? URL : page
+      let start = list.count
       if !["AXGroup", "AXSplitGroup", "AXLayoutArea", "AXUnknown"].contains(role) {
-        let name = fields[2...4].compactMap { $0 as? String }.first(where: { !$0.isEmpty }) ?? ""
+        let name =
+          [fields[2], fields[3], fields[10], fields[4]].compactMap { $0 as? String }.first(where: {
+            !$0.isEmpty
+          }) ?? ""
         if !name.isEmpty || ["AXTextField", "AXTextArea", "AXScrollArea"].contains(role) {
           let point = center(fields[5], fields[6])
           list.append(
             Control(
               ref: "@native:\(count)", label: "\(role.dropFirst(2)) \(name.prefix(200))",
-              point: point, native: node))
+              point: point, native: node, visible: point.flatMap { frame?.contains($0) },
+              selected: (fields[9] as? Bool == true || (fields[4] as? NSNumber)?.boolValue == true),
+              video: (fields[8] as? URL).map { FeedAction.videoLink($0.absoluteString) } ?? false,
+              pageURL: document))
         }
       }
       if let children = fields[7] as? [AXUIElement] {
-        for child in children { walk(child, depth: depth + 1) }
+        for child in children { walk(child, depth: depth + 1, page: document) }
+      }
+      if posts
+        && [role, sub, fields[11] as? String ?? ""].contains(where: {
+          ["article", "axarticle", "axdocumentarticle"].contains($0.lowercased())
+        })
+      {
+        Control.attachPost(to: &list, from: start)
       }
     }
     walk(window, depth: 0)

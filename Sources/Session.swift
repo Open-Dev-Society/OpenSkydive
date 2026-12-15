@@ -309,6 +309,7 @@ import SwiftUI
         if snapshot == nil
           && !QuickCommand.parts(query).contains(where: {
             LocalRequest.parse($0) != nil || QuickCommand.entry($0) != nil
+              || FeedAction.parse($0) != nil
           })
         {
           history += ["User: " + query, "Assistant: " + result]
@@ -445,6 +446,28 @@ import SwiftUI
     let plain = Intent.strip(
       Intent.clean(query).lowercased(), #"\s+in (?:the )?connected (?:window|vivaldi)$"#)
     let targetQuery = Intent.strip(query, #"\s+in (?:the )?connected (?:window|vivaldi)[.!?]?$"#)
+    let feed = FeedAction.parse(targetQuery)
+    if case .prompt(let text) = feed {
+      if text.isEmpty { return "What should I enter? Say “Add prompt” followed by your text." }
+      if !connectedTarget, permissions.ready, let app = NSWorkspace.shared.frontmostApplication,
+        let field: AXUIElement = Native.attr(
+          AXUIElementCreateApplication(app.processIdentifier), kAXFocusedUIElementAttribute),
+        Native.isEditable(field)
+      {
+        let id: String = Native.attr(field, "AXDOMIdentifier") ?? ""
+        let sub: String = Native.attr(field, kAXSubroleAttribute) ?? ""
+        if id != "urlFieldInput" && sub != "AXSearchField"
+          && Intent.browser(app.localizedName ?? "") == nil
+        {
+          return try await direct(.type(text))
+        }
+      }
+    }
+    if connectedTarget && !strictReview, let direction = QuickCommand.scroll(plain) {
+      status = "Scrolling " + direction
+      try await web.scroll(direction, reel: QuickCommand.reel(plain) != nil)
+      return "Scrolled " + direction + "."
+    }
     let requestedBrowser = Intent.namedBrowser(in: plain) ?? preferredBrowser
     if !strictReview && !connectedTarget, let result = try await quickInput(plain) { return result }
     let browserKeys = [
@@ -469,10 +492,11 @@ import SwiftUI
       }
       return "Done in \(app)."
     }
-    if localOnly && QuickCommand.target(plain) == nil {
+    if localOnly && feed == nil && QuickCommand.target(plain) == nil {
       throw Problem("That shortcut isn’t available in the current app.")
     }
     var actions = [String]()
+    var progress = ScrollProgress()
     var profile = profile
     if connectedTarget { profile.vision = false }
     let vision = profile.sendsDisplay
@@ -502,21 +526,29 @@ import SwiftUI
       var controls = [Control]()
       var issue = ""
       if managed {
-        let page = try await web.snapshot()
+        let page = try await web.snapshot(posts: feed == .like)
         controls = page.1
         if controls.isEmpty {
           try await Task.sleep(for: .milliseconds(800))
           controls = try await web.snapshot().1
         }
       } else if trusted, let front {
-        if nativeGranted { controls = try await Native.tree(front.processIdentifier) }
+        if nativeGranted {
+          controls = try await Native.tree(front.processIdentifier, posts: feed == .like)
+        }
         let browser = Intent.browser(app) != nil
         let missingLinks = browser && !controls.contains { $0.label.hasPrefix("Link ") }
         if try QuickCommand.match(targetQuery, in: controls) == nil,
+          feed?.candidates(controls).isEmpty != false,
           !WindowInput.usable(controls, app: app) || missingLinks || controls.count < 4
         {
           do {
-            let fallback = try await Desktop.observe(app)
+            var fallback = try await Desktop.observe(app)
+            if let area = observedWindow.flatMap({ Native.frame($0) }) {
+              for i in fallback.indices {
+                fallback[i].visible = fallback[i].point.map { area.contains($0) }
+              }
+            }
             if WindowInput.usable(fallback, app: app)
               && (fallback.count > controls.count || !WindowInput.usable(controls, app: app)
                 || (missingLinks && fallback.contains { $0.label.lowercased().contains("link ") }))
@@ -530,7 +562,9 @@ import SwiftUI
       }
       try Task.checkCancellation()
       let named = actions.isEmpty ? QuickCommand.target(targetQuery) : nil
-      let resolved = named != nil && (try? QuickCommand.match(targetQuery, in: controls)) != nil
+      let resolved =
+        (named != nil && (try? QuickCommand.match(targetQuery, in: controls)) != nil)
+        || feed?.candidates(controls).isEmpty == false
       if !resolved && profile.provider == .device && profile.vision {
         let words = try await Desktop.readDisplay()
         try Task.checkCancellation()
@@ -572,7 +606,12 @@ import SwiftUI
       else {
         throw Problem("The active app changed. Stopped before planning another action.")
       }
-      let match = named == nil ? nil : try QuickCommand.match(targetQuery, in: controls)
+      var match = named == nil ? nil : try QuickCommand.match(targetQuery, in: controls)
+      if let feed, actions.isEmpty {
+        if case .play = feed { status = "Choosing a video" }
+        match = try await feed.choose(controls, app: app, profile: profile)
+        try Task.checkCancellation()
+      }
       if match == nil && !vision && (!WindowInput.usable(controls, app: app) || missingPage) {
         if actions.isEmpty && Planner.isStandaloneQuestion(query) {
           return try await Planner.chat(query: query, profile: profile)
@@ -626,17 +665,24 @@ import SwiftUI
         marker(point, String(description.prefix(40)))
         return step.value.isEmpty || step.target == 0 ? description : step.value
       }
-      let repeatLimit = step.kind == .scroll ? 3 : 1
-      guard
-        actions.count < repeatLimit
-          || !actions.suffix(repeatLimit).allSatisfy({ $0 == description })
-      else {
-        throw Problem("I paused because the next action was a duplicate.")
+      if step.kind == .scroll {
+        guard progress.advance(controls, direction: step.value) else {
+          throw Problem("The visible feed didn’t change after three scrolls. I stopped.")
+        }
+      } else {
+        progress = ScrollProgress()
+        guard actions.last != description else {
+          throw Problem(
+            "I already tried that action and couldn’t verify a change. I stopped before repeating it."
+          )
+        }
       }
       if let point {
         marker(point, step.kind == .type ? "Type here" : String(description.prefix(40)))
       }
-      if step.needsReview(in: controls, app: app, strict: strictReview) {
+      let explicitLike =
+        feed == .like && match?.kind == .click && !strictReview && Intent.browser(app) != nil
+      if !explicitLike && step.needsReview(in: controls, app: app, strict: strictReview) {
         status = "Review"
         review = description
         let allowed = await withCheckedContinuation { authorization = $0 }
@@ -663,12 +709,30 @@ import SwiftUI
             || NSWorkspace.shared.frontmostApplication?.processIdentifier
               == front?.processIdentifier
         else { throw Problem("The active app changed. Try again in \(app).") }
-        if managed {
-          try await web.perform(step, controls)
+        if managed && step.kind == .scroll {
+          try await web.scroll(step.value, reel: false)
+        } else if managed {
+          try await web.perform(step, controls, like: feed == .like)
+        } else if feed == .like, let front, step.kind == .click {
+          let pid = front.processIdentifier
+          try Native.verify(pid)
+          let original = try step.control(in: controls)
+          let latest = try await Native.tree(pid, posts: true).filter {
+            $0.visible == true && $0.isReaction
+          }
+          guard latest.count == 1, let refreshed = latest.first, !refreshed.alreadyLiked,
+            refreshed.post == original.post, refreshed.pageURL == original.pageURL,
+            let element = refreshed.native, element == original.native
+          else { throw Problem("The Like button changed. No action taken.") }
+          try Native.verify(pid)
+          try Native.act(step, element: element, pid: pid)
         } else if let front, nativeGranted && CGPreflightPostEventAccess() && step.kind == .press {
           try Native.press(step.value, pid: front.processIdentifier)
         } else if let front, let el = controls[safe: step.target - 1]?.native, step.kind != .press {
-          if [.scroll, .doubleClick, .drag].contains(step.kind), let point {
+          if step.kind == .scroll, let point {
+            try await Native.scroll(
+              step.value, pixels: 420, at: point, pid: front.processIdentifier)
+          } else if [.doubleClick, .drag].contains(step.kind), let point {
             let dest = Int(step.value).flatMap { $0 > 0 ? controls[safe: $0 - 1]?.point : nil }
             try Native.pointer(step, at: point, pid: front.processIdentifier, destination: dest)
           } else {
@@ -686,6 +750,36 @@ import SwiftUI
       inFlight.append("Completed: " + description)
       actions.append(description)
       if match?.kind == .type { return "Typed in " + app + "." }
+      if match?.kind == .click, let feed {
+        if feed == .like {
+          let original = try step.control(in: controls)
+          for _ in 0..<3 {
+            try await Task.sleep(for: .milliseconds(160))
+            let latest: [Control]
+            do {
+              if managed {
+                latest = try await web.snapshot(posts: true).1
+              } else if let front {
+                try Native.verify(front.processIdentifier)
+                latest = try await Native.tree(front.processIdentifier, posts: true)
+              } else {
+                break
+              }
+            } catch {
+              try Task.checkCancellation()
+              break
+            }
+            let buttons = latest.filter { $0.visible == true && $0.isReaction }
+            if buttons.count == 1, let button = buttons.first, button.alreadyLiked,
+              button.post == original.post, button.pageURL == original.pageURL
+            {
+              return "Liked."
+            }
+          }
+          return "I clicked Like once but couldn’t verify the change. I won’t click again."
+        }
+        return "Selected " + (controls[safe: step.target - 1]?.label ?? "video") + "."
+      }
       if named?.kind == .click && step.kind == .click {
         if managed { _ = try await web.snapshot() }
         return "Clicked \(controls[safe:step.target-1]?.label ?? step.value)."

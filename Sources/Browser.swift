@@ -7,7 +7,7 @@ final class BrowserPipe: @unchecked Sendable {
   private let output = Pipe()
   private let queue = DispatchQueue(label: "OpenSkydive.browser")
   var running: Bool { process.isRunning }
-  init() throws {
+  init(headlessTest: Bool = false) throws {
     guard
       let node = ["/opt/homebrew/bin/node", "/usr/local/bin/node"].first(where: {
         FileManager.default.isExecutableFile(atPath: $0)
@@ -15,7 +15,7 @@ final class BrowserPipe: @unchecked Sendable {
       let script = Bundle.main.url(forResource: "Browser", withExtension: "cjs")
     else { throw Problem("Connected Vivaldi requires Node.js and the bundled browser component.") }
     process.executableURL = URL(fileURLWithPath: node)
-    process.arguments = [script.path]
+    process.arguments = [script.path] + (headlessTest ? ["--headless-test"] : [])
     process.standardInput = input
     process.standardOutput = output
     process.standardError = FileHandle.nullDevice
@@ -90,21 +90,28 @@ final class BrowserPipe: @unchecked Sendable {
     }
     if let pid { NSRunningApplication(processIdentifier: pid)?.activate() }
   }
-  func snapshot() async throws -> (String, [Control]) {
+  func snapshot(posts: Bool = false) async throws -> (String, [Control]) {
     guard let pipe else { throw Problem("No connected browser.") }
-    let result = try await pipe.call(["op": "snapshot"])
+    let result = try await pipe.call(["op": "snapshot", "posts": posts])
     let controls = (result["controls"] as? [[String: String]] ?? []).compactMap { row -> Control? in
       guard let ref = row["ref"], let label = row["label"] else { return nil }
-      return Control(ref: ref, label: label, point: nil)
+      return Control(
+        ref: ref, label: label, point: nil, visible: row["visible"] == "true",
+        selected: row["selected"] == "true", video: row["video"] == "true", post: row["post"],
+        pageURL: row["pageURL"].flatMap { URL(string: $0) })
     }
     return (result["host"] as? String ?? "", controls)
   }
-  func perform(_ step: Step, _ controls: [Control]) async throws {
+  func scroll(_ direction: String, reel: Bool) async throws {
+    guard let pipe else { throw Problem("No connected browser.") }
+    _ = try await pipe.call(["op": "scroll", "direction": direction, "reel": reel])
+  }
+  func perform(_ step: Step, _ controls: [Control], like: Bool = false) async throws {
     guard let pipe else { throw Problem("No connected browser.") }
     let ref = step.kind == .press ? "" : try step.control(in: controls).ref
     _ = try await pipe.call([
       "op": step.kind == .press ? "press" : "act", "ref": ref, "kind": step.kind.rawValue,
-      "value": step.value,
+      "value": step.value, "like": like, "post": controls[safe: step.target - 1]?.post ?? "",
     ])
   }
 }

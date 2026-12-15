@@ -28,6 +28,14 @@ class Target: NSObject {
     }
   }
 }
+var scrollCount = 0
+NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
+  if event.scrollingDeltaY < 0 {
+    scrollCount += 1
+    state.stringValue = "Scroll verified " + String(scrollCount)
+  }
+  return event
+}
 let target = Target()
 let button = NSButton(title: "Play", target: target, action: #selector(Target.check))
 button.frame = NSRect(x: 18, y: 30, width: 120, height: 32)

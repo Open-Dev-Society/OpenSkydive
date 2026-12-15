@@ -86,22 +86,45 @@ extension Native {
     if !chunk.isEmpty { try send() }
   }
 
+  @MainActor static func scroll(_ direction: String, pixels: Int, at point: CGPoint, pid: pid_t)
+    async throws
+  {
+    let count = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 1 : 14
+    var sent = 0
+    for index in 1...count {
+      for attempt in 0...3 {
+        do {
+          try verify(pid, point: point)
+          break
+        } catch {
+          try verify(pid)
+          guard attempt < 3 else { throw error }
+          try await Task.sleep(for: .milliseconds(22))
+        }
+      }
+      let t = Double(index) / Double(count)
+      let next = Int((Double(pixels) * t * t * (3 - 2 * t)).rounded())
+      let delta = Int32(next - sent)
+      sent = next
+      let dy: Int32 = direction == "down" ? -delta : direction == "up" ? delta : 0
+      let dx: Int32 = direction == "right" ? -delta : direction == "left" ? delta : 0
+      guard dy != 0 || dx != 0,
+        let event = CGEvent(
+          scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2,
+          wheel1: dy, wheel2: dx, wheel3: 0)
+      else { throw Problem("Invalid scroll.") }
+      event.location = point
+      // Chromium drops scroll wheel events sent directly to its process.
+      // Hit-test each frame before the WindowServer routes the event.
+      event.post(tap: .cghidEventTap)
+      if index < count { try await Task.sleep(for: .milliseconds(12)) }
+    }
+  }
+
   @MainActor static func pointer(
     _ step: Step, at p: CGPoint, pid: pid_t, destination: CGPoint? = nil
   ) throws {
     try verify(pid, point: p)
-    if step.kind == .scroll {
-      let dy: Int32 = step.value == "down" ? -395 : step.value == "up" ? 395 : 0
-      let dx: Int32 = step.value == "right" ? -395 : step.value == "left" ? 395 : 0
-      guard dy != 0 || dx != 0,
-        let event = CGEvent(
-          scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: dy, wheel2: dx,
-          wheel3: 0)
-      else { throw Problem("Invalid scroll.") }
-      event.location = p
-      event.postToPid(pid)
-      return
-    }
     guard [.click, .rightClick, .doubleClick, .drag].contains(step.kind) else {
       throw Problem("Unsupported pointer action.")
     }

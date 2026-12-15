@@ -48,6 +48,15 @@ Spoken replies are off by default. You can still use the microphone for input. I
 - **Open connected Vivaldi window** opens the last requested website or Google in an isolated temporary profile, using the installed Vivaldi engine with its Chromium interface and Playwright over a private pipe. It has no access to your normal session or cookies. You can use it without device control. Select the connected window to work in it. Closing the session discards its temporary browser profile. Save work first.
 - In the separate window OpenSkydive reads main-page accessible labels, excluding child-frame controls. Custom canvases, advertising frames and some popups may be unavailable. External AI profiles can receive visible page labels alongside your requests. Sign in only when needed.
 
+## Feed commands
+
+- Say **Scroll** for one smooth downward movement, **Next reel** for a longer one or **Previous reel** to go back. Sites decide how much content moves and whether a video starts playing.
+- **Click the Explore button** looks for a visible match. **Add a prompt saying Blue sky** enters the text without submitting it. For an unlabeled editor, focus it and say **Type Blue sky**.
+- **Like this post** expects one visible Like control. To search a feed, try **Scroll and like the first post about agents**. To start on X, say **Open Vivaldi and search for X.com and like the first post about agents**. This opens an X search for “agents”. Your browser needs to be signed in.
+- The topic command checks the current view plus up to five downward scrolls. It looks for the words you said in accessible article text, then checks the linked Like button again before pressing it. It checks for a selected state or an Unlike label afterward. If confirmation is missing, check the page yourself before retrying. Some sites hide article boundaries, change labels, or omit the selected state.
+- Explicit Likes can change your account immediately. Turn on **Review every step** to check a proposed Like first. Press **Esc twice** to stop upcoming actions.
+- **Find the best video on screen and play it** uses visible titles and labels. With several candidates, your provider picks a title. Include a topic for a better match. The app does not watch the clips to rank them.
+
 ## Read the active window
 
 Choose **Screen Recording…** in the OpenSkydive menu. Use **Open Settings** to enable **OpenSkydive** under **Privacy & Security → Screen & System Audio Recording**. If the app is missing, **Show in Finder** reveals the running copy. Add that copy and choose **Quit & Reopen** if prompted. The menu shows a checkmark beside **Screen Recording…** when macOS reports access.

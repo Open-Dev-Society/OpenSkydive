@@ -39,6 +39,11 @@ enum QuickCommand {
   }
 
   static func parts(_ text: String) -> [String] {
+    if let pair = Intent.group(text, #"^(scroll.*?),? (?:and then|and|then) (.+)$"#),
+      scroll(Intent.clean(pair[0]).lowercased()) != nil, FeedAction.parse(pair[1]) != nil
+    {
+      return pair
+    }
     // Only split on an explicit action boundary. Quoted dictation stays literal.
     let pattern =
       #"(?i),?\s+(?:and then|then|and)\s+(?=(?:click|tap|type|insert text|scroll|select all|(?:open |create |make )?(?:a )?new (?:tab|document))\b)"#
@@ -80,7 +85,25 @@ enum QuickCommand {
     "create a new document": "cmd+n", "make a new document": "cmd+n",
   ]
   static func scroll(_ query: String) -> String? {
-    Intent.group(query, #"^scroll (?:the page )?(down|up|left|right)$"#)?.first
+    if ["scroll", "scroll more", "keep scrolling", "scroll the page"].contains(query) {
+      return "down"
+    }
+    if let direction = reel(query) { return direction }
+    return Intent.group(
+      query, #"^scroll (?:the page )?(down|up|left|right)(?: a bit| a little| please)?$"#)?.first
+  }
+  static func reel(_ query: String) -> String? {
+    if [
+      "next reel", "next short", "scroll reel", "scroll the reel", "scroll reels",
+      "scroll the reels",
+      "scroll to the next reel", "go to the next reel", "swipe up", "next video",
+    ].contains(query) {
+      return "down"
+    }
+    if ["previous reel", "previous short", "swipe down", "previous video"].contains(query) {
+      return "up"
+    }
+    return nil
   }
   static func entry(_ query: String) -> (text: String, label: String)? {
     guard
@@ -97,18 +120,23 @@ enum QuickCommand {
     guard
       let parts = Intent.group(
         Intent.clean(query),
-        #"^(click|tap|point to|show me|where is) (?:on )?(?:the )?(.+?)(?: button)?$"#)
+        #"^(click|tap|press|point to|show me|where is) (?:on )?(?:the )?(?:button (?:called |named )?)?(.+?)(?: button)?$"#
+      )
     else { return nil }
-    let label = parts[1].lowercased()
+    let spoken = parts[1].lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "\"“”"))
+    let label = ["expore", "explor", "explore tab"].contains(spoken) ? "explore" : spoken
     guard !label.contains(" then "), !label.contains(" and ") else { return nil }
-    return (["click", "tap"].contains(parts[0].lowercased()) ? .click : .point, label)
+    return (["click", "tap", "press"].contains(parts[0].lowercased()) ? .click : .point, label)
   }
 
   static func match(_ query: String, in controls: [Control]) throws -> Step? {
     guard let target = target(query) else { return nil }
     var indices = controls.indices.filter { i in
-      let components = controls[i].label.lowercased().split(separator: " ", maxSplits: 1)
-      return components.count == 2 && components[1] == target.label
+      let item = controls[i]
+      return item.visible != false
+        && (item.name == target.label
+          || (target.label == "explore"
+            && ["explore tab", "explore button", "explore page"].contains(item.name)))
     }
     if target.kind == .type {
       indices = indices.filter { i in
@@ -135,6 +163,10 @@ enum QuickCommand {
 
 extension Session {
   func run(_ query: String, profile: Profile) async throws -> String {
+    if let plan = PostTask.parse(query) {
+      refreshPermissions()
+      return try await postTask(plan)
+    }
     let parts = QuickCommand.parts(query)
     if parts.count == 1 || strictReview { return try await runOne(query, profile: profile) }
     var result = ""
@@ -177,7 +209,10 @@ extension Session {
       status = "Scrolling " + direction
       marker(center, status)
       defer { marker(nil, "done") }
-      try Native.pointer(Step(kind: .scroll, target: 0, value: direction), at: center, pid: pid)
+      await arrive()
+      guard window() == active else { throw Problem("The window changed before scrolling.") }
+      let amount = QuickCommand.reel(query) == nil ? 420 : 790
+      try await Native.scroll(direction, pixels: amount, at: center, pid: pid)
       return "Scrolled " + direction + "."
     }
     guard let key = QuickCommand.keys[query], key != "cmd+t" else { return nil }
