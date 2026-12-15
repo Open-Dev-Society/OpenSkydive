@@ -4,17 +4,23 @@ OpenAI describes [Skydive](https://openai.com/index/meet-skydive/) as a voice an
 
 ## Where time goes
 
-1. **Hearing a request.** Final recognition results proceed immediately. With a partial result, a recognized app launch waits 380 ms after the last transcript change. Short requests wait 520 ms, longer ones 720 ms and dictation 820 ms. A trailing word such as “and” or “into” extends that to 1,150 ms. The recognition engine can add delay. A recognized app launch before “and” can start while the rest of the sentence is still coming in.
+1. **Hearing a request.** Dictation runs only while you hold the shortcut. A pause cannot issue a command. Release stops audio capture immediately. A final recognition result can proceed immediately. Otherwise the app waits up to 650 ms for the recognizer to finish processing captured audio.
 2. **Choosing the action.** [QuickCommand](../Sources/QuickCommand.swift) handles short sequences with explicit boundaries. For example, “Type Blue sky then click Play” can reach a focused field and a unique Play button without invoking an AI provider. Double quotes keep a command inside literal text. Strict review can change routing.
 3. **Finding the target.** [Native](../Sources/Native.swift) reads multiple Accessibility attributes in one request per node. A unique matching control can skip helper and OCR work. The [Vercel helper](https://github.com/vercel-labs/agent-desktop) remains available for sparse trees. Optional OCR supplies text and bounds, which do not imply that a field can accept keyboard input.
-4. **Showing progress.** The [notch animation](../Sources/Motion.swift) takes 320 ms and runs alongside the task. A desktop target with coordinates gets a cursor path of up to 330 ms before input. The cursor is separate from the hardware pointer. The connected browser uses its own page-relative indicator. Reduce Motion skips the travel.
+4. **Showing progress.** The notch stays in place. A desktop target with coordinates gets a cursor path of up to 220 ms before input. The cursor is separate from the hardware pointer. The connected browser uses its own page-relative indicator. Reduce Motion skips the travel.
 5. **Checking progress.** The planner loop waits 70 ms after desktop input or 120 ms in the connected browser before the next observation. App activation and document creation have their own readiness checks. Slow pages may need more time. The provider can dominate latency for open-ended work because each new decision can require another model request.
 
 ## How the interface map reduces waiting
 
-During a pause in an active voice command, OpenSkydive can start reading the foreground Accessibility tree after 210 ms. A first decision can reuse that work if the window still matches and the read started less than 650 ms ago. Further steps read the app again. The preview keeps no images and ends with the command. A browser or embedded web view that initially reports only its title can need additional reads after 100, 230 and 390 ms.
+While you hold the shortcut, a partial transcript can start a local Accessibility read after 210 ms. A first decision can reuse that work if the window still matches and the read started less than 650 ms ago. Further steps read the app again. The preview keeps no images. An embedded web view that reports only its title may need additional reads after 100, 230 and 390 ms.
 
 A long sidebar can otherwise push the actual results outside a model’s input budget. OpenSkydive ranks the visible controls, preserves the original numbers, and includes section and row names. Direct row actions skip model inference when the match is unique. Native row clicks pay for a second observation after cursor travel to catch reordered results. A playback check waits 180 ms before sampling the control state. A late UI update can leave the click unconfirmed.
+
+## A small model for direct interactions
+
+The English sentence embedding model in Apple’s Natural Language framework warms up locally. It scores at most 12 visible, enabled candidates for a short request, such as “Next track” when a player exposes “Next song”. The app checks direction, numbers, competing labels and review requirements. A close tie or an unavailable model leaves the request to the normal planner. The ranker has no authority to create actions or type arbitrary text.
+
+On an Apple M5 test machine the warm model matched six small synthetic requests in 19 ms total in one run. The timing excludes screen reading, voice recognition, cursor movement, and input. Run `npm test` to see this machine’s timings. The interactive test separately measures the path through a disposable native app, including verification.
 
 ## Measurements before the smoother cursor update
 

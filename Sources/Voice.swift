@@ -7,13 +7,17 @@ final class Voice {
   private var request: SFSpeechAudioBufferRecognitionRequest?
   private var token = UUID()
   private var recognizer: SFSpeechRecognizer?
-  func stop() {
-    token = UUID()
+  func endCapture() {
+    if engine == nil { token = UUID() }
     engine?.stop()
     engine?.inputNode.removeTap(onBus: 0)
     engine = nil
     request?.endAudio()
     request = nil
+  }
+  func stop() {
+    token = UUID()
+    endCapture()
     task?.cancel()
     task = nil
     recognizer = nil

@@ -4,28 +4,28 @@
 
 ## Try it
 
-Open **build/OpenSkydive.app**. The blue pointer and input field float over your active app. The menu bar icon looks like a cursor with rays.
+Open **build/OpenSkydive.app**. Look for the small logo beside the camera cutout and the cursor icon in the menu bar.
 
-- Press **Control–Space** to show or hide. If another app owns it, check the menu for the fallback shortcut. Drag the pointer to the top left, center or right.
+- Hover over the notch to reveal the input. Click the field to type or press **Control–Space** to focus it directly. Press Escape to collapse it. Hover alone leaves the active app focused.
 - Try **Open Vivaldi**. The app resolves the name locally, checks the launched bundle and keeps that browser for follow-up web requests. **Open YouTube**, **Search GitHub for SwiftUI** and **Open github.com in Vivaldi** use the browser directly. Naming another browser switches the conversation. New conversation clears the selection. Without a selection, the active supported browser or your system default is used. Your macOS default is left alone.
 - **Open Downloads**, **please open calc for me** and **open Vivaldi and search for mac shortcuts** also run locally. A web search opens its results in your browser and sends your search terms to that site. Web searches without a named service use Google.
 - Click the pencil under a reply to edit and resubmit the request. Voice recognition uses installed app names as hints.
-- Click the microphone or use **Command–D** with the panel focused. Voice uses on-device recognition and submits after a pause. A recognized “Open Calendar and …” can launch Calendar while you are speaking. Voice mode keeps listening for follow-ups until stopped. Click the blue pointer to return to typing.
+- Hold **Control–Shift–Space** anywhere to dictate one request. Release to stop recording and submit. If a shortcut is taken, the menu shows the registered fallback. The default fallback for dictation is **Control–Option–D**.
 - With device access enabled, try **Point to Clear** in Calculator, then **Click Clear**. Labels depend on the current app and language.
 - Routine navigation, scrolling, single-line typing into recognized editable fields and common browser shortcuts run automatically by default. OpenSkydive checks action types and accessible labels to decide when to ask. Review the target before allowing sensitive or ambiguous actions. The checks are heuristic and can miss unfamiliar labels. Choose **Review every step** from the menu bar to review all model-planned input. Explicit local app, folder and website commands still open directly.
-- For a pending review use **Allow once** or say “Allow once” in voice mode. Keep other audio sources quiet.
+- For a pending review, choose **Allow once** or hold the dictation shortcut and say “Allow once”. Keep other audio sources quiet.
 - Click **Stop** or say “Stop” while listening. Press **Esc** twice within one second while working. Global Escape detection requires macOS permission. Stop cancels future steps. It cannot undo an action already sent.
 - Choose **New conversation** from the menu to clear in-memory history. You can also type **clear**.
 
 ## Give a voice instruction
 
-With OpenSkydive focused, press **Command–D**. Speak your goal and pause. Try “Open Vivaldi and search for jazz on YouTube.” Then try “Click the first video and turn on captions.” Success depends on the page and the selected model. For local testing in an empty editable field, try “Type meeting at four” and verify the field before giving another instruction. You can interrupt with “Stop.”
+Hold **Control–Shift–Space** and say “Open Vivaldi and search for jazz on YouTube.” Release the keys. Hold again for “Click the first video and turn on captions.” If permission prompts interrupt the first attempt, release and hold again after granting access. The app stops recording after one minute. If a request sounds unfinished, hover over the notch to edit it.
 
 Speech is transcribed on your Mac. OpenSkydive acts on a request in steps, reading the active app again between actions. For pages where labels are incomplete, the **Personal AI** settings for Claude and Codex have an optional **Include a primary display screenshot with every step** switch. Enabling it shares the primary screen, including other visible windows, with that provider. Text recognition works separately. Keep sensitive information out of view.
 
 ## Follow the cursor
 
-While listening, the notch shows a rotating logo on the left and an audio meter on the right. A mint dot indicates a reply and an orange dot indicates an error. Click the logo or say **Show reply** to open the panel. During a task the logo moves into the menu bar to the left of the camera and the processing ring appears on the right. Click the stop square inside the ring to interrupt. The app reads the cutout bounds from the current screen. On external displays without a notch, the logo and ring sit side by side. Enable **Reduce Motion** in macOS Accessibility settings to skip the movement.
+A mint dot on the logo indicates a reply. An orange dot indicates an error. Hover to read it. The processing ring on the right is also a stop button. During dictation the ring changes to an audio meter. On external displays without a camera cutout the interface uses the top center if no notched display is connected.
 
 The colored cursor shows the target for a click or text entry when the app provides coordinates. It leaves the physical pointing device available to you. Keyboard shortcuts and app launches can proceed without a visible target. Moving to a different app can interrupt the next step.
 
@@ -42,7 +42,7 @@ The same approach works with other named lists and tables. Try **Click Preview i
 
 ## Spoken replies
 
-Spoken replies are off by default. You can still use the microphone for input. In the menu bar choose **Spoken replies** and select **All replies** to include typed requests, or **Off** to keep replies silent. The speaker beside a reply plays or interrupts it. The microphone pauses during playback and resumes in voice mode. The app uses the Mac system voice and reads up to 1,600 characters aloud. Use headphones around other people if answers might be private.
+Spoken replies are off by default. You can still use the microphone for input. In the menu bar choose **Spoken replies** and select **All replies** to include typed requests, or **Off** to keep replies silent. The speaker beside a reply plays or interrupts it. Playback never turns the microphone on. The app uses the Mac system voice and reads up to 1,600 characters aloud. Use headphones around other people if answers might be private.
 
 ## App and browser control
 

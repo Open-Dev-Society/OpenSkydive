@@ -21,72 +21,44 @@ import SwiftUI
   }
   static func render(_ path: String) {
     let s = Session()
-    s.listening = true
-    s.expanded = false
-    s.level = 0.3
+    let geometry = NotchGeometry(
+      display: CGRect(x: 0, y: 0, width: 512, height: 320),
+      left: CGRect(x: 0, y: 286, width: 164, height: 34),
+      right: CGRect(x: 348, y: 286, width: 164, height: 34), menuHeight: 24)
     func snapshot(_ file: String) {
-      let panel = PanelView(s: s, resize: { _ in }, drag: { _, _ in })
-      let view = panel.frame(width: 450, height: s.accessNeeded ? 365 : 210).background(
+      let view = PanelView(s: s, geometry: geometry).frame(
+        width: 512, height: max(154, 64 + s.bodyHeight), alignment: .top
+      )
+      .background(
         LinearGradient(
-          colors: [Color.cyan, Color.pink.opacity(0.45), Color.orange], startPoint: .topLeading,
-          endPoint: .bottomTrailing)
-      ).background(.white)
+          colors: [
+            Color(red: 0.33, green: 0.41, blue: 0.67), Color(red: 0.69, green: 0.81, blue: 0.95),
+          ], startPoint: .topLeading, endPoint: .bottomTrailing))
       let host = NSHostingView(rootView: view)
-      host.frame = CGRect(x: 0, y: 0, width: 450, height: s.accessNeeded ? 365 : 210)
+      host.frame = CGRect(origin: .zero, size: host.fittingSize)
       host.layoutSubtreeIfNeeded()
       let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
       host.cacheDisplay(in: host.bounds, to: bitmap)
       try! bitmap.representation(using: .png, properties: [:])!.write(
         to: URL(fileURLWithPath: path + "/" + file + ".png"))
     }
-    snapshot("listening")
-    s.listening = false
+    snapshot("idle")
     s.expanded = true
     snapshot("typing")
-    s.accessNeeded = true
-    s.permissions = AccessState(read: false, input: false)
-    snapshot("access")
-    s.accessNeeded = false
-    let view = Text("OpenSkydive Settings").font(.largeTitle).padding(18).background(.white)
-      .foregroundStyle(.black)
-    s.attachment = Attachment(
-      image: ImageRenderer(content: view).cgImage!, name: "System Settings",
-      lines: ["OpenSkydive Settings"])
-    snapshot("share")
-    s.attachment = nil
-    s.status = "Click Play in Music"
-    let geometry = NotchGeometry(
-      display: CGRect(x: 0, y: 0, width: 384, height: 210),
-      left: CGRect(x: 0, y: 176.5, width: 99.5, height: 33.5),
-      right: CGRect(x: 284.5, y: 176.5, width: 99.5, height: 33.5), menuHeight: 24)
-    let poses = HStack(spacing: 2) {
-      ForEach([0.0, 0.5, 1.0], id: \.self) { t in
-        ZStack(alignment: .top) {
-          LinearGradient(
-            colors: [.indigo.opacity(0.55), .cyan.opacity(0.45), .white],
-            startPoint: .topLeading, endPoint: .bottomTrailing)
-          if t > 0 {
-            Island(session: s, geometry: geometry)
-          } else {
-            UnevenRoundedRectangle(bottomLeadingRadius: 12, bottomTrailingRadius: 12)
-              .fill(.black).frame(width: geometry.gap, height: geometry.frame.height)
-          }
-          Flight(origin: CGPoint(x: 192, y: 85), target: CGPoint(x: 80.5, y: 16.75), progress: t)
-          if t > 0 {
-            let tip = Motion.arc(
-              from: CGPoint(x: 192, y: 38), to: CGPoint(x: 114, y: 141), fraction: t)
-            PointView(name: "Click Play").position(x: tip.x + 130.5, y: tip.y + 25.5)
-          }
-        }.frame(width: 384, height: 210).clipped()
-      }
-    }.background(.white)
-    let host = NSHostingView(rootView: poses)
-    host.frame = CGRect(x: 0, y: 0, width: 1156, height: 210)
-    host.layoutSubtreeIfNeeded()
-    let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
-    host.cacheDisplay(in: host.bounds, to: bitmap)
-    try! bitmap.representation(using: .png, properties: [:])!.write(
-      to: URL(fileURLWithPath: path + "/motion.png"))
+    s.answer = "I found the Play button in the first result."
+    s.lastRequest = "Show me Play in the first row"
+    snapshot("answer")
+    s.answer = ""
+    s.expanded = false
+    s.listening = true
+    s.level = 0.9
+    snapshot("listening")
+    s.listening = false
+    s.status = "Thinking"
+    snapshot("thinking")
+    s.status = "Review"
+    s.review = "Save changes to the selected document?"
+    snapshot("review")
   }
   static func testFeed(profile: Profile, endpoint: String) async throws {
     let test = Session()
@@ -211,7 +183,56 @@ import SwiftUI
       "Verified section and row identity, prompt budget, disabled and hidden controls, overlay geometry and read-only plans"
     )
   }
+  static func checkInteractionModel() async throws {
+    let controls = [
+      "Back", "Forward", "Next song", "Previous song", "Pause", "Play", "Send", "Delete", "Search",
+    ].enumerated().map {
+      Control(
+        ref: "@test" + String($0.offset), label: "Button " + $0.element, point: .zero, visible: true
+      )
+    }
+    let model = InteractionModel.shared
+    await model.warmUp()
+    let start = Date()
+    let positives = [
+      "go back", "go forward", "next track", "previous track", "pause playback", "play music",
+    ]
+    var matched = 0
+    for (i, text) in positives.enumerated() {
+      if let step = await model.match(text, in: controls, app: "Test") {
+        guard step.target == i + 1 && step.kind == .click else {
+          throw Problem("Incorrect semantic selection for " + text)
+        }
+        matched += 1
+      }
+    }
+    let elapsed = Int(Date().timeIntervalSince(start) * 1000)
+    for query in [
+      "click Send", "click Delete", "don't play music", "go back and type hello", "click next week",
+      "go to my account", "play the first song", "turn off the music",
+    ] {
+      if await model.match(query, in: controls, app: "Test") != nil {
+        throw Problem("Uncertain interaction accepted: " + query)
+      }
+    }
+    var disabled = controls
+    disabled[0].enabled = false
+    disabled[1].visible = false
+    for query in ["go back", "go forward"] {
+      if await model.match(query, in: disabled, app: "Test") != nil {
+        throw Problem("Unavailable match")
+      }
+    }
+    if await model.match("go back", in: controls + [controls[0]], app: "Test") != nil {
+      throw Problem("Ambiguous control")
+    }
+    print(
+      "Local interaction model matched", matched, "of", positives.count, "in", elapsed,
+      "ms. Unavailable or uncertain matches fall back.")
+  }
+
   static func run() async throws {
+    try await checkInteractionModel()
     try testInterfaceMap()
     for (q, title) in [
       ("open Wi-Fi settings", "Wi-Fi"),
@@ -265,25 +286,31 @@ import SwiftUI
       QuickCommand.parts("click Search and type Blue sky") == ["click Search", "type Blue sky"])
     precondition(QuickCommand.parts("Type \"hello then click Play\"").count == 1)
     precondition(QuickCommand.parts("search for eat and then click stories").count == 1)
-    precondition(
-      QuickCommand.pause(after: "open Calculator")
-        < QuickCommand.pause(after: "open Calculator and"))
     let voicePanel = Session()
+    voicePanel.hear("Ignored", final: true)
+    precondition(voicePanel.transcript.isEmpty && voicePanel.compact)
+    voicePanel.listening = true
+    voicePanel.hear("Open Music and", final: false)
+    precondition(voicePanel.work == nil && voicePanel.lastRequest.isEmpty)
+    voicePanel.hear("Put a note saying Test", final: true)
+    precondition(voicePanel.lastRequest.isEmpty)
+    voicePanel.endDictation()
+    precondition(
+      !voicePanel.listening && !voicePanel.finishingSpeech
+        && voicePanel.lastRequest == "Put a note saying Test")
+    voicePanel.stop()
     voicePanel.listening = true
     voicePanel.hear("Switch my", final: false)
-    precondition(voicePanel.quiet == nil && voicePanel.work == nil && voicePanel.inNotch)
-    precondition(QuickCommand.join("Switch my", "tab") == "Switch my tab")
-    precondition(QuickCommand.join("Switch my", "Open Vivaldi") == "Open Vivaldi")
-    precondition(!QuickCommand.incomplete("Switch my tab"))
-    voicePanel.status = "Thinking"
-    precondition(voicePanel.inNotch)
-    voicePanel.status = "Review"
-    precondition(!voicePanel.inNotch)
-    voicePanel.status = ""
-    voicePanel.answer = "Ready."
-    precondition(voicePanel.inNotch)
+    voicePanel.endDictation()
+    precondition(!voicePanel.listening && voicePanel.finishingSpeech)
+    voicePanel.hear("Switch my tab", final: true)
+    precondition(voicePanel.lastRequest == "Switch my tab" && !voicePanel.listening)
     voicePanel.stop()
-    precondition(!voicePanel.inNotch)
+    voicePanel.hear("Unexpected", final: true)
+    precondition(voicePanel.compact && voicePanel.transcript.isEmpty)
+    voicePanel.review = "Approve action"
+    precondition(!voicePanel.compact)
+    voicePanel.stop()
     let display = CGRect(x: 0, y: 0, width: 1710, height: 1107)
     let camera = NotchGeometry(
       display: display,

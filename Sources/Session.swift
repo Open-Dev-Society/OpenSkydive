@@ -5,7 +5,7 @@ import SwiftUI
   let models = Profiles()
   let voice = Voice()
   let picker = WindowShare()
-  @Published var attachment: Attachment?
+  @Published var attachment: Attachment? { didSet { stage() } }
   @Published var screenGranted = CGPreflightScreenCaptureAccess()
   @Published var screenSetup = false { didSet { stage() } }
   @Published var readWindowText = UserDefaults.standard.bool(forKey: "readWindowText") {
@@ -33,7 +33,7 @@ import SwiftUI
   {
     didSet {
       UserDefaults.standard.set(speechMode.rawValue, forKey: "speechMode")
-      if speechMode == .off { silence(resume: true) }
+      if speechMode == .off { silence() }
     }
   }
   @Published var browserHelp = false
@@ -59,27 +59,28 @@ import SwiftUI
         answer = error.localizedDescription
       }
       status = ""
-      expanded = true
       work = nil
     }
   }
   @Published var draft = ""
-  @Published var answer = ""
+  @Published var answer = "" { didSet { stage() } }
   var stage: () -> Void = {}
   @Published var status = "" { didSet { stage() } }
   @Published var listening = false { didSet { stage() } }
   @Published var failed = false
   @Published var blockedByAccess = false
   var showReply: () -> Void = {}
-  var pendingWords = ""
-  var lastSpeech = Date.distantPast
-  var inNotch: Bool {
-    (listening || busy) && status != "Review" && !accessNeeded && !screenSetup
-  }
+  @Published var dictationKey = "⌃⇧Space"
+  @Published var finishingSpeech = false { didSet { stage() } }
+  var recordingID = UUID()
+  var finalSpeech = false
+  var releaseWait: Task<Void, Never>?
+  var recordingLimit: Task<Void, Never>?
+  var compact: Bool { !expanded && review.isEmpty && !screenSetup && !accessNeeded }
   @Published var transcript = ""
   @Published var level = 0.0
-  @Published var review = ""
-  @Published var expanded = true
+  @Published var review = "" { didSet { stage() } }
+  @Published var expanded = false { didSet { stage() } }
   @Published var focus = UUID()
   @Published var accessNeeded = false { didSet { stage() } }
   @Published var permissions = AccessState.live
@@ -92,7 +93,6 @@ import SwiftUI
   var marker: (CGPoint?, String) -> Void = { _, _ in }
   var settings: () -> Void = {}
   var work: Task<Void, Never>?
-  var spokenLaunch: String?
   var preferredBrowser: String?
   @Published var lastRequest = ""
   @Published var strictReview = UserDefaults.standard.bool(forKey: "strictReview") {
@@ -103,27 +103,16 @@ import SwiftUI
     draft = lastRequest
     typeMode()
   }
-  var quiet: Task<Void, Never>?
   var authorization: CheckedContinuation<Bool, Never>?
   var busy: Bool { !status.isEmpty }
-  var active: Bool { busy || listening || speaking }
-  var label: String { speaking ? "Speaking" : busy ? status : "Listening" }
-  var width: CGFloat {
-    if attachment != nil || expanded || accessNeeded || !answer.isEmpty || !review.isEmpty {
-      return 380
-    }
-    if !transcript.isEmpty { return 308 }
-    return min(314, max(104, CGFloat(label.count) * 7.7 + 52))
-  }
-  var height: CGFloat {
-    var value: CGFloat = 70
-    if active { value += 34 }
-    if !transcript.isEmpty { value += 32 }
+  var active: Bool { busy || listening || finishingSpeech || speaking }
+  var bodyHeight: CGFloat {
+    if compact { return 0 }
+    var value: CGFloat = 14
     if attachment != nil { value += 98 }
     if screenSetup { value += 166 } else if accessNeeded { value += 191 }
     if !answer.isEmpty { value += 110 }
-    if !review.isEmpty { value += 146 }
-    if expanded { value += 50 }
+    if !review.isEmpty { value += 146 } else { value += 48 }
     return value
   }
   func typeMode() {
@@ -131,115 +120,119 @@ import SwiftUI
     expanded = true
     focus = UUID()
   }
-  func toggleVoice() {
-    silence()
-    if listening {
-      typeMode()
-      return
-    }
-    answer = ""
-    accessNeeded = false
+  // Only key down opens the microphone. Releasing ends capture synchronously,
+  // leaving the recognizer a short window to finalize already buffered audio.
+  func beginDictation() {
+    guard !listening else { return }
+    mute()
+    let id = recordingID
     expanded = false
-    startListening()
-  }
-  func startListening() {
+    resign()
     listening = true
     Task { [self] in
+      guard id == recordingID, listening else { return }
       do {
         try await voice.begin(
           receive: { [weak self] text, final in self?.hear(text, final: final) },
-          level: { [weak self] volume in
-            self?.level = volume
-            if volume > 0.14 { self?.lastSpeech = Date() }
-          },
-          failed: { [weak self] error in self?.speechError(error) })
-      } catch { if listening { speechError(error.localizedDescription) } }
+          level: { [weak self] volume in if self?.listening == true { self?.level = volume } },
+          failed: { [weak self] message in self?.speechError(message) })
+      } catch {
+        if id == recordingID && listening { speechError(error.localizedDescription) }
+      }
+    }
+    recordingLimit = Task {
+      try? await Task.sleep(for: .seconds(60))
+      guard !Task.isCancelled, id == recordingID, listening else { return }
+      speechError("Dictation stopped after one minute. Hold the shortcut to try again.")
     }
   }
-  func speechError(_ error: String) {
+  func speechError(_ message: String) {
+    if finishingSpeech && !transcript.isEmpty {
+      finishDictation()
+      return
+    }
     mute()
-    answer = error
-    expanded = true
+    answer = message
+    failed = true
   }
   func mute() {
     preview.cancel()
     silence()
-    quiet?.cancel()
-    spokenLaunch = nil
-    pendingWords = ""
+    releaseWait?.cancel()
+    recordingLimit?.cancel()
+    recordingID = UUID()
+    finalSpeech = false
     voice.stop()
     listening = false
+    finishingSpeech = false
     transcript = ""
     level = 0
   }
   func hear(_ fragment: String, final: Bool) {
-    guard listening else { return }
-    let heard = fragment.lowercased().trimmingCharacters(
-      in: .punctuationCharacters.union(.whitespaces))
-    if ["stop", "cancel", "stop now", "stop skydive"].contains(heard) {
-      stop()
-      return
-    }
-    guard !heard.isEmpty else { return }
-    let text = QuickCommand.join(pendingWords, fragment)
-    let clean = text.lowercased().trimmingCharacters(in: .punctuationCharacters.union(.whitespaces))
-    if clean == "show reply" || clean == "show response" {
-      if !busy { showReply() }
-      return
-    }
-    // Start only a complete, recognized app-launch clause before dictation ends.
-    if attachment == nil, spokenLaunch == nil, !busy, let join = clean.range(of: " and "),
-      let launch = Step.quick(String(clean[..<join.lowerBound]))
-    {
-      spokenLaunch = launch.value
-      submit("Open " + launch.value)
-    }
-    transcript = text
-    quiet?.cancel()
-    if QuickCommand.incomplete(text) {
-      // Keep the recognition stream open through a pause in "switch my …".
-      // A final result ends that stream, so carry the prefix into the next one.
-      if final {
-        pendingWords = Intent.clean(text)
-        startListening()
-        quiet = Task {
-          try? await Task.sleep(for: .seconds(5))
-          if !Task.isCancelled {
-            pendingWords = ""
-            transcript = ""
-            spokenLaunch = nil
-          }
-        }
-      }
-      return
-    }
-    if !final, !busy, attachment == nil, permissions.read, !web.active,
+    guard listening || finishingSpeech else { return }
+    let text = fragment.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !text.isEmpty { transcript = text }
+    if final {
+      finalSpeech = true
+      voice.endCapture()
+      if finishingSpeech { finishDictation() }
+    } else if listening, !busy, attachment == nil, permissions.read, !web.active,
       let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier, pid != getpid()
     {
       preview.prepare(pid)
     }
-    quiet = Task {
-      if !final {
-        let delay = QuickCommand.pause(after: text)
-        try? await Task.sleep(for: .seconds(delay))
-        // The recognizer can lag behind the microphone. Give ongoing speech time to catch up.
-        for _ in 0..<12 {
-          guard !Task.isCancelled, Date().timeIntervalSince(lastSpeech) < 0.24 else { break }
-          try? await Task.sleep(for: .milliseconds(60))
-        }
-      }
-      guard !Task.isCancelled, listening else { return }
-      voice.stop()
-      pendingWords = ""
-      transcript = ""
-      if !review.isEmpty && ["allow once", "approve"].contains(clean) {
-        approve(true)
-      } else {
-        submit(text)
-      }
-      spokenLaunch = nil
-      if listening { startListening() }
+  }
+  func endDictation() {
+    guard listening else { return }
+    recordingLimit?.cancel()
+    voice.endCapture()
+    level = 0
+    finishingSpeech = true
+    listening = false
+    if finalSpeech {
+      finishDictation()
+      return
     }
+    releaseWait = Task {
+      try? await Task.sleep(for: .milliseconds(650))
+      if !Task.isCancelled && finishingSpeech { finishDictation() }
+    }
+  }
+  private func finishDictation() {
+    guard finishingSpeech else { return }
+    releaseWait?.cancel()
+    voice.stop()
+    let command = transcript
+    transcript = ""
+    finishingSpeech = false
+    finalSpeech = false
+    let cleaned = Intent.clean(command).lowercased()
+    guard !cleaned.isEmpty else {
+      preview.cancel()
+      return
+    }
+    if ["stop", "cancel", "stop now", "stop skydive"].contains(cleaned) {
+      stop()
+      return
+    }
+    if !review.isEmpty && ["allow once", "approve"].contains(cleaned) {
+      preview.cancel()
+      approve(true)
+      return
+    }
+    if ["show reply", "show response"].contains(cleaned) {
+      preview.cancel()
+      showReply()
+      return
+    }
+    guard !QuickCommand.incomplete(command) else {
+      preview.cancel()
+      draft = command
+      answer = "The request sounds unfinished. Edit it or hold the shortcut again."
+      failed = true
+      return
+    }
+    submit(command, dictated: true)
   }
   func approve(_ ok: Bool) {
     review = ""
@@ -262,11 +255,12 @@ import SwiftUI
     attachment = nil
     interrupt()
     mute()
-    expanded = true
+    expanded = false
     answer = ""
     accessNeeded = false
   }
-  func submit(_ raw: String) {
+  func submit(_ raw: String, dictated: Bool = false) {
+    if !dictated && (listening || finishingSpeech) { mute() }
     let query = raw.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !query.isEmpty else { return }
     if query.lowercased() == "stop" {
@@ -278,7 +272,7 @@ import SwiftUI
     failed = false
     blockedByAccess = false
     screenSetup = false
-    if !listening { draft = "" }
+    if !dictated { draft = "" }
     answer = ""
     accessNeeded = false
     expanded = false
@@ -338,10 +332,9 @@ import SwiftUI
       }
       inFlight = []
       status = ""
-      expanded = !listening
       work = nil
-      if transcript.isEmpty && spokenLaunch == nil
-        && (speechMode == .always || (speechMode == .voice && listening))
+      if !listening && !finishingSpeech
+        && (speechMode == .always || (speechMode == .voice && dictated))
       {
         readReply()
       }
@@ -627,8 +620,15 @@ import SwiftUI
       try Task.checkCancellation()
       let named =
         actions.isEmpty && feed == nil && relation == nil ? QuickCommand.target(targetQuery) : nil
+      var localSelection: Step?
+      if actions.isEmpty, feed == nil, relation == nil,
+        try QuickCommand.match(targetQuery, in: controls) == nil
+      {
+        localSelection = await InteractionModel.shared.match(targetQuery, in: controls, app: app)
+        try Task.checkCancellation()
+      }
       let resolved =
-        relation?.resolve(controls) != nil
+        localSelection != nil || relation?.resolve(controls) != nil
         || (named != nil && (try? QuickCommand.match(targetQuery, in: controls)) != nil)
         || feed?.candidates(controls).isEmpty == false
       if !resolved && profile.provider == .device && profile.vision {
@@ -672,7 +672,8 @@ import SwiftUI
       else {
         throw Problem("The active app changed. Stopped before planning another action.")
       }
-      var match = named == nil ? nil : try QuickCommand.match(targetQuery, in: controls)
+      var match =
+        try localSelection ?? (named == nil ? nil : QuickCommand.match(targetQuery, in: controls))
       if let relation {
         match = relation.resolve(controls)
         if match == nil && controls.contains(where: { $0.row != nil }) {
@@ -952,7 +953,7 @@ import SwiftUI
       if match?.kind == .click, feed != nil {
         return "Selected " + (controls[safe: step.target - 1]?.label ?? "video") + "."
       }
-      if named?.kind == .click && step.kind == .click {
+      if (localSelection != nil || named?.kind == .click) && step.kind == .click {
         if managed { _ = try await web.snapshot() }
         return "Clicked \(controls[safe:step.target-1]?.label ?? step.value)."
       }

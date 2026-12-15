@@ -15,22 +15,19 @@ extension Session {
       .replacingOccurrences(of: "=", with: " equals ")
       .replacingOccurrences(of: "**", with: "")
   }
-  func silence(resume: Bool = false) {
-    let restart = speaking && listening && resume
+  func silence() {
     speechTask?.cancel()
     speechTask = nil
     speaking = false
-    if restart { startListening() }
   }
   func readReply() {
     if speaking {
-      silence(resume: true)
+      silence()
       return
     }
     guard !answer.isEmpty else { return }
     let text = Self.spokenText(answer)
-    quiet?.cancel()
-    voice.stop()
+    guard !listening && !finishingSpeech else { return }
     level = 0
     speaking = true
     speechTask = Task {
@@ -42,7 +39,6 @@ extension Session {
       guard !Task.isCancelled else { return }
       speaking = false
       speechTask = nil
-      if listening { startListening() }
     }
   }
 }

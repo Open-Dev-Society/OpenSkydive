@@ -19,31 +19,6 @@ enum QuickCommand {
     return ["my", "the", "your", "a", "an", "and", "then", "into", "to", "using", "with", "for"]
       .contains(last)
   }
-  static func join(_ prefix: String, _ fragment: String) -> String {
-    if prefix.isEmpty || fragment.lowercased().hasPrefix(prefix.lowercased() + " ") {
-      return fragment
-    }
-    if Intent.group(
-      fragment, #"^(open|switch|launch|click|type|search|stop|cancel|show|allow|approve)\b"#) != nil
-    {
-      return fragment
-    }
-    return prefix + " " + fragment
-  }
-  static func pause(after text: String) -> Double {
-    let words = Intent.clean(text).lowercased().split(separator: " ")
-    if let last = words.last,
-      ["and", "then", "in", "into", "for", "to", "the", "type", "click", "open", "search"].contains(
-        last)
-    {
-      return 1.15
-    }
-    if words.contains("type") || words.contains("dictate") { return 0.82 }
-    if words.first == "search" && !words.contains("in") && !words.contains("on") { return 0.88 }
-    if Step.quick(text) != nil { return 0.38 }
-    return words.count <= 5 ? 0.52 : 0.72
-  }
-
   static func parts(_ text: String) -> [String] {
     if let pair = Intent.group(text, #"^(scroll.*?),? (?:and then|and|then) (.+)$"#),
       scroll(Intent.clean(pair[0]).lowercased()) != nil, FeedAction.parse(pair[1]) != nil

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/openskydive.jpg" width="100%" alt="OpenSkydive by Open Dev Society. A floating Mac assistant listens to the request ‘Find privacy on this page’." />
+  <img src="docs/images/openskydive.jpg" width="100%" alt="OpenSkydive by Open Dev Society. The input expands from the camera notch." />
 </p>
 
 <p align="center">
@@ -19,7 +19,7 @@
 
 # OpenSkydive
 
-**Speak a request, watch your Mac carry it out, and interrupt when you need to.** OpenSkydive is a native SwiftUI assistant that floats above the app you're using. It can find text on a page, type into a focused field, click a labeled control, or point to something you can't find.
+**Speak a request, watch your Mac carry it out, and interrupt when you need to.** OpenSkydive is a native SwiftUI assistant that lives in the Mac notch. It can find text on a page, type into a focused field, click a labeled control, or point to something you can't find.
 
 > “Open Vivaldi and search for jazz on YouTube.”<br>
 > “Where is the captions button?”<br>
@@ -34,10 +34,10 @@ OpenSkydive can open the browser and point to a uniquely labeled button locally.
 ## Watch a task run
 
 <p align="center">
-  <img src="docs/images/notch.png" width="100%" alt="Three rendered stages. The orb rises to the left of the Mac camera cutout, the processing indicator appears to the right, and the assistant cursor points to Play." />
+  <img src="docs/images/notch.png" width="100%" alt="The compact notch, hover input and microphone level while the dictation shortcut is held." />
 </p>
 
-The animated logo and processing ring sit on opposite sides of the camera cutout. Click the ring to stop. On displays without a cutout, the two indicators sit together at the top center. The assistant cursor moves to the target while you keep control of your mouse. Voice mode stays in the notch between commands. Click the logo or say **“Show reply”** to see the result. Approval requests bring back the full panel. Reduce Motion disables the flight and cursor travel.
+The notch stays at the top of the display. Hover to reveal the input and your last reply. Click the field to type or hold **Control–Shift–Space** to speak. A level meter responds to speech. A ring shows that a task is running. Click the ring to stop. On screens without a camera cutout the same controls stay at the top center.
 
 ## Install
 
@@ -57,13 +57,13 @@ The first install needs internet access. The pinned `agent-desktop` package down
 
 ## First run
 
-1. Find the cursor icon in the menu bar. Press **Control–Space** to show the panel. If that shortcut is taken, the menu shows the fallback.
+1. Hover over the notch and click the field, or press **Control–Space** to focus it. The cursor icon in the menu bar lists the available shortcuts.
 2. Type **Open Downloads**. This checks basic routing without an AI account or permission to control other apps.
 3. Open an empty document in TextEdit, put the caret in it, then choose **Device Control and Data Access** in the OpenSkydive menu. Enable the running app in System Settings. Return to the document.
-4. Focus the panel, press **Command–D**, allow the microphone and speech prompts, and say **“Type pick up the library books at four.”** Pause. Check the document. The direct typing command leaves Return to you.
+4. Hold **Control–Shift–Space**. If macOS requests microphone or speech access, allow it, release the shortcut and hold it again. Say **“Type pick up the library books at four.”** Release to submit. Check the document. The direct typing command leaves Return to you.
 5. For a task that needs reasoning, choose **Personal AI** in the menu, select a provider, and use **Save & use**.
 
-Voice mode keeps listening for follow-ups. Spoken replies are off by default. Say **“Stop”** while listening, click **Stop**, or press **Esc twice** within one second to cancel upcoming steps. Stopping cannot undo input already sent.
+Recording stops on release. Each follow-up needs a new press. Spoken replies are off by default. Click the stop ring or press **Esc twice** within one second to cancel upcoming steps. Stopping cannot undo input already sent.
 
 ## What to try
 
@@ -139,7 +139,7 @@ CLI profiles use the tool’s active login. For Ollama, the default endpoint is 
 ## How it works
 
 1. [Voice](Sources/Voice.swift) transcribes on the Mac. Typed and spoken requests enter the same [session](Sources/Session.swift).
-2. The [intent router](Sources/Intent.swift), [local sequences](Sources/QuickCommand.swift) and [direct commands](Sources/Direct.swift) handle common tasks such as opening a site or typing a literal phrase.
+2. The [intent router](Sources/Intent.swift) handles direct commands. For short interactions, a [small on-device language model](Sources/InteractionModel.swift) ranks visible controls by comparing English sentence embeddings. Uncertain matches fall back to normal planning. Your selected AI still handles open-ended requests.
 3. For other requests, the assistant reads native [Accessibility controls](Sources/Native.swift) first. [Vercel’s agent-desktop](https://github.com/vercel-labs/agent-desktop) can fill gaps. The connected browser has its own [page adapter](Browser.cjs).
 4. The [interface map](Sources/InterfaceMap.swift) keeps the section, row, bounds, focus and state of controls together. It ranks controls before limiting the model input and preserves their original IDs. [Desktop cards](Sources/DesktopCards.swift) use the same positions to draw explanations beside a control.
 5. The [planner](Sources/Planner.swift) asks for one structured action. The app checks the target, evaluates review rules, and checks the foreground process before desktop input.
@@ -153,7 +153,7 @@ Some apps draw their own controls. OCR may identify a label without exposing a w
 
 | Symptom | Check |
 | --- | --- |
-| The panel is missing | Look for the menu bar cursor, then use the shortcut listed there. |
+| I can’t see the input | Hover over the notch or use the typing shortcut in the menu bar. |
 | I can read a window but cannot type | Check device control, focus an editable field, and retry. Password fields and some custom editors are unsupported. |
 | Permissions changed after a rebuild | The default build is ad hoc signed. Use **Show in Finder**, check the current copy in System Settings, then reopen it if prompted. Use `npm start` for normal launches. |
 | A CLI is installed but the app cannot find it | Compare its path with the [executable search paths](Sources/Providers.swift). Finder launches can have a different environment from your shell. |

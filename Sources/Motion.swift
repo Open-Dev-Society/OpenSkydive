@@ -11,33 +11,18 @@ enum Motion {
   }
 }
 
-struct Flight: View {
-  let origin: CGPoint
-  let target: CGPoint
-  let progress: Double
-  var body: some View {
-    let point = Motion.arc(from: origin, to: target, fraction: progress * progress)
-    let dissolve = min(1, max(0, (progress - 0.42) / 0.58))
-    ZStack {
-      Bloom(phase: progress * 5, power: 0.45)
-        .scaleEffect(1 - dissolve * 0.75).opacity(1 - dissolve)
-        .blur(radius: dissolve * 5).position(point)
-      ForEach(0..<16, id: \.self) { i in
-        let angle = Double(i) * 2.4 + progress * 3
-        let r = Double(14 + i % 5 * 4) * (1 - dissolve)
-        Circle().fill(i % 3 == 0 ? Color.white : i % 2 == 0 ? .cyan : .indigo)
-          .frame(width: CGFloat(2 + i % 3)).opacity(4 * dissolve * (1 - dissolve))
-          .position(x: point.x + cos(angle) * r, y: point.y + sin(angle) * r)
-      }
-    }.allowsHitTesting(false)
-  }
-}
-
 struct NotchGeometry {
   let frame: CGRect
   let wing: CGFloat
   var gap: CGFloat { frame.width - 2 * wing }
 
+  func frame(bodyHeight: CGFloat) -> CGRect {
+    guard bodyHeight > 0 else { return frame }
+    let width = max(424, frame.width + 104)
+    return CGRect(
+      x: floor(frame.midX - width / 2), y: frame.minY - bodyHeight, width: width,
+      height: frame.height + bodyHeight)
+  }
   init(screen: NSScreen) {
     self.init(
       display: screen.frame, left: screen.auxiliaryTopLeftArea,
@@ -62,10 +47,10 @@ struct NotchGeometry {
   }
 }
 
-private struct NotchSilhouette: Shape {
+struct NotchSilhouette: Shape {
   func path(in r: CGRect) -> Path {
-    let shoulder = r.height * 0.17
-    let corner = r.height * 0.42
+    let shoulder = min(9, r.height * 0.17)
+    let corner = min(22, r.height * 0.42)
     var p = Path()
     p.move(to: .zero)
     p.addQuadCurve(to: CGPoint(x: shoulder, y: shoulder), control: CGPoint(x: shoulder, y: 0))
@@ -112,10 +97,20 @@ struct Island: View {
       // The camera cutout occupies this entire span. Never put content beneath it.
       Color.clear.frame(width: geometry.gap, height: height).accessibilityHidden(true)
       Button {
-        session.stop()
+        if session.active {
+          session.stop()
+        } else if session.compact {
+          session.showReply()
+        } else {
+          session.hide()
+        }
       } label: {
         Group {
-          if !session.busy && !hovering {
+          if !session.active {
+            Image(systemName: session.compact ? "chevron.down" : "chevron.up")
+              .font(.system(size: 11, weight: .semibold)).foregroundStyle(
+                .white.opacity(hovering ? 1 : 0.66))
+          } else if session.listening && !hovering {
             HStack(spacing: 2) {
               ForEach(0..<5, id: \.self) { column in
                 let weight = [0.35, 0.75, 1.0, 0.66, 0.4][column]
@@ -143,9 +138,11 @@ struct Island: View {
           }
         }
         .offset(x: -2).frame(width: geometry.wing, height: height).contentShape(Rectangle())
-      }.buttonStyle(.plain).help("Stop task").accessibilityLabel("Stop task")
-        .onHover { hovering = $0 }
-    }.frame(width: geometry.frame.width, height: height).background(.black, in: NotchSilhouette())
+      }.buttonStyle(.plain).accessibilityLabel(
+        session.active ? "Stop task" : session.compact ? "Expand input" : "Collapse input"
+      )
+      .onHover { hovering = $0 }
+    }.frame(width: geometry.frame.width, height: height)
       .ignoresSafeArea()
   }
 }
@@ -174,81 +171,13 @@ private final class OverlayPanel: NSPanel {
     panel.ignoresMouseEvents = !interactive
     return panel
   }
-  private let island = overlay(interactive: true)
-  var islandFrame: CGRect? { island.isVisible ? island.frame : nil }
-  private let flight = overlay()
   private let cursor = overlay()
   private let pulse = overlay()
   private var pulseEnd: Task<Void, Never>?
-  private var docked = false
-  private var launched = Date.distantPast
-  private var landing: Task<Void, Never>?
   private var movement: Task<Void, Never>?
   private var dismissal: Task<Void, Never>?
   private var tip: CGPoint?
   private var reduced: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
-
-  func update(_ session: Session, panel: NSPanel, screen: NSScreen) {
-    let active = session.inNotch
-    guard active != docked else { return }
-    docked = active
-    landing?.cancel()
-    if !active {
-      // Keep short tasks visible for the handoff, never delay a review or cancellation.
-      let remaining =
-        session.status == "" && session.work != nil && !reduced
-        ? max(0, 0.32 + launched.timeIntervalSinceNow) : 0
-      landing = Task {
-        if remaining > 0 { try? await Task.sleep(for: .seconds(remaining)) }
-        guard !Task.isCancelled else { return }
-        flight.orderOut(nil)
-        island.orderOut(nil)
-        panel.ignoresMouseEvents = false
-        panel.alphaValue = 1
-      }
-      return
-    }
-    let frame = screen.frame
-    let geometry = NotchGeometry(screen: screen)
-    let rect = geometry.frame
-    launched = Date()
-    panel.resignKey()
-    panel.ignoresMouseEvents = true
-    panel.alphaValue = 0
-    let host = NSHostingView(rootView: Island(session: session, geometry: geometry))
-    host.safeAreaRegions = []
-    host.sizingOptions = []
-    island.contentView = host
-    island.setFrame(rect, display: true)
-    island.orderFrontRegardless()
-    flight.orderOut(nil)
-    guard !reduced else { return }
-    let x = panel.frame.midX
-    let landingX = rect.minX + geometry.wing / 2 + 2
-    let left = min(x, landingX) - 48
-    let origin = CGPoint(x: x - left, y: frame.maxY - panel.frame.maxY + 45)
-    let target = CGPoint(x: landingX - left, y: rect.height / 2)
-    let start = launched
-    let animation = TimelineView(.animation) { clock in
-      Flight(
-        origin: origin, target: target,
-        progress: min(1, max(0, clock.date.timeIntervalSince(start) / 0.32)))
-    }
-    let view = NSHostingView(rootView: animation)
-    view.safeAreaRegions = []
-    view.sizingOptions = []
-    flight.contentView = view
-    let height = origin.y + 48
-    flight.setFrame(
-      CGRect(
-        x: left, y: frame.maxY - height, width: abs(landingX - x) + 96,
-        height: height), display: true)
-    flight.orderFrontRegardless()
-    landing = Task {
-      try? await Task.sleep(for: .milliseconds(325))
-      if !Task.isCancelled { flight.orderOut(nil) }
-    }
-  }
 
   func arrive() async {
     await movement?.value
@@ -303,9 +232,12 @@ private final class OverlayPanel: NSPanel {
     let bounds = NSScreen.screens.first { $0.frame.contains(destination) }?.frame
     let flip = destination.x + 265 > (bounds?.maxX ?? .infinity)
     let up = destination.y - 55 < (bounds?.minY ?? -.infinity)
-    let start = tip ?? CGPoint(x: island.frame.midX, y: base - island.frame.minY)
+    let origin = NotchGeometry(
+      screen: NSScreen.screens.first { $0.auxiliaryTopLeftArea != nil } ?? NSScreen.screens[0]
+    ).frame
+    let start = tip ?? CGPoint(x: origin.midX, y: base - origin.minY)
     let length = hypot(point.x - start.x, point.y - start.y)
-    let duration = reduced || length < 3 ? 0 : min(0.33, 0.135 + length / 6300)
+    let duration = reduced || length < 3 ? 0 : min(0.22, 0.095 + length / 8800)
     let host = NSHostingView(rootView: PointView(name: label, flip: flip, up: up))
     host.sizingOptions = []
     cursor.contentView = host

@@ -1,36 +1,21 @@
 import Carbon.HIToolbox
 import SwiftUI
 
-final class FloatingPanel: NSPanel {
-  override var canBecomeKey: Bool { true }
-  override var canBecomeMain: Bool { false }
-  override func performKeyEquivalent(with event: NSEvent) -> Bool {
-    if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
-      let key = event.charactersIgnoringModifiers,
-      let action = ["a": "selectAll:", "c": "copy:", "v": "paste:", "x": "cut:", "z": "undo:"][key]
-    {
-      return NSApp.sendAction(NSSelectorFromString(action), to: nil, from: nil)
-    }
-    return super.performKeyEquivalent(with: event)
-  }
-}
-
 @MainActor final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
   let session = Session()
-  var panel: FloatingPanel!
+  var panel: NotchPanel!
   let feedback = Feedback()
   var prefs: NSWindow?
   var item: NSStatusItem!
   var hotKey: EventHotKeyRef?
+  var pushKey: EventHotKeyRef?
+  var held = false
   var shortcut = "⌃Space"
   var lastEsc: TimeInterval = 0
-  var start: NSPoint?
-  var dock = UserDefaults.standard.integer(forKey: "position")
-  var screen: NSScreen {
-    NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) })
+  var notchScreen: NSScreen {
+    NSScreen.screens.first { $0.auxiliaryTopLeftArea != nil && $0.auxiliaryTopRightArea != nil }
       ?? NSScreen.screens[0]
   }
-  var currentScreen: NSScreen?
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     let args = CommandLine.arguments
@@ -57,24 +42,7 @@ final class FloatingPanel: NSPanel {
       NSApp.terminate(nil)
       return
     }
-    panel = FloatingPanel(
-      contentRect: NSRect(x: 0, y: 0, width: 400, height: 140),
-      styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-    if let window = panel {
-      window.backgroundColor = .clear
-      window.isOpaque = false
-      window.hasShadow = false
-      window.level = .statusBar
-      window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-      window.hidesOnDeactivate = false
-      window.isReleasedWhenClosed = false
-      window.isFloatingPanel = true
-    }
-    session.stage = { [weak self] in
-      guard let self else { return }
-      self.feedback.update(
-        self.session, panel: self.panel, screen: self.currentScreen ?? self.screen)
-    }
+    panel = NotchPanel(session: session, screen: notchScreen)
     session.showReply = { [weak self] in
       guard let self, !self.session.busy else { return }
       self.show()
@@ -83,16 +51,9 @@ final class FloatingPanel: NSPanel {
       }
     }
     session.hide = { [weak self] in self?.hide() }
-    session.resign = { [weak self] in self?.panel.resignKey() }
     session.arrive = { [weak self] in await self?.feedback.arrive() }
     session.marker = { [weak self] p, name in self?.feedback.mark(p, name) }
     session.settings = { [weak self] in self?.settings() }
-    let host = NSHostingView(
-      rootView: PanelView(
-        s: session, resize: { [weak self] _ in self?.layout() },
-        drag: { [weak self] delta, done in self?.drag(delta, done) }))
-    host.sizingOptions = []
-    panel.contentView = host
     item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     item.button?.image = NSImage(
       systemSymbolName: "cursorarrow.rays", accessibilityDescription: "OpenSkydive")
@@ -100,6 +61,7 @@ final class FloatingPanel: NSPanel {
     menu.delegate = self
     item.menu = menu
     setupKeys()
+    Task(priority: .utility) { await InteractionModel.shared.warmUp() }
     refreshAccess()
     session.checkHelper()
     // Setup is opt-in. A missing capability never opens a panel on launch.
@@ -115,7 +77,12 @@ final class FloatingPanel: NSPanel {
     NotificationCenter.default.addObserver(
       self, selector: #selector(layout), name: NSApplication.didChangeScreenParametersNotification,
       object: nil)
-    show()
+    NSWorkspace.shared.notificationCenter.addObserver(
+      self, selector: #selector(cancelDictation), name: NSWorkspace.willSleepNotification,
+      object: nil)
+    NSWorkspace.shared.notificationCenter.addObserver(
+      self, selector: #selector(cancelDictation),
+      name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
     if args.contains("--request-control") && !session.permissions.ready {
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) { self.session.openAccess() }
     }
@@ -129,7 +96,7 @@ final class FloatingPanel: NSPanel {
           print(
             "Panel visible", panel.isVisible, "key", panel.isKeyWindow, "shortcut", shortcut,
             "responder", String(describing: panel.firstResponder?.className))
-          precondition(panel.isVisible && panel.frame.width >= 380)
+          precondition(panel.isVisible && panel.frame == NotchGeometry(screen: notchScreen).frame)
           session.submit("Open Calculator")
           await session.work?.value
           print("Launch flow", session.answer)
@@ -185,8 +152,12 @@ final class FloatingPanel: NSPanel {
       row.target = self
       return row
     }
-    _ = add((panel.isVisible ? "Hide" : "Show") + " OpenSkydive    " + shortcut, #selector(toggle))
-    _ = add(session.listening ? "Switch to typing    ⌘D" : "Voice    ⌘D", #selector(voice))
+    _ = add(
+      (session.compact ? "Type a request    " : "Collapse notch    ") + shortcut, #selector(toggle))
+    menu.addItem(
+      withTitle: session.dictationKey.isEmpty
+        ? "Dictation shortcut unavailable" : "Hold " + session.dictationKey + " to dictate",
+      action: nil, keyEquivalent: "")
     if session.active { _ = add("Stop    Esc Esc", #selector(stop)) }
     let replyMenu = NSMenu()
     for mode in SpeechMode.allCases {
@@ -245,7 +216,7 @@ final class FloatingPanel: NSPanel {
   }
   func applicationWillTerminate(_ notification: Notification) {
     session.web.close()
-    session.silence()
+    session.mute()
   }
   @objc func access() {
     show()
@@ -292,68 +263,59 @@ final class FloatingPanel: NSPanel {
     NSApp.activate(ignoringOtherApps: true)
     prefs?.makeKeyAndOrderFront(nil)
   }
-  @objc func prefsClosed() {
-    NSApp.deactivate()
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self.show() }
+  @objc func prefsClosed() { NSApp.deactivate() }
+  @objc func layout() { panel.mount(notchScreen) }
+  func show() { panel.openInput() }
+  func hide() { panel.collapse() }
+  @objc func toggle() {
+    if session.compact || !panel.isKeyWindow { show() } else { hide() }
   }
-  @objc func layout() {
-    let rect = (currentScreen ?? screen).visibleFrame
-    let width = session.width + 20
-    let height = session.height + 20
-    let x = dock < 0 ? rect.minX + 8 : dock > 0 ? rect.maxX - width - 8 : rect.midX - width / 2
-    panel.setFrame(
-      NSRect(x: x.rounded(), y: rect.maxY - height, width: width, height: height), display: true)
-  }
-  func drag(_ delta: CGSize, _ done: Bool) {
-    if start == nil { start = panel.frame.origin }
-    let pos = start!
-    panel.setFrameOrigin(NSPoint(x: pos.x + delta.width, y: pos.y - delta.height))
-    if done {
-      start = nil
-      currentScreen = screen
-      let relative = (NSEvent.mouseLocation.x - screen.frame.midX) / screen.frame.width
-      dock = abs(relative) < 0.2 ? 0 : (relative < 0 ? -1 : 1)
-      UserDefaults.standard.set(dock, forKey: "position")
-      layout()
-    }
-  }
-  func show() {
-    currentScreen = screen
-    session.typeMode()
-    layout()
-    panel.makeKeyAndOrderFront(nil)
-  }
-  func hide() {
-    session.stop()
-    panel.orderOut(nil)
-  }
-  @objc func toggle() { if panel.isVisible { hide() } else { show() } }
   @objc func stop() {
     session.stop()
-    panel.makeKeyAndOrderFront(nil)
+    panel.collapse()
   }
-  @objc func voice() {
-    if !panel.isVisible { show() }
-    session.toggleVoice()
-    if !session.listening { panel.makeKeyAndOrderFront(nil) }
+  @objc func cancelDictation() {
+    held = false
+    if session.listening || session.finishingSpeech { session.mute() }
+  }
+  func handleHotKey(_ id: UInt32, down: Bool) {
+    if id == 1 {
+      if down { toggle() }
+      return
+    }
+    guard id == 2, down != held else { return }
+    held = down
+    if down { session.beginDictation() } else { session.endDictation() }
   }
   func handleEsc(_ event: NSEvent) {
     if session.active {
       if event.timestamp - lastEsc < 1 { stop() }
       lastEsc = event.timestamp
-    } else if panel.isKeyWindow {
+    } else if !session.compact {
+      session.screenSetup = false
+      session.accessNeeded = false
       hide()
     }
   }
   func setupKeys() {
-    var event = EventTypeSpec(
-      eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+    var events = [kEventHotKeyPressed, kEventHotKeyReleased].map {
+      EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32($0))
+    }
     InstallEventHandler(
       GetApplicationEventTarget(),
-      { _, _, _ in
-        DispatchQueue.main.async { (NSApp.delegate as? App)?.toggle() }
+      { _, event, _ in
+        guard let event else { return OSStatus(eventNotHandledErr) }
+        var key = EventHotKeyID()
+        guard
+          GetEventParameter(
+            event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil,
+            MemoryLayout<EventHotKeyID>.size, nil, &key) == noErr, key.signature == 0x534B_5944
+        else { return OSStatus(eventNotHandledErr) }
+        let down = GetEventKind(event) == UInt32(kEventHotKeyPressed)
+        let id = key.id
+        DispatchQueue.main.async { (NSApp.delegate as? App)?.handleHotKey(id, down: down) }
         return noErr
-      }, 1, &event, nil, nil)
+      }, 2, &events, nil, nil)
     let id = EventHotKeyID(signature: 0x534B_5944, id: 1)
     if RegisterEventHotKey(
       UInt32(kVK_Space), UInt32(controlKey), id, GetApplicationEventTarget(), 0, &hotKey) != noErr
@@ -366,14 +328,23 @@ final class FloatingPanel: NSPanel {
         shortcut = ""
       }
     }
+    let voiceID = EventHotKeyID(signature: 0x534B_5944, id: 2)
+    session.dictationKey = ""
+    for (code, flags, hint) in [
+      (kVK_Space, controlKey | shiftKey, "⌃⇧Space"), (kVK_ANSI_D, controlKey | optionKey, "⌃⌥D"),
+    ] {
+      if RegisterEventHotKey(
+        UInt32(code), UInt32(flags), voiceID, GetApplicationEventTarget(), 0, &pushKey) == noErr
+      {
+        session.dictationKey = hint
+        break
+      }
+    }
+    UserDefaults.standard.set(session.dictationKey, forKey: "dictationShortcut")
     NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
-      guard let self, self.panel.isVisible else { return e }
+      guard let self, self.session.active || self.panel.isKeyWindow else { return e }
       if e.keyCode == 53 {
         self.handleEsc(e)
-        return nil
-      }
-      if e.modifierFlags.contains(.command), e.charactersIgnoringModifiers == "d" {
-        self.voice()
         return nil
       }
       return e

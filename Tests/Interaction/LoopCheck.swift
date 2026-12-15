@@ -23,36 +23,41 @@ import AppKit
   // Exercise the actual utility windows without recording audio or typing into another app.
   @MainActor static func checkListening() async throws {
     let session = Session()
-    let feedback = Feedback()
-    let panel = NSPanel(
-      contentRect: CGRect(x: 0, y: 800, width: 280, height: 100),
-      styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
     let screen = NSScreen.screens[0]
-    session.stage = { [weak session] in
-      if let session { feedback.update(session, panel: panel, screen: screen) }
+    let panel = NotchPanel(session: session, screen: screen)
+    defer { panel.orderOut(nil) }
+    let compact = NotchGeometry(screen: screen).frame
+    let previous = NSWorkspace.shared.frontmostApplication
+    guard panel.isVisible, !panel.isKeyWindow, panel.frame == compact, !session.listening else {
+      throw Problem("Idle notch")
     }
+    panel.hover(true)
+    try await Task.sleep(for: .milliseconds(280))
+    guard !panel.isKeyWindow, panel.frame.width > compact.width, panel.frame.maxY == compact.maxY,
+      NSWorkspace.shared.frontmostApplication == previous
+    else { throw Problem("Hover focus or position") }
+    panel.hover(false)
+    try await Task.sleep(for: .milliseconds(340))
+    guard panel.frame == compact else { throw Problem("Collapse") }
+    panel.openInput()
+    try await Task.sleep(for: .milliseconds(240))
+    guard panel.isKeyWindow, panel.firstResponder is NSTextView, !session.listening else {
+      throw Problem("Keyboard focus: " + String(describing: panel.firstResponder))
+    }
+    panel.collapse()
     session.listening = true
-    session.hear("Switch my", final: false)
-    try await Task.sleep(for: .milliseconds(650))
-    guard session.work == nil && session.lastRequest.isEmpty else {
-      throw Problem("Premature submission")
+    session.hear("Switch my tab", final: false)
+    try await Task.sleep(for: .milliseconds(830))
+    guard session.lastRequest.isEmpty, panel.frame == compact else {
+      throw Problem("Early submission")
     }
-    for status in ["", "Thinking", "Typing", ""] {
-      session.status = status
-      if status.isEmpty { session.answer = "Synthetic reply" }
-      try await Task.sleep(for: .milliseconds(100))
-      guard panel.alphaValue == 0 && panel.ignoresMouseEvents,
-        feedback.islandFrame == NotchGeometry(screen: screen).frame
-      else {
-        throw Problem("Listening panel left the notch")
-      }
+    session.endDictation()
+    session.hear("Stop", final: true)
+    guard !session.active, panel.frame == compact else {
+      throw Problem("Release did not stop dictation")
     }
-    session.stop()
-    try await Task.sleep(for: .milliseconds(80))
-    guard feedback.islandFrame == nil && panel.alphaValue == 1 && !panel.ignoresMouseEvents else {
-      throw Problem("Voice stop failed")
-    }
-    print("Voice state, incomplete speech, processing, reply and stop verified on live panels")
+    print(
+      "Verified idle notch, hover expansion, keyboard focus, delayed speech, release and collapse")
   }
   @MainActor static func check(_ url: URL, direct: Bool) async throws {
     let c = NSWorkspace.OpenConfiguration()
@@ -72,14 +77,10 @@ import AppKit
     profile.model = "loop"
     profile.endpoint = CommandLine.arguments[2]
     let feedback = Feedback()
-    let panel = NSPanel(
-      contentRect: CGRect(x: 0, y: 400, width: 280, height: 100),
-      styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
     let screen = NSScreen.main!
+    let panel = NotchPanel(session: session, screen: screen)
+    defer { panel.orderOut(nil) }
     var markers = [CGPoint]()
-    session.stage = { [weak session] in
-      if let session { feedback.update(session, panel: panel, screen: screen) }
-    }
     session.arrive = { await feedback.arrive() }
     session.marker = { point, label in
       if let point { markers.append(point) }
@@ -106,7 +107,8 @@ import AppKit
         ? "Type Input check 25 then click on the Play button"
         : "Enter Input check 25 in Search and click Play", profile: profile)
     let elapsed = Int((ProcessInfo.processInfo.systemUptime - start) * 1000)
-    guard let actual = feedback.islandFrame, actual == NotchGeometry(screen: screen).frame else {
+    let actual = panel.frame
+    guard actual == NotchGeometry(screen: screen).frame else {
       throw Problem("macOS moved the activity indicator outside the notch strip.")
     }
     print("Verified live indicator frame", actual)
@@ -126,6 +128,18 @@ import AppKit
     }
     print(direct ? "Local" : "Loopback", "milliseconds", elapsed)
     if direct {
+      if await InteractionModel.shared.match("next track", in: ui, app: "Test") != nil {
+        let started = Date()
+        _ = try await session.run("Next track", profile: profile)
+        session.status = ""
+        let refreshed = try await Native.tree(p.processIdentifier)
+        guard refreshed.contains(where: { $0.label.contains("Track advanced") }) else {
+          throw Problem("Semantic control failed readback")
+        }
+        print(
+          "Local model selected Next song and verified the result in",
+          Int(Date().timeIntervalSince(started) * 1000), "ms")
+      }
       let root = AXUIElementCreateApplication(p.processIdentifier)
       guard let field = ui.first(where: { $0.label == "TextField Search" })?.native else {
         throw Problem("Missing field")

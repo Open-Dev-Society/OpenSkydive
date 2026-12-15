@@ -73,7 +73,9 @@ struct Orb: View {
   @Environment(\.accessibilityReduceMotion) var reduced
   var body: some View {
     TimelineView(
-      .animation(minimumInterval: 1 / (busy || listening ? 60.0 : 24.0), paused: reduced)
+      .animation(
+        minimumInterval: 1 / (busy || listening ? 60.0 : 24.0),
+        paused: reduced || (!busy && !listening))
     ) { frame in
       let t = frame.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3600)
       Bloom(
@@ -85,66 +87,35 @@ struct Orb: View {
   }
 }
 
-struct CapsuleBackground: ViewModifier {
-  func body(content: Content) -> some View {
-    content.background(.white.opacity(0.29), in: Capsule()).background(
-      .ultraThinMaterial, in: Capsule()
-    )
-    .overlay(Capsule().stroke(.white.opacity(0.38), lineWidth: 0.7))
-    .shadow(color: .black.opacity(0.12), radius: 5, y: 2)
-  }
-}
-
 struct PanelView: View {
   @ObservedObject var s: Session
-  @FocusState var focused: Bool
-  @State var over = false
-  var resize: (CGSize) -> Void
-  var drag: (CGSize, Bool) -> Void
+  let geometry: NotchGeometry
+  @FocusState private var focused: Bool
+  @Environment(\.accessibilityReduceMotion) private var reduced
   var body: some View {
+    let size = geometry.frame(bodyHeight: s.bodyHeight).size
     VStack(spacing: 0) {
-      ZStack {
-        Orb(listening: s.listening, busy: s.busy, volume: s.level)
-          .contentShape(Circle()).onTapGesture {
-            if s.expanded && !s.active { s.toggleVoice() } else { s.typeMode() }
-          }.gesture(
-            DragGesture(minimumDistance: 5, coordinateSpace: .global).onChanged {
-              drag($0.translation, false)
-            }.onEnded { drag($0.translation, true) }
-          )
-          .accessibilityLabel("OpenSkydive").help("Click to switch input · Drag to reposition")
-        if over {
-          Button {
-            s.hide()
-          } label: {
-            Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)).frame(
-              width: 21, height: 21
-            ).background(.regularMaterial, in: Circle())
-          }
-          .buttonStyle(.plain).offset(x: -41, y: -11).help("Hide OpenSkydive")
-        }
-      }.frame(height: 70).zIndex(1)
-      if s.active {
-        HStack(spacing: 8) {
-          Text(s.label).font(.system(size: 13, weight: .medium)).lineLimit(1).onTapGesture {
-            s.typeMode()
-          }
-          Button {
-            s.stop()
-          } label: {
-            RoundedRectangle(cornerRadius: 2).fill(Color(nsColor: .windowBackgroundColor)).frame(
-              width: 8, height: 8
-            ).frame(width: 20, height: 20).background(.primary, in: Circle())
-          }.buttonStyle(.plain).help("Stop · Esc twice").accessibilityLabel("Stop")
-        }.padding(.leading, 13).padding(.trailing, 7).frame(height: 34).modifier(
-          CapsuleBackground()
-        ).environment(\.colorScheme, .light).offset(y: -11)
+      Island(session: s, geometry: geometry)
+      if !s.compact {
+        content
+          .padding(.horizontal, 20).padding(.bottom, 12)
+          .transition(.opacity.combined(with: .offset(y: reduced ? 0 : -6)))
       }
-      if !s.transcript.isEmpty {
-        Text(s.transcript).lineLimit(1).truncationMode(.head).padding(.horizontal, 12).frame(
-          height: 28
-        ).modifier(CapsuleBackground()).frame(height: 32)
-      }
+    }
+    .frame(width: size.width, height: size.height, alignment: .top)
+    .background(.black)
+    .mask(alignment: .top) {
+      NotchSilhouette()
+        .frame(width: size.width, height: size.height)
+        .animation(reduced || s.compact ? nil : .easeOut(duration: 0.16), value: s.compact)
+    }
+    .environment(\.colorScheme, .dark)
+    .ignoresSafeArea()
+    .onChange(of: s.focus) { _, _ in focused = true }
+    .onChange(of: s.compact) { _, compact in if compact { focused = false } }
+  }
+  private var content: some View {
+    VStack(spacing: 0) {
       if !s.review.isEmpty {
         VStack(alignment: .leading, spacing: 8) {
           ScrollView {
@@ -167,7 +138,7 @@ struct PanelView: View {
               Text(s.answer).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
             }
             Button {
-              s.silence(resume: true)
+              s.silence()
               s.answer = ""
               s.marker(nil, "")
             } label: {
@@ -202,44 +173,50 @@ struct PanelView: View {
         ).frame(height: 110)
       }
       if let shot = s.attachment { SharePreview(attachment: shot, session: s, profiles: s.models) }
-      if s.expanded {
-        HStack(spacing: 7) {
+      if s.review.isEmpty {
+        HStack(spacing: 8) {
           Button {
             s.settings()
           } label: {
-            Image(systemName: "slider.horizontal.3").frame(width: 26, height: 30)
-          }.help("Personal AI")
+            Image(systemName: "slider.horizontal.3").frame(width: 24, height: 32)
+          }.help("Personal AI").accessibilityLabel("Personal AI")
           Button {
             s.share()
           } label: {
-            Image(systemName: "macwindow").frame(width: 26, height: 30)
+            Image(systemName: "macwindow").frame(width: 24, height: 32)
           }.help("Share Window").accessibilityLabel("Share Window")
-          TextField(s.busy ? "Guide OpenSkydive…" : "Ask OpenSkydive…", text: $s.draft)
-            .font(.system(size: 15)).textFieldStyle(.plain).focused($focused)
+          Rectangle().fill(.white.opacity(0.14)).frame(width: 1, height: 16)
+          TextField("Ask OpenSkydive…", text: $s.draft)
+            .font(.system(size: 14)).foregroundStyle(.white).textFieldStyle(.plain).focused(
+              $focused
+            )
             .onSubmit { s.submit(s.draft) }
-          Button {
-            s.toggleVoice()
-          } label: {
-            Image(systemName: "mic").font(.system(size: 16, weight: .medium)).frame(
-              width: 28, height: 32)
-          }.help("Voice · ⌘D")
           if !s.draft.isEmpty {
             Button {
               s.submit(s.draft)
             } label: {
-              Image(systemName: "arrow.up.circle.fill").font(.system(size: 27))
-            }.help("Send")
+              Image(systemName: "arrow.up.circle.fill").font(.system(size: 24)).foregroundStyle(
+                .cyan)
+            }.help("Send").accessibilityLabel("Send")
+          } else if !s.dictationKey.isEmpty {
+            HStack(spacing: 4) {
+              Image(systemName: "mic.fill").font(.system(size: 11))
+              Text("Hold " + s.dictationKey).font(.system(size: 11, weight: .medium))
+            }.foregroundStyle(.white.opacity(0.74)).padding(.horizontal, 7).frame(height: 22)
+              .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
+              .help("Hold " + s.dictationKey + " to dictate").accessibilityLabel(
+                "Hold " + s.dictationKey + " to dictate")
           }
-        }.buttonStyle(.plain).padding(.leading, 12).padding(.trailing, 9).frame(height: 44)
-          .modifier(CapsuleBackground()).frame(height: 50)
-          .onAppear { focused = true }
+        }.buttonStyle(.plain).foregroundStyle(.white.opacity(0.76))
+          .padding(.horizontal, 11).frame(height: 42)
+          .background(.white.opacity(0.095), in: RoundedRectangle(cornerRadius: 14))
+          .overlay(
+            RoundedRectangle(cornerRadius: 14).strokeBorder(
+              focused ? Color.cyan.opacity(0.65) : Color.white.opacity(0.12))
+          )
+          .frame(height: 48)
       }
-    }.frame(width: s.width, height: s.height, alignment: .top).padding(10)
-      .onHover { over = $0 }
-      .onChange(of: s.focus) { _, _ in focused = true }
-      .onChange(of: CGSize(width: s.width, height: s.height), initial: true) { _, size in
-        resize(size)
-      }
+    }
   }
 }
 
