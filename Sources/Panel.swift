@@ -115,7 +115,7 @@ struct PanelView: View {
     .ignoresSafeArea()
   }
   private var micTitle: String {
-    s.finishingSpeech ? "Finishing" : s.listening ? "Finish speaking" : "Start listening"
+    s.finishingSpeech ? "Finishing" : s.listening ? "Stop and send" : "Start listening"
   }
   private var voiceText: String {
     if !s.transcript.isEmpty { return s.transcript }
@@ -160,11 +160,18 @@ struct PanelView: View {
               .lineLimit(1).truncationMode(.head)
               .foregroundStyle(.white.opacity(s.voiceRow && s.transcript.isEmpty ? 0.75 : 1))
               .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "mic.fill").font(.system(size: 15, weight: .semibold))
-              .foregroundStyle(s.voiceRow ? Color.black : Color.white)
-              .frame(width: 32, height: 32)
-              .background(s.voiceRow ? Color.cyan : Color.white.opacity(0.10), in: Circle())
-              .contentShape(Circle())
+            if s.voiceRow {
+              HStack(spacing: 5) {
+                Image(systemName: "stop.fill").font(.system(size: 9))
+                Text("Send").font(.system(size: 13, weight: .semibold))
+              }
+              .foregroundStyle(.black).padding(.horizontal, 11).frame(height: 32)
+              .background(Color.cyan, in: Capsule())
+            } else {
+              Image(systemName: "mic.fill").font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.white).frame(width: 32, height: 32)
+                .background(Color.white.opacity(0.10), in: Circle())
+            }
           }
           .padding(.leading, 14).padding(.trailing, 5).frame(height: 42)
           .background(.white.opacity(0.095), in: Capsule())

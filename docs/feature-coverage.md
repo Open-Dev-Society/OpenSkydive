@@ -5,7 +5,7 @@ OpenSkydive is an independent macOS app. This comparison uses [OpenAI’s Mac gu
 | Capability | What to try in OpenSkydive | Current boundary |
 | --- | --- | --- |
 | Notch | Hover at the top center or press Control–Space. | The voice row opens without starting the microphone or taking keyboard focus. |
-| Voice input | Hover over the notch, click the mic, speak, then pause or click the mic again. | On-device recognition can prepare a window scan while you speak. Actions start after submission. |
+| Voice input | Click the microphone to begin, then **Send** to finish or **×** to cancel. | On-device recognition continues across pauses. The app stops capture when the Mac sleeps or your session locks. |
 | See a window | Ask about open windows, then bring one forward and ask about its controls. | Active-window accessibility data, optional local text recognition, and optional screenshots for supported providers. No continuous desktop video. |
 | Identify controls | Ask **Annotate this screen**, then pick a number. | Up to four labels. Native controls can be rechecked and clicked. Text-only labels give directions. |
 | Explain and draw | Ask **Explain this page**, then **What does number two do?** Or request an arrow, highlight, clock or note. | Up to five model-guided explanations or twelve drawing instructions. Overlays are temporary and cannot edit the underlying document. |

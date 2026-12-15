@@ -128,21 +128,27 @@ import AppKit
     }
     session.stop()
     session.listening = true
-    session.hear("Switch my tab", final: false)
-    try await Task.sleep(for: .milliseconds(830))
-    guard pointerVisible(), session.lastRequest.isEmpty, panel.frame.height > compact.height,
-      !panel.isKeyWindow
-    else {
-      throw Problem("Early submission")
+    session.microphoneReady = true
+    // Cross both former deadlines without recording or acting in the foreground app.
+    try await Task.sleep(for: .milliseconds(8200))
+    guard session.listening, session.lastRequest.isEmpty else {
+      throw Problem("Idle microphone closed")
     }
-    session.endListening()
+    session.hear("Switch my tab", final: false)
+    try await Task.sleep(for: .milliseconds(2100))
+    guard session.listening, pointerVisible(), session.lastRequest.isEmpty,
+      panel.frame.height > compact.height, !panel.isKeyWindow
+    else { throw Problem("Speech was submitted before the user finished") }
+    session.toggleMicrophone()
+    guard !session.listening && session.finishingSpeech else { throw Problem("Manual finish") }
     session.hear("Stop", final: true)
     try await Task.sleep(for: .milliseconds(220))
     guard !pointerVisible(), !session.active, panel.frame == compact else {
       throw Problem("Release did not stop dictation")
     }
     print(
-      "Verified idle notch, hover expansion, foreground focus, speech pointer and idle dismissal")
+      "Verified idle notch, hover expansion, foreground focus, manual speech finish and idle dismissal"
+    )
   }
   @MainActor static func check(_ url: URL, direct: Bool) async throws {
     let c = NSWorkspace.OpenConfiguration()

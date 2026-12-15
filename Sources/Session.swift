@@ -147,7 +147,6 @@ import SwiftUI
     if !review.isEmpty { value += 146 } else { value += 48 }
     return value
   }
-  var pause: ListeningPause?
   var present: (DesktopMessage.Kind, String) -> Void = { _, _ in }
   var dismissMessage: () -> Void = {}
   func speechError(_ message: String) {
@@ -164,7 +163,6 @@ import SwiftUI
     silence()
     releaseWait?.cancel()
     listeningTask?.cancel()
-    pause = nil
     if listening || finishingSpeech { dismissMessage() }
     recordingID = UUID()
     finalSpeech = false
@@ -180,7 +178,6 @@ import SwiftUI
     let text = fragment.trimmingCharacters(in: .whitespacesAndNewlines)
     if !text.isEmpty && text != transcript {
       transcript = text
-      pause?.words(text, now: ProcessInfo.processInfo.systemUptime)
     }
     if final {
       finalSpeech = true
@@ -195,7 +192,6 @@ import SwiftUI
     {
       preview.prepare(pid)
     }
-    pause = nil
     voice.endCapture()
     microphoneReady = false
     level = 0

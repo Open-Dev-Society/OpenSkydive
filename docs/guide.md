@@ -10,7 +10,7 @@ Open **build/OpenSkydive.app**. Look for the small logo beside the camera cutout
 - Try **Open Vivaldi**. The app resolves the name locally, checks the launched bundle and keeps that browser for follow-up web requests. **Open YouTube**, **Search GitHub for SwiftUI** and **Open github.com in Vivaldi** use the browser directly. Naming another browser switches the conversation. New conversation clears the selection. Without a selection, the active supported browser or your system default is used. Your macOS default is left alone.
 - **Open Downloads**, **please open calc for me** and **open Vivaldi and search for mac shortcuts** also run locally. A web search opens its results in your browser and sends your search terms to that site. Web searches without a named service use Google.
 - The notch accepts voice commands. You can still ask OpenSkydive to type into an editable field in another app. Voice recognition uses installed app names as hints.
-- Click anywhere on **Click to speak** to start. Pause to send, click the row again to finish early, or click **×** to cancel listening.
+- Choose **Click to speak** to start. The microphone stays on through pauses. Click the listening row or **Send** to stop and submit. Click **×** to discard the transcript.
 - With device access enabled, try **Point to Clear** in Calculator, then **Click Clear**. Labels depend on the current app and language.
 - **Actions run immediately by default.** A click or keystroke can send a message, delete a file or change an account. Enable **Review every step** in the menu bar to check planned input. Explicit local app, folder and website commands still open directly.
 - In review mode, click **Allow once** or **Cancel**. Voice input stays off during review.
@@ -19,7 +19,7 @@ Open **build/OpenSkydive.app**. Look for the small logo beside the camera cutout
 
 ## Give a voice instruction
 
-Hover over the notch, click the microphone and say “Open Vivaldi and search for jazz on YouTube.” Keep speaking to extend the request. A pause of about 1.6 seconds submits it. The app waits longer for an unfinished phrase. After about eight seconds without recognized words it stops without submitting. Click again for “Click the first video and turn on captions.” If the app flags an incomplete request, click the mic and say the whole request again.
+Hover over the notch, click the microphone and say “Open Vivaldi and search for jazz on YouTube.” Take your time. The microphone stays open while you think. Click **Send** when you are ready. For your next request, click the microphone again, say “Click the first video and turn on captions,” then click **Send**. The menu bar also offers **Stop and send** while listening.
 
 Speech is transcribed on your Mac. OpenSkydive acts on a request in steps, reading the active app again between actions. For pages where labels are incomplete, the **Personal AI** settings for Claude and Codex have an optional **Include a primary display screenshot with every step** switch. Enabling it shares the primary screen, including other visible windows, with that provider. Text recognition works separately. Keep sensitive information out of view.
 
@@ -105,7 +105,7 @@ For a specific window or an image question, use **Share Window**. Clicking and t
 
 ## See one window
 
-Choose **Share Window** from the menu bar. Pick a single window in the macOS picker. Inspect the thumbnail, the number of recognized text regions and the destination next to it. Remove it with × or click the microphone and ask “Which controls are available here?”
+Choose **Share Window** from the menu bar. Pick a single window in the macOS picker. Inspect the thumbnail, the number of recognized text regions and the destination next to it. Remove it with × or click the microphone and ask “Which controls are available here?” and click **Send**
 
 This attaches a single read-only snapshot to the next request. Selecting a window does not send it. When you submit, Claude and Codex receive the image and recognized text. Other external providers receive recognized text. The On Device profile reads text locally. Protected windows may be blank. Keep passwords and personal information out of the selected window.
 

@@ -171,7 +171,7 @@ import SwiftUI
     _ = add(
       (session.compact ? "Show microphone    " : "Collapse notch    ") + shortcut, #selector(toggle)
     )
-    _ = add(session.listening ? "Finish speaking" : "Start listening", #selector(microphone))
+    _ = add(session.listening ? "Stop and send" : "Start listening", #selector(microphone))
     if !session.answer.isEmpty {
       _ = add("Show last answer", #selector(showLast))
       _ = add("Read aloud", #selector(speakLast))

@@ -113,6 +113,12 @@ final class Voice {
     try engine.start()
   }
 
+  // A silent recognition segment is not a user request to stop recording.
+  static func isQuietSegment(_ error: NSError) -> Bool {
+    (error.domain == "kAFAssistantErrorDomain" && error.code == 1110)
+      || (error.domain == SFSpeechErrorDomain && error.code == SFSpeechError.Code.timeout.rawValue)
+  }
+
   @MainActor private func startSegment(
     receive: @escaping (String, Bool) -> Void, failed: @escaping (String) -> Void
   ) {
@@ -158,7 +164,16 @@ final class Voice {
             self.startSegment(receive: receive, failed: failed)
           }
         } else if let error {
-          failed(error.localizedDescription)
+          if Self.isQuietSegment(error as NSError) {
+            if self.engine != nil {
+              self.startSegment(receive: receive, failed: failed)
+            } else {
+              // The user finished during silence after an earlier utterance.
+              receive(self.partial, true)
+            }
+          } else {
+            failed(error.localizedDescription)
+          }
         }
       }
     }

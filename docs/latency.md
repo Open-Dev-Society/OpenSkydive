@@ -4,7 +4,7 @@ OpenAI describes [Skydive](https://openai.com/index/meet-skydive/) as a voice an
 
 ## Where time goes
 
-1. **Hearing a request.** Clicking the microphone starts one request. [ListeningPause](../Sources/Listening.swift) waits 1.6 seconds after the last word change, or 3.5 seconds for an incomplete phrase. Recent audio can extend the wait to four seconds. Click the same microphone to finish early. The app waits up to 650 ms for the last recognition result after capture stops.
+1. **Hearing a request.** [Listening](../Sources/Listening.swift) starts on click. On-device recognition can span multiple utterances. Silence does not send a request. Clicking **Send** stops capture and allows up to 650 ms for the recognizer to finish processing the last words. **×** cancels instead.
 2. **Choosing the action.** [QuickCommand](../Sources/QuickCommand.swift) handles short sequences with explicit boundaries. For example, “Type Blue sky then click Play” can reach a focused field and a unique Play button without invoking an AI provider. Double quotes keep a command inside literal text. Strict review can change routing.
 3. **Finding the target.** [Native](../Sources/Native.swift) reads multiple Accessibility attributes in one request per node. A unique matching control can skip helper and OCR work. The [Vercel helper](https://github.com/vercel-labs/agent-desktop) remains available for sparse trees. Optional OCR supplies text and bounds, which do not imply that a field can accept keyboard input.
 4. **Showing progress.** The notch stays in place. A desktop target with coordinates gets a cursor path of up to 140 ms before input at normal speed. The cursor is separate from the hardware pointer. The connected browser uses its own page-relative indicator. Reduce Motion skips the travel.
@@ -12,7 +12,7 @@ OpenAI describes [Skydive](https://openai.com/index/meet-skydive/) as a voice an
 
 ## How the interface map reduces waiting
 
-After about 1.15 seconds without new words, OpenSkydive can start a local Accessibility read. A first decision can reuse that work if the window still matches and the read started less than 650 ms ago. Further steps read the app again. The preview keeps no images. An embedded web view that reports only its title may need additional reads after 100, 230 and 390 ms.
+After you click **Send**, OpenSkydive can begin a local Accessibility read while the recognizer finishes. A first decision can reuse that work if the window still matches and the read started less than 650 ms ago. Further steps read the app again. The preview keeps no images. An embedded web view that reports only its title may need additional reads after 100, 230 and 390 ms.
 
 A long sidebar can otherwise push the actual results outside a model’s input budget. OpenSkydive ranks the visible controls, preserves the original numbers, and includes section and row names. Direct row actions skip model inference when the match is unique. Native row clicks pay for a second observation after cursor travel to catch reordered results. A playback check waits 180 ms before sampling the control state. A late UI update can leave the click unconfirmed.
 
