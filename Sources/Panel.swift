@@ -51,11 +51,9 @@ struct Bloom: View {
       shape.fill(.white.opacity(0.56)).blur(radius: 1.7)
       ZStack {
         shape.fill(
-          LinearGradient(
-            colors: [
-              Color(red: 0.04, green: 0.81, blue: 0.98), Color(red: 0.01, green: 0.59, blue: 0.87),
-              Color(red: 0.12, green: 0.25, blue: 0.91),
-            ], startPoint: .top, endPoint: .bottom))
+          AngularGradient(
+            colors: [.cyan, .blue, .indigo, .purple, .blue, .cyan],
+            center: .center, angle: .radians(phase)))
         shape.fill(
           RadialGradient(
             colors: [Color.indigo.opacity(0.4), .clear],
@@ -75,11 +73,11 @@ struct Orb: View {
   @Environment(\.accessibilityReduceMotion) var reduced
   var body: some View {
     TimelineView(
-      .animation(minimumInterval: 1 / (busy || listening ? 45.0 : 24.0), paused: reduced)
+      .animation(minimumInterval: 1 / (busy || listening ? 60.0 : 24.0), paused: reduced)
     ) { frame in
       let t = frame.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3600)
       Bloom(
-        phase: reduced ? 0 : t * (busy ? 4.6 : 1.15),
+        phase: reduced ? 0 : t * (busy ? 4.6 : listening ? 2.6 : 1.15),
         power: reduced ? 0 : (listening ? volume : 0.16 + sin(t * 2) * 0.12)
       )
       .animation(.linear(duration: 0.12), value: volume)
@@ -257,15 +255,22 @@ func openPrivacy(_ service: String) {
 
 struct PointView: View {
   var name: String
+  var flip = false
+  var up = false
   var body: some View {
     HStack(alignment: .top, spacing: 0) {
-      Pointer().fill(.black).overlay(Pointer().stroke(.white, lineWidth: 1.4)).frame(
-        width: 24, height: 24
-      ).shadow(radius: 2)
-      Text(name).font(.callout.weight(.medium)).lineLimit(1).foregroundStyle(.white).padding(
-        .horizontal, 10
-      ).padding(.vertical, 5)
-        .background(.black.opacity(0.88), in: Capsule()).padding(.top, 19)
+      Pointer().fill(
+        LinearGradient(
+          colors: [.cyan, .indigo], startPoint: .topLeading,
+          endPoint: .bottomTrailing)
+      )
+      .overlay(Pointer().stroke(.white, lineWidth: 1.6)).frame(width: 24, height: 24)
+      .shadow(color: .indigo.opacity(0.6), radius: 4, y: 2)
+      Text(name).font(.callout.weight(.medium)).lineLimit(1).foregroundStyle(.white)
+        .padding(.horizontal, 10).padding(.vertical, 5)
+        .background(.black.opacity(0.88), in: Capsule())
+        .scaleEffect(x: flip ? -1 : 1, y: up ? -1 : 1).padding(.top, 19)
     }.frame(width: 265, height: 55, alignment: .topLeading)
+      .scaleEffect(x: flip ? -1 : 1, y: up ? -1 : 1)
   }
 }

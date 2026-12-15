@@ -12,7 +12,7 @@ Open **build/OpenSkydive.app**. The blue pointer and input field float over your
 - Click the pencil under a reply to edit and resubmit the request. Voice recognition uses installed app names as hints.
 - Click the microphone or use **Command–D** with the panel focused. Voice uses on-device recognition and submits after a pause. A recognized “Open Calendar and …” can launch Calendar while you are speaking. Voice mode keeps listening for follow-ups until stopped. Click the blue pointer to return to typing.
 - With device access enabled, try **Point to Clear** in Calculator, then **Click Clear**. Labels depend on the current app and language.
-- Routine navigation, scrolling, search fields and common browser shortcuts run automatically. OpenSkydive checks action types and accessible labels to decide when to ask. Review the target before allowing sensitive or ambiguous actions. The checks are heuristic and can miss unfamiliar labels. Choose **Review every step** from the menu bar to review all model-planned input. Explicit local app, folder and website commands still open directly.
+- Routine navigation, scrolling, single-line typing into recognized editable fields and common browser shortcuts run automatically by default. OpenSkydive checks action types and accessible labels to decide when to ask. Review the target before allowing sensitive or ambiguous actions. The checks are heuristic and can miss unfamiliar labels. Choose **Review every step** from the menu bar to review all model-planned input. Explicit local app, folder and website commands still open directly.
 - For a pending review use **Allow once** or say “Allow once” in voice mode. Keep other audio sources quiet.
 - Click **Stop** or say “Stop” while listening. Press **Esc** twice within one second while working. Global Escape detection requires macOS permission. Stop cancels future steps. It cannot undo an action already sent.
 - Choose **New conversation** from the menu to clear in-memory history. You can also type **clear**.
@@ -23,30 +23,26 @@ With OpenSkydive focused, press **Command–D**. Speak your goal and pause. Try 
 
 Speech is transcribed on your Mac. OpenSkydive acts on a request in steps, reading the active app again between actions. For pages where labels are incomplete, the **Personal AI** settings for Claude and Codex have an optional **Include a primary display screenshot with every step** switch. Enabling it shares the primary screen, including other visible windows, with that provider. Text recognition works separately. Keep sensitive information out of view.
 
+## Follow the cursor
+
+The orb spins while you speak. During a task the logo moves into the menu bar to the left of the camera and the processing ring appears on the right. Click the stop square inside the ring to interrupt. The app reads the cutout bounds from the current screen. On external displays without a notch, the logo and ring sit side by side. Enable **Reduce Motion** in macOS Accessibility settings to skip the movement.
+
+The colored cursor shows the target for a click or text entry when the app provides coordinates. It leaves the physical pointing device available to you. Keyboard shortcuts and app launches can proceed without a visible target. Moving to a different app can interrupt the next step.
+
 ## Spoken replies
 
 Spoken replies are off by default. You can still use the microphone for input. In the menu bar choose **Spoken replies** and select **All replies** to include typed requests, or **Off** to keep replies silent. The speaker beside a reply plays or interrupts it. The microphone pauses during playback and resumes in voice mode. The app uses the Mac system voice and reads up to 1,600 characters aloud. Use headphones around other people if answers might be private.
 
-## Play or teach chess
-
-Choose **Chess Practice…** from the menu bar or ask **Play chess with me**. Keep **Chess Practice.app** beside **OpenSkydive.app**. The practice board has no matchmaking and needs no screen or keyboard permissions. It does not control another chess app.
-
-- Start as White or choose Black. Select a piece and its destination, or enter a move such as **e4**, **Nf3** or **e2e4**. Changing color restarts the game.
-- **Local opponent** uses a simple move evaluator on this Mac. To play a personal AI, select it in OpenSkydive, reopen Chess Practice, then choose its name from the opponent menu. Each turn can send the position and legal moves to that provider and consume credits. The selected profile receives no screenshots from the practice board. The board checks the returned move and uses a labeled local fallback if it fails.
-- To teach a response, select **Teach both sides**. Enter **e4**, **c5** and click **Remember this line**. Click **New game**, select **Local opponent**, then play **e4**. Black should reply **c5** from memory.
-- The board remembers one move per position locally. Saving a new line replaces moves at matching positions. **Forget line** removes matching saved moves from the current game after confirmation. The memory is shared across practice opponents. It does not change the underlying AI model. The current game ends when you quit.
-
 ## App and browser control
 
 - Click into an editable field, press **Control–Space** if needed and enter **Type Hello, world!**. To preserve ambiguous wording, enclose the text in double quotes. Simple typed text stays local to the focused field. The command does not press Return.
+- Say **Type Blue sky into the Search field** to target a named field. For several steps, try **Click Search then type Blue sky**. When two controls have the same name, give a more specific instruction. For literal text that contains a command, use double quotes, such as **Type "wait then click Play"**.
+- Say **Scroll down**, **Open a new tab** in a browser, or **Open TextEdit and make a new document and type Meeting notes**. If TextEdit presents a file dialog, finish opening the document before trying the typing step.
 - Try **Find privacy on this page** to invoke the active app’s Find command and fill its search field. For a web search, try **Search for jazz in Vivaldi**. **Click Play** uses the current window and may require confirmation. Password fields and some custom controls do not accept direct text entry.
 - **Enable device control** opens the macOS permission flow. Use the running copy shown in Finder. Screen recording and permission to control other apps are separate.
-
-
 - Try **Enter 50 divided by 2 in Calculator**. Simple two-number expressions are evaluated locally. The app can send calculator keypad events to Calculator with device access, independently of whether the buttons appear in a snapshot. The calculation clears the current entry. The answer indicates whether the display was verified.
 - OpenSkydive reads native macOS Accessibility controls first. It can press buttons, enter text and send shortcuts directly to the foreground app. The Vercel helper supplies fallback controls, especially for browsers. Changes to the foreground app can stop a pending action.
 - **Open connected Vivaldi window** opens the last requested website or Google in an isolated temporary profile, using the installed Vivaldi engine with its Chromium interface and Playwright over a private pipe. It has no access to your normal session or cookies. You can use it without device control. Select the connected window to work in it. Closing the session discards its temporary browser profile. Save work first.
-- Try **Prepare a 3 minute game on Chess.com**. The app opens the online play page in the separate window and selects 3 min (Blitz). You can check it before choosing Start Game. This is a setup shortcut, with no gameplay automation.
 - In the separate window OpenSkydive reads main-page accessible labels, excluding child-frame controls. Custom canvases, advertising frames and some popups may be unavailable. External AI profiles can receive visible page labels alongside your requests. Sign in only when needed.
 
 ## Read the active window
@@ -100,11 +96,10 @@ Use macOS 26 or newer, Xcode with a current macOS SDK, Node.js with npm, and Pyt
 ```sh
 npm ci
 npm test
-npm --prefix Practice test
 npm start
 ```
 
-Tests compile into build/test-run with separate bundle identifiers. Builds reuse the signed app when the recorded inputs are unchanged and its signature verifies. Changed Swift sources can still require new macOS grants with ad hoc signing. For development with an Apple signing identity, set SIGN_IDENTITY to the identity before building. Running npm start reuses the existing local app. Use npm run build after editing sources. The build includes the two native agent-desktop executables for the current architecture. Node is also required at runtime for connected Vivaldi windows. The current build checks /opt/homebrew/bin/node and /usr/local/bin/node. Run python3 Tests/browser.py for an optional live check of the Chess.com time selector. It closes its own temporary browser and never starts a match. The test suite exercises the actual on-device planner when available, the bundled permissions helper, fixture responses from CLI providers and a temporary local chat-completions server. Live paid accounts and permission-gated input are outside the automated tests. Quit OpenSkydive before the optional smoke check. It opens Calculator, OpenSkydive settings and Vivaldi when installed, then verifies the foreground bundle identifier. Its settings screenshot can include profile names. Keep it private.
+Tests compile into build/test-run with separate bundle identifiers. Builds reuse the signed app when the recorded inputs are unchanged and its signature verifies. Changed Swift sources can still require new macOS grants with ad hoc signing. For development with an Apple signing identity, set SIGN_IDENTITY to the identity before building. Running npm start reuses the existing local app. Use npm run build after editing sources. The build includes the two native agent-desktop executables for the current architecture. Node is also required at runtime for connected Vivaldi windows. The current build checks /opt/homebrew/bin/node and /usr/local/bin/node. The test suite exercises the actual on-device planner when available, the bundled permissions helper, fixture responses from CLI providers and a temporary local chat-completions server. Live paid accounts and permission-gated input are outside the automated tests. Quit OpenSkydive before the optional smoke check. It opens Calculator, OpenSkydive settings and Vivaldi when installed, then verifies the foreground bundle identifier. Its settings screenshot can include profile names. Keep it private.
 
 ```sh
 build/OpenSkydive.app/Contents/MacOS/OpenSkydive --smoke "$PWD/build/settings.png"
@@ -112,3 +107,5 @@ build/OpenSkydive.app/Contents/MacOS/OpenSkydive --smoke "$PWD/build/settings.pn
 
 
 Run `bash Tests/interaction.sh` on an unlocked Mac for an optional test that brings a temporary form to the foreground. It uses a scripted local planner and verifies the actual field contents, button press, and resulting status. The test runner needs its own Accessibility access. Keep the temporary form in front until the test finishes. This check does not exercise microphone input or an external model.
+
+Use `npm run test:browser` with Vivaldi installed for an optional local browser check. It runs a headless temporary profile against a local HTTP page and checks that a stale control cannot be clicked after typing.

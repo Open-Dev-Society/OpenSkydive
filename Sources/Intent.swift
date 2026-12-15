@@ -8,7 +8,7 @@ enum Intent {
     "Zen",
   ]
   static let sites = [
-    "chesscom": "www.chess.com", "youtube": "www.youtube.com", "gmail": "mail.google.com",
+    "youtube": "www.youtube.com", "gmail": "mail.google.com",
     "google": "www.google.com",
     "googlemaps": "maps.google.com", "googledrive": "drive.google.com", "github": "github.com",
     "googlecalendar": "calendar.google.com", "googledocs": "docs.google.com",
@@ -255,7 +255,7 @@ extension Step {
       let label = control.label.lowercased()
       if label.range(
         of:
-          #"\b(send|reply|share|post|submit|commit|publish|pay|checkout|order|purchase|buy|subscribe|transfer|delete|remove|trash|erase|discard|empty|reset|confirm|allow|approve|authorize|install|run|execute|save|replace|move|upload|download|accept|invite|call|password|sign|log|logout|quit|close|cancel|uninstall|permission|access|connect|disconnect|enable|disable)\b"#,
+          #"\b(send|reply|share|post|submit|commit|publish|pay|checkout|order|purchase|buy|subscribe|transfer|delete|remove|trash|erase|discard|empty|reset|confirm|allow|approve|authorize|install|run|execute|save|replace|move|upload|download|accept|invite|call|password|passcode|secret|token|credential|card|pin|sign|log|logout|quit|close|cancel|uninstall|permission|access|connect|disconnect|enable|disable)\b"#,
         options: .regularExpression) != nil
       {
         return true
@@ -267,12 +267,17 @@ extension Step {
         return true
       }
       if kind == .type {
-        return !label.contains("search") || value.contains("\n") || value.contains("\r")
+        let field =
+          (control.native != nil || control.ref.hasPrefix("@web"))
+          && ["textfield", "textarea", "combobox", "searchfield", "textbox", "searchbox"]
+            .contains(String(label.prefix(while: { $0 != " " })))
+        return (!field && !label.contains("search"))
+          || value.rangeOfCharacter(from: .controlCharacters) != nil
       }
       if kind == .rightClick { return false }
       return label.range(
         of:
-          #"\b(back|forward|previous|next|home|search|find|view|show|play|pause|stop|library|browse|tab|tabs|history|bookmarks|sidebar|menu|filter|sort|expand|collapse|zoom|reload|refresh|help|inbox|today|calendar|favorites|recents|folder|axlink|link|axtab)\b"#,
+          #"\b(back|forward|previous|next|home|search|find|view|show|play|pause|textfield|textarea|searchfield|stop|library|browse|tab|tabs|history|bookmarks|sidebar|menu|filter|sort|expand|collapse|zoom|reload|refresh|help|inbox|today|calendar|favorites|recents|folder|axlink|link|axtab)\b"#,
         options: .regularExpression) == nil
     case .drag: return true
     }

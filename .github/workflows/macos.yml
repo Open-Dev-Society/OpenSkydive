@@ -30,18 +30,14 @@ jobs:
           python3 --version
           plutil -lint Info.plist
           node --check Browser.cjs
-          node --check Practice/game.js
-          for script in build.sh Practice/build.sh Tests/interaction.sh; do bash -n "$script"; done
+          node --check Tests/browser.cjs
+          for script in build.sh Tests/interaction.sh; do bash -n "$script"; done
       - name: Install locked dependencies
         run: |
           npm ci
-          npm --prefix Practice ci --ignore-scripts
       - name: Test OpenSkydive
         run: npm test
-      - name: Test Chess Practice
-        run: npm run test:practice
-      - name: Build and verify app bundles
+      - name: Build and verify the app bundle
         run: |
           npm run build
           codesign --verify --deep --strict build/OpenSkydive.app
-          codesign --verify --deep --strict "build/Chess Practice.app"

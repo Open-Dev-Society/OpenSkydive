@@ -12,7 +12,7 @@ async function open(url) {
   if (!context) {
     context = await chromium.launchPersistentContext('', {
       executablePath: '/Applications/Vivaldi.app/Contents/MacOS/Vivaldi',
-      headless: false, chromiumSandbox: true, timeout: 30000, viewport: null,
+      headless: process.argv.includes("--headless-test"), chromiumSandbox: true, timeout: 30000, viewport: null,
       args: ['--disable-vivaldi','--no-default-browser-check']
     });
     context.on('close', () => process.exit(0));
@@ -50,10 +50,37 @@ async function snapshot() {
     if (/password|passcode|credit card|security code/i.test(head)) continue;
     const ref = '@web'+generation+':'+id;
     refs.set(ref,id);
-    controls.push({ref,label:(head.replaceAll('"','')+(tail.includes('[disabled]')?' disabled':'')).slice(0,170)});
+    controls.push({ref,label:(head.replace(/ \[active\]$/, '').replaceAll('"','')+(tail.includes('[disabled]')?' disabled':'')).slice(0,170)});
     if (controls.length >= 400) break;
   }
   return {host:new URL(p.url()).host,controls};
+}
+
+// In this isolated window page coordinates may differ from desktop coordinates.
+// Anchor the indicator to the same Playwright locator that receives the action.
+async function indicate(el) {
+  await el.scrollIntoViewIfNeeded(options);
+  await el.evaluate(async element => {
+    const rect = element.getBoundingClientRect();
+    const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+    const indicator = document.createElement('div');
+    indicator.setAttribute('aria-hidden', 'true');
+    indicator.style.cssText = 'all:initial;position:fixed;pointer-events:none;z-index:2147483647;'
+      + 'width:22px;height:22px;background:linear-gradient(140deg,#46e5ff,#5943ee);'
+      + 'clip-path:polygon(0 0,100% 36%,60% 59%,38% 100%);'
+      + 'left:' + x + 'px;top:' + y + 'px';
+    document.documentElement.appendChild(indicator);
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const animation = indicator.animate([
+      {transform: reduced ? 'none' : 'translate(' + (innerWidth / 2 - x) + 'px,' + (-y) + 'px)'},
+      {transform: 'none'}
+    ], {duration: reduced ? 0 : 95, easing: 'ease-out'});
+    try {
+      await animation.finished;
+      indicator.animate([{opacity: 1}, {opacity: 0}], {delay: 230, duration: 140})
+        .finished.finally(() => indicator.remove());
+    } catch { indicator.remove(); }
+  }, undefined, options);
 }
 
 async function act({ref,kind,value=''}) {
@@ -62,6 +89,10 @@ async function act({ref,kind,value=''}) {
     throw Error('The page changed. Ask again to use its current controls.');
   const el = p.locator('aria-ref='+refs.get(ref));
   refs.clear();
+  if (['click','doubleClick','rightClick','type','point'].includes(kind)) {
+    await indicate(el);
+    if (lastPage!==await current() || lastURL!==p.url()) throw Error('Page changed during action.');
+  }
   if (kind==='click') await el.click(options);
   else if (kind==='doubleClick') await el.dblclick(options);
   else if (kind==='rightClick') await el.click({...options,button:'right'});

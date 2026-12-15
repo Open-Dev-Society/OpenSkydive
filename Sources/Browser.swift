@@ -107,34 +107,4 @@ final class BrowserPipe: @unchecked Sendable {
       "value": step.value,
     ])
   }
-
-  /// Only set the time control. Starting matchmaking is a separate user decision.
-  func setupBlitz() async throws -> String {
-    let host = active ? try? await snapshot().0 : nil
-    if host != "www.chess.com" {
-      try await open(URL(string: "https://www.chess.com/play/online")!)
-    }
-    var performed = Set<String>()
-    for _ in 0..<18 {
-      try await Task.sleep(for: .milliseconds(420))
-      let (host, items) = try await snapshot()
-      guard host == "www.chess.com" || host == "chess.com" else {
-        throw Problem("Chess.com changed pages. I stopped.")
-      }
-      if items.contains(where: { $0.label.hasPrefix("button 3 min (") })
-        && items.contains(where: { $0.label.hasPrefix("button Start Game") })
-      {
-        return "3 min (Blitz) is selected in the separate Vivaldi window. Start Game is ready."
-      }
-      let option = items.firstIndex(where: { $0.label == "button 3 min" })
-      let selector = items.firstIndex(where: {
-        $0.label.range(of: #"^button \d+(\s*\+\s*\d+)? min \("#, options: .regularExpression) != nil
-      })
-      guard let index = option ?? selector else { continue }
-      let label = items[index].label
-      guard performed.insert(label).inserted else { continue }
-      try await perform(Step(kind: .click, target: index + 1, value: ""), items)
-    }
-    throw Problem("Chess.com opened but I couldn’t verify the 3-minute option. No match started.")
-  }
 }

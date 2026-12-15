@@ -56,6 +56,36 @@ extension Native {
     down.postToPid(pid)
     up.postToPid(pid)
   }
+  // Some browser editors report an editable role but do not support AXSelectedText.
+  // Preserve the clipboard and recheck the specific field before every event pair.
+  @MainActor static func sendText(_ text: String, to field: AXUIElement, pid: pid_t) throws {
+    let root = AXUIElementCreateApplication(pid)
+    guard text.rangeOfCharacter(from: .controlCharacters) == nil, text.utf8.count <= 10000 else {
+      throw Problem("Use a single line for keyboard input.")
+    }
+    var chunk = [UniChar]()
+    func send() throws {
+      try verify(pid)
+      guard let focused: AXUIElement = attr(root, kAXFocusedUIElementAttribute),
+        focused == field, isEditable(focused),
+        let down = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true),
+        let up = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: false)
+      else { throw Problem("The text field lost focus. Typing stopped.") }
+      down.flags = []
+      up.flags = []
+      down.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: chunk)
+      up.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: chunk)
+      down.postToPid(pid)
+      up.postToPid(pid)
+      chunk.removeAll(keepingCapacity: true)
+    }
+    for scalar in text.unicodeScalars {
+      if chunk.count + scalar.utf16.count > 20 { try send() }
+      chunk.append(contentsOf: scalar.utf16)
+    }
+    if !chunk.isEmpty { try send() }
+  }
+
   @MainActor static func pointer(
     _ step: Step, at p: CGPoint, pid: pid_t, destination: CGPoint? = nil
   ) throws {

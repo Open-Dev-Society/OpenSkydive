@@ -25,11 +25,19 @@
 > “Where is the captions button?”<br>
 > “Click it.”
 
-The first request can go straight to the browser. For the follow-ups, OpenSkydive reads the active window and asks your chosen model for the next step. You can use Apple Intelligence, run a model through Ollama, or connect an existing AI account.
+OpenSkydive can open the browser and point to a uniquely labeled button locally. When a request needs context, it asks your chosen model for the next step. You can use Apple Intelligence, run a model through Ollama, or connect an existing AI account.
 
 [Open Dev Society](https://github.com/Open-Dev-Society) builds OpenSkydive independently. The project takes inspiration from [OpenAI’s Skydive](https://openai.com/index/meet-skydive/). OpenAI describes a continuous stream of desktop video and voice. This implementation transcribes speech on the Mac and observes the window between actions. It has no affiliation with OpenAI.
 
 **Status** · Early preview for macOS. Build from source and supervise actions. Support varies by app, model, language, and the controls macOS exposes.
+
+## Watch a task run
+
+<p align="center">
+  <img src="docs/images/notch.png" width="100%" alt="Three rendered stages. The orb rises to the left of the Mac camera cutout, the processing indicator appears to the right, and the assistant cursor points to Play." />
+</p>
+
+The animated logo and processing ring sit on opposite sides of the camera cutout. Click the ring to stop. On displays without a cutout, the two indicators sit together at the top center. The assistant cursor moves to the target while you keep control of your mouse. The full panel returns for approval or a reply. Reduce Motion disables the flight and cursor travel.
 
 ## Install
 
@@ -43,9 +51,9 @@ npm run build
 npm start
 ```
 
-The build creates `build/OpenSkydive.app` and `build/Chess Practice.app`. Keep them together. After the first build, you can open OpenSkydive from Finder or run `npm start` again.
+The build creates `build/OpenSkydive.app`. After the first build, you can open OpenSkydive from Finder or run `npm start` again.
 
-The first install needs internet access. The pinned `agent-desktop` package downloads its platform helpers during installation. The build also installs the locked chess dependency. Review [the dependencies](THIRD_PARTY.md) before granting desktop access.
+The first install needs internet access. The pinned `agent-desktop` package downloads its platform helpers during installation. Review [the dependencies](THIRD_PARTY.md) before granting desktop access.
 
 ## First run
 
@@ -64,9 +72,12 @@ Voice mode keeps listening for follow-ups. Spoken replies are off by default. Sa
 | **Open Wi-Fi settings** | Opens the requested pane without changing a setting. |
 | **Enter 50 divided by 2 in Calculator** | Clears Calculator’s current entry, sends the expression, and tries to verify the displayed result. |
 | **Find privacy on this page** | Opens Find in the foreground app and checks for an editable field before entering the search. |
+| **Type Blue sky into the Search field** | Locates a uniquely labeled field. Leaves Return to you. |
+| **Type jazz then click Play** | Types into the focused field, reads the window again and looks for a unique Play control. |
+| **Open TextEdit and make a new document and type Hello** | Waits for a new document in TextEdit before typing. A system dialog can interrupt this sequence. |
+| **Scroll down** | Scrolls at the center of the active window when the app owns that point. |
 | **Point to Play** | Marks the matching control so you can inspect it first. |
 | **What text can you see in this window?** | Uses accessible labels and optional local text recognition. |
-| **Play chess with me** | Opens the unrated practice board with a local opponent. |
 
 For Vivaldi, ordinary requests use your installed browser. **Open connected Vivaldi window** starts a separate, temporary profile that can read and operate page controls through Playwright. Your normal tabs, cookies, and sign-ins stay separate. Closing that session discards the temporary profile.
 
@@ -108,22 +119,14 @@ CLI profiles use the tool’s active login. For Ollama, the default endpoint is 
 ## How it works
 
 1. [Voice](Sources/Voice.swift) transcribes on the Mac. Typed and spoken requests enter the same [session](Sources/Session.swift).
-2. The [intent router](Sources/Intent.swift) and [direct commands](Sources/Direct.swift) handle common tasks such as opening a site or typing a literal phrase.
+2. The [intent router](Sources/Intent.swift), [local sequences](Sources/QuickCommand.swift) and [direct commands](Sources/Direct.swift) handle common tasks such as opening a site or typing a literal phrase.
 3. For other requests, the assistant reads native [Accessibility controls](Sources/Native.swift) first. [Vercel’s agent-desktop](https://github.com/vercel-labs/agent-desktop) can fill gaps. The connected browser has its own [page adapter](Browser.cjs).
 4. The [planner](Sources/Planner.swift) asks for one structured action. The app checks the target, evaluates review rules, and checks the foreground process before desktop input.
 5. After an action, the session can inspect the updated window and plan again. It pauses on repeated steps and stops after 15 iterations.
 
+See [timing measurements and design references](docs/latency.md) for details on the local and model-driven paths.
+
 Some apps draw their own controls. OCR may identify a label without exposing a writable field. If the app reports missing controls, try pointing first, sharing a window for a question, or using the connected browser for a web task.
-
-## Teach it a chess line
-
-The companion board is a small, reproducible way to see how the assistant can work with structured state. It knows the position and legal moves directly, so it needs no desktop permissions or matchmaking.
-
-<p align="center">
-  <img src="docs/images/chess.png" width="740" alt="Chess Practice with a local opponent, a move field, history, and a Remember this line button" />
-</p>
-
-Choose **Teach both sides**, play `e4` and `c5`, then click **Remember this line**. Start a new game, choose **Local opponent**, and play `e4` again. The opponent should reply `c5`. The saved position-to-move mapping stays on your Mac. The underlying model weights never change.
 
 ## Troubleshooting
 
@@ -133,18 +136,19 @@ Choose **Teach both sides**, play `e4` and `c5`, then click **Remember this line
 | I can read a window but cannot type | Check device control, focus an editable field, and retry. Password fields and some custom editors are unsupported. |
 | Permissions changed after a rebuild | The default build is ad hoc signed. Use **Show in Finder**, check the current copy in System Settings, then reopen it if prompted. Use `npm start` for normal launches. |
 | A CLI is installed but the app cannot find it | Compare its path with the [executable search paths](Sources/Providers.swift). Finder launches can have a different environment from your shell. |
-| I want to test without a cloud account | Start with direct commands, the local chess opponent, or the test suite below. |
+| I want to test without a cloud account | Start with direct commands, or the test suite below. |
 
 ## Development
 
 ```sh
 npm test
-npm run test:practice
 ```
 
-The main suite covers command routing, permission handling, text recognition, provider fixtures, and a local HTTP test. Chess tests cover legal moves, checkmate, undo, and learned replies. Tests have separate app identifiers. A passing suite does not demonstrate that a particular cloud account, microphone, or third-party app works.
+The main suite covers command routing, permission handling, text recognition, provider fixtures, and a local HTTP test. Tests have separate app identifiers. A passing suite does not demonstrate that a particular cloud account, microphone, or third-party app works.
 
-For an optional desktop integration check, run `npm run test:interaction` on an unlocked Mac. It brings up a temporary form, uses a scripted planner, types a test string, clicks **Play**, and reads back the result. The runner needs Accessibility permission.
+With Vivaldi installed, `npm run test:browser` checks typing, stale references and clicking against a local page in an isolated headless session.
+
+For an optional desktop integration check, run `npm run test:interaction` on an unlocked Mac. It brings up a temporary form, types a test string, clicks **Play**, and reads back the result twice. One run uses a scripted planner and one uses local commands. The test also checks Unicode keyboard input and the live indicator frame. The runner needs Accessibility permission.
 
 [Contributing](CONTRIBUTING.md) · [Report a bug](https://github.com/Open-Dev-Society/OpenSkydive/issues/new/choose) · [Report a vulnerability privately](https://github.com/Open-Dev-Society/OpenSkydive/security/advisories/new)
 

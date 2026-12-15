@@ -168,7 +168,7 @@ enum Desktop {
     return nil
   }
 
-  @MainActor static func launch(_ name: String) async throws {
+  @discardableResult @MainActor static func launch(_ name: String) async throws -> pid_t {
     guard let url = findApp(name) else {
       throw Problem("Couldn’t find an installed app named \(name).")
     }
@@ -179,6 +179,16 @@ enum Desktop {
       throw Problem("Couldn’t verify that " + name + " opened.")
     }
     if !opened.isActive { opened.activate() }
+    for _ in 0..<80 {
+      try Task.checkCancellation()
+      if opened.isActive
+        && NSWorkspace.shared.frontmostApplication?.processIdentifier == opened.processIdentifier
+      {
+        return opened.processIdentifier
+      }
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    throw Problem(name + " didn’t come to the front.")
   }
 
   @MainActor static func capture() async throws -> CGImage {

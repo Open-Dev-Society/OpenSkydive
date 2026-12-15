@@ -15,7 +15,6 @@ app="$output/OpenSkydive.app"
 contents="$app/Contents"
 if [[ -f "$stamp" && "$(cat "$stamp")" == "$key" ]] && codesign --verify --deep --strict "$app" 2>/dev/null; then
   echo "Reusing verified $app"
-  if [[ "$output" == build ]]; then bash Practice/build.sh; fi
   exit 0
 fi
 mkdir -p "$contents"/{MacOS,Resources}
@@ -39,4 +38,3 @@ iconutil -c icns "$output/AppIcon.iconset" -o "$contents/Resources/AppIcon.icns"
 codesign --force --sign "${SIGN_IDENTITY:--}" "$app"
 codesign --verify --deep --strict "$app"
 printf '%s\n' "$key" > "$stamp"
-if [[ "$output" == "build" ]]; then bash Practice/build.sh; fi

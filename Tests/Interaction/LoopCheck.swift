@@ -13,6 +13,10 @@ import AppKit
     guard Bundle(url: url)?.bundleIdentifier == "org.opendevsociety.interaction-test" else {
       throw Problem("Missing fixture")
     }
+    try await check(url, direct: false)
+    try await check(url, direct: true)
+  }
+  @MainActor static func check(_ url: URL, direct: Bool) async throws {
     let c = NSWorkspace.OpenConfiguration()
     c.createsNewApplicationInstance = true
     let p = try await NSWorkspace.shared.openApplication(at: url, configuration: c)
@@ -29,14 +33,74 @@ import AppKit
     var profile = Profile(.api)
     profile.model = "loop"
     profile.endpoint = CommandLine.arguments[2]
+    let feedback = Feedback()
+    let panel = NSPanel(
+      contentRect: CGRect(x: 0, y: 400, width: 280, height: 100),
+      styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    let screen = NSScreen.main!
+    var markers = [CGPoint]()
+    session.stage = { [weak session] in
+      if let session { feedback.update(session, panel: panel, screen: screen) }
+    }
+    session.arrive = { await feedback.arrive() }
+    session.marker = { point, label in
+      if let point { markers.append(point) }
+      feedback.mark(point, label)
+    }
+    guard p.isActive else { throw Problem("Test interrupted before input.") }
+    let start = ProcessInfo.processInfo.systemUptime
     let result = try await session.run(
-      "Enter Input check 25 in Search and click Play", profile: profile)
-    guard result == "Verified" && !session.accessNeeded && !session.screenSetup else {
+      direct
+        ? "Type Input check 25 then click on the Play button"
+        : "Enter Input check 25 in Search and click Play", profile: profile)
+    let elapsed = Int((ProcessInfo.processInfo.systemUptime - start) * 1000)
+    guard let actual = feedback.islandFrame, actual == NotchGeometry(screen: screen).frame else {
+      throw Problem("macOS moved the activity indicator outside the notch strip.")
+    }
+    print("Verified live indicator frame", actual)
+    session.status = ""
+    guard direct ? result.contains("Clicked") : result == "Verified",
+      markers.count == 2, markers[0] != markers[1], !session.accessNeeded && !session.screenSetup
+    else {
       throw Problem("Unexpected result")
     }
-    let ui = try await Native.tree(p.processIdentifier)
+    var ui = try await Native.tree(p.processIdentifier)
+    for _ in 0..<10 where !ui.contains(where: { $0.label.contains("Input verified") }) {
+      try await Task.sleep(for: .milliseconds(20))
+      ui = try await Native.tree(p.processIdentifier)
+    }
     guard ui.contains(where: { $0.label.contains("Input verified") }) else {
       throw Problem("No confirmation in UI")
+    }
+    print(direct ? "Local" : "Loopback", "milliseconds", elapsed)
+    if direct {
+      let root = AXUIElementCreateApplication(p.processIdentifier)
+      guard let field = ui.first(where: { $0.label == "TextField Search" })?.native else {
+        throw Problem("Missing field")
+      }
+      try Native.act(
+        Step(kind: .click, target: 1, value: ""), element: field, pid: p.processIdentifier)
+      guard
+        AXUIElementSetAttributeValue(field, kAXValueAttribute as CFString, "" as CFString)
+          == .success,
+        let cleared: String = Native.attr(field, kAXValueAttribute), cleared.isEmpty
+      else {
+        throw Problem("Could not clear the fixture")
+      }
+      let message = "Keyboard check 1234 🌤️ and café"
+      try Native.sendText(message, to: field, pid: p.processIdentifier)
+      try await Task.sleep(for: .milliseconds(100))
+      guard let focus: AXUIElement = Native.attr(root, kAXFocusedUIElementAttribute),
+        let value: String = Native.attr(focus, kAXValueAttribute), value == message
+      else {
+        throw Problem("Keyboard read-back failed")
+      }
+      print("Verified Unicode keyboard fallback with read-back")
+    }
+    _ = p.terminate()
+    try await Task.sleep(for: .milliseconds(450))
+    guard !panel.ignoresMouseEvents && panel.alphaValue == 1 else {
+      throw Problem("Panel failed to return")
     }
     print("Verified search field typing, Play button action and read-back")
   }

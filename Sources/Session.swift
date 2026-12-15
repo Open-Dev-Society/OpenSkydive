@@ -63,7 +63,8 @@ import SwiftUI
   }
   @Published var draft = ""
   @Published var answer = ""
-  @Published var status = ""
+  var stage: () -> Void = {}
+  @Published var status = "" { didSet { stage() } }
   @Published var listening = false
   @Published var transcript = ""
   @Published var level = 0.0
@@ -77,6 +78,7 @@ import SwiftUI
   var inFlight: [String] = []
   var hide: () -> Void = {}
   var resign: () -> Void = {}
+  var arrive: () async -> Void = {}
   var marker: (CGPoint?, String) -> Void = { _, _ in }
   var settings: () -> Void = {}
   var work: Task<Void, Never>?
@@ -174,7 +176,7 @@ import SwiftUI
     quiet?.cancel()
     quiet = Task {
       if !final {
-        let delay = Step.quick(text) == nil ? 1.55 : 0.98
+        let delay = QuickCommand.pause(after: text)
         try? await Task.sleep(for: .seconds(delay))
       }
       guard !Task.isCancelled, listening else { return }
@@ -182,11 +184,6 @@ import SwiftUI
       transcript = ""
       if !review.isEmpty && ["allow once", "approve"].contains(clean) {
         approve(true)
-      } else if let launched = spokenLaunch,
-        let join = text.range(of: " and ", options: .caseInsensitive),
-        Step.quick(String(text[..<join.lowerBound]))?.value == launched
-      {
-        submit(String(text[join.upperBound...]))
       } else {
         submit(text)
       }
@@ -256,7 +253,8 @@ import SwiftUI
     inFlight = ["Previous request: " + query]
     work = Task {
       do {
-        try await Task.sleep(for: .milliseconds(140))
+        await Task.yield()
+        try Task.checkCancellation()
         let result: String
         if let snapshot {
           result = try await describe(snapshot, query: query, profile: profile)
@@ -264,7 +262,11 @@ import SwiftUI
           result = try await run(query, profile: profile)
         }
         try Task.checkCancellation()
-        if snapshot == nil && LocalRequest.parse(query) == nil {
+        if snapshot == nil
+          && !QuickCommand.parts(query).contains(where: {
+            LocalRequest.parse($0) != nil || QuickCommand.entry($0) != nil
+          })
+        {
           history += ["User: " + query, "Assistant: " + result]
         }
         history = Array(history.suffix(12))
@@ -289,13 +291,13 @@ import SwiftUI
       }
     }
   }
-  func run(_ query: String, profile: Profile) async throws -> String {
+  func runOne(_ query: String, profile: Profile, localOnly: Bool = false) async throws -> String {
     var query = query
     let activeBrowser = NSWorkspace.shared.frontmostApplication?.localizedName.flatMap {
       Intent.browser($0)
     }
     refreshPermissions()
-    if let command = LocalRequest.parse(query) {
+    if QuickCommand.entry(query) == nil, let command = LocalRequest.parse(query) {
       return try await direct(command)
     }
     let insideSettings =
@@ -316,24 +318,6 @@ import SwiftUI
       openAccess()
       return ""
     }
-    let chess = original.contains("chess") || lastWebsite?.host?.hasSuffix("chess.com") == true
-    if chess
-      && !(original.contains("safari") || original.contains("chrome")
-        || original.contains("firefox"))
-      && original.range(of: #"\b(3|three)[ -]?(min|minutes?|mins)\b"#, options: .regularExpression)
-        != nil
-      && original.range(
-        of: #"\b(start|play|choose|set|select|pick|open|new|prepare|game|match|blitz)\b"#,
-        options: .regularExpression) != nil
-    {
-      status = "Setting up Blitz"
-      lastWebsite = URL(string: "https://www.chess.com/play/online")!
-      preferredBrowser = "Vivaldi"
-      return try await web.setupBlitz()
-    }
-    if original.contains("chess.com") && !original.contains("http") {
-      lastWebsite = URL(string: "https://www.chess.com/play/online")
-    }
     if let calc = Calculation(
       query,
       active: NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.calculator")
@@ -349,13 +333,16 @@ import SwiftUI
       switch route {
       case .app(let name), .first(let name, _):
         status = "Opening " + name
-        try await Desktop.launch(name)
+        let openedPID = try await Desktop.launch(name)
         try Task.checkCancellation()
         if let b = Intent.browser(name) { preferredBrowser = b }
         if case .first(_, let rest) = route {
           inFlight.append("Opened " + name)
           query = rest
-          try await Task.sleep(for: .milliseconds(300))
+          try await Task.sleep(for: .milliseconds(45))
+          guard NSWorkspace.shared.frontmostApplication?.processIdentifier == openedPID else {
+            throw Problem("The active app changed. Stopped before the next action.")
+          }
           continue
         }
         return "Opened \(name)."
@@ -378,7 +365,9 @@ import SwiftUI
         return "Opened \(url.host ?? "page") in \(used)."
       }
     }
-    if query != lastRequest, let command = LocalRequest.parse(query) {
+    if query != lastRequest, QuickCommand.entry(query) == nil,
+      let command = LocalRequest.parse(query)
+    {
       return try await direct(command)
     }
     if query != lastRequest,
@@ -391,10 +380,12 @@ import SwiftUI
     let connectedTarget =
       web.connected
       && (web.active || original.contains("connected window")
-        || original.contains("connected vivaldi") || original.contains("chess.com"))
+        || original.contains("connected vivaldi"))
     let plain = Intent.strip(
       Intent.clean(query).lowercased(), #"\s+in (?:the )?connected (?:window|vivaldi)$"#)
+    let targetQuery = Intent.strip(query, #"\s+in (?:the )?connected (?:window|vivaldi)[.!?]?$"#)
     let requestedBrowser = Intent.namedBrowser(in: plain) ?? preferredBrowser
+    if !strictReview && !connectedTarget, let result = try await quickInput(plain) { return result }
     let browserKeys = [
       "new tab": "cmd+t", "open new tab": "cmd+t", "open a new tab": "cmd+t", "reload": "cmd+r",
       "refresh": "cmd+r", "refresh the page": "cmd+r", "new window": "cmd+n",
@@ -413,15 +404,22 @@ import SwiftUI
       }
       return "Done in \(app)."
     }
+    if localOnly && QuickCommand.target(plain) == nil {
+      throw Problem("That shortcut isn’t available in the current app.")
+    }
     var actions = [String]()
     var profile = profile
     if connectedTarget { profile.vision = false }
     let vision = profile.sendsDisplay
+    var expectedPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
     for _ in 0..<15 {
       try Task.checkCancellation()
       status = "Looking"
       let front = NSWorkspace.shared.frontmostApplication
       let managed = connectedTarget
+      guard managed || front?.processIdentifier == expectedPID else {
+        throw Problem("The active app changed. Stopped before inspecting another window.")
+      }
       let app = managed ? "Vivaldi" : front?.localizedName ?? "Finder"
       let nativeGranted = AXIsProcessTrusted()
       var trusted = managed || nativeGranted
@@ -443,7 +441,9 @@ import SwiftUI
         if nativeGranted { controls = try await Native.tree(front.processIdentifier) }
         let browser = Intent.browser(app) != nil
         let missingLinks = browser && !controls.contains { $0.label.hasPrefix("Link ") }
-        if !WindowInput.usable(controls, app: app) || missingLinks || controls.count < 4 {
+        if try QuickCommand.match(targetQuery, in: controls) == nil,
+          !WindowInput.usable(controls, app: app) || missingLinks || controls.count < 4
+        {
           do {
             let fallback = try await Desktop.observe(app)
             if WindowInput.usable(fallback, app: app)
@@ -458,24 +458,21 @@ import SwiftUI
         issue = Native.access
       }
       try Task.checkCancellation()
-      let lower = plain
-      let prefix = ["point to ", "show me ", "where is ", "click "].first { lower.hasPrefix($0) }
-      if profile.provider == .device && profile.vision {
+      let named = actions.isEmpty ? QuickCommand.target(targetQuery) : nil
+      let resolved = named != nil && (try? QuickCommand.match(targetQuery, in: controls)) != nil
+      if !resolved && profile.provider == .device && profile.vision {
         let words = try await Desktop.readDisplay()
         try Task.checkCancellation()
         controls.insert(contentsOf: words, at: min(controls.count, 25))
       }
-      if !managed && screenGranted && readWindowText && !vision
+      if !resolved && !managed && screenGranted && readWindowText && !vision
         && !(profile.provider == .device && profile.vision),
         let front, front.processIdentifier != getpid()
       {
         let needsText =
           !WindowInput.usable(controls, app: app)
           || controls.count < 6
-          || (prefix != nil
-            && !controls.contains {
-              $0.label.lowercased().hasSuffix(" " + String(lower.dropFirst(prefix?.count ?? 0)))
-            })
+          || named != nil
           || (app == "Vivaldi"
             && !controls.contains(where: { $0.label.lowercased().contains("link ") }))
           || plain.range(
@@ -500,7 +497,12 @@ import SwiftUI
         !managed && app == "Vivaldi"
         && !controls.contains(where: { $0.ref == "ocr" || $0.label.lowercased().contains("link ") })
       UserDefaults.standard.set(controls.count, forKey: "lastControlCount")
-      if !vision && (!WindowInput.usable(controls, app: app) || missingPage) {
+      guard managed || NSWorkspace.shared.frontmostApplication?.processIdentifier == expectedPID
+      else {
+        throw Problem("The active app changed. Stopped before planning another action.")
+      }
+      let match = named == nil ? nil : try QuickCommand.match(targetQuery, in: controls)
+      if match == nil && !vision && (!WindowInput.usable(controls, app: app) || missingPage) {
         if actions.isEmpty && Planner.isStandaloneQuestion(query) {
           return try await Planner.chat(query: query, profile: profile)
         }
@@ -520,14 +522,12 @@ import SwiftUI
       }
       var step: Step
       status = "Thinking"
-      if let prefix, actions.isEmpty,
-        let i = controls.firstIndex(where: {
-          $0.label.lowercased().hasSuffix(
-            " " + lower.dropFirst(prefix.count).trimmingCharacters(in: .punctuationCharacters))
-        })
-      {
-        step = Step(kind: prefix == "click " ? .click : .point, target: i + 1, value: "")
+      if let match {
+        step = match
       } else {
+        if localOnly || named?.kind == .type {
+          throw Problem("I couldn’t identify a unique control. Check the field or button name.")
+        }
         step = try await Planner.next(
           query: query, history: history + actions, app: app,
           controls: controls, profile: profile)
@@ -565,9 +565,7 @@ import SwiftUI
       if let point {
         marker(point, step.kind == .type ? "Type here" : String(description.prefix(40)))
       }
-      if step.needsReview(in: controls, app: app, strict: strictReview)
-        || (managed && description.lowercased().contains("start game"))
-      {
+      if step.needsReview(in: controls, app: app, strict: strictReview) {
         status = "Review"
         review = description
         let allowed = await withCheckedContinuation { authorization = $0 }
@@ -577,11 +575,14 @@ import SwiftUI
           return "Cancelled."
         }
       }
-      defer { marker(nil, "") }
-      status = String(description.split(separator: "\n").first ?? "Working")
-      try await Task.sleep(for: .milliseconds(200))
+      defer { marker(nil, "done") }
+      status =
+        step.kind == .type
+        ? "Typing in " + app : String(description.split(separator: "\n").first ?? "Working")
+      if point != nil { await arrive() }
+      try Task.checkCancellation()
       if step.kind == .launch {
-        try await Desktop.launch(step.value)
+        expectedPID = try await Desktop.launch(step.value)
       } else {
         guard
           managed
@@ -610,11 +611,12 @@ import SwiftUI
       try Task.checkCancellation()
       inFlight.append("Completed: " + description)
       actions.append(description)
-      try await Task.sleep(for: .milliseconds(420))
-      if prefix == "click " && step.kind == .click && !plain.contains(" and ") {
+      if match?.kind == .type { return "Typed in " + app + "." }
+      if named?.kind == .click && step.kind == .click {
         if managed { _ = try await web.snapshot() }
         return "Clicked \(controls[safe:step.target-1]?.label ?? step.value)."
       }
+      try await Task.sleep(for: .milliseconds(managed ? 120 : 70))
     }
     throw Problem("Paused after 15 steps. Check the result and tell me how to continue.")
   }

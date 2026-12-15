@@ -11,6 +11,23 @@ enum Native {
     }
     return value as? T
   }
+  static func center(_ element: AXUIElement) -> CGPoint? {
+    guard let pos: AnyObject = attr(element, kAXPositionAttribute),
+      let size: AnyObject = attr(element, kAXSizeAttribute)
+    else { return nil }
+    return center(pos, size)
+  }
+  static func center(_ pos: AnyObject, _ size: AnyObject) -> CGPoint? {
+    var p = CGPoint.zero
+    var s = CGSize.zero
+    guard CFGetTypeID(pos) == AXValueGetTypeID(), CFGetTypeID(size) == AXValueGetTypeID(),
+      AXValueGetValue(pos as! AXValue, .cgPoint, &p),
+      AXValueGetValue(size as! AXValue, .cgSize, &s),
+      s.width > 0, s.height > 0
+    else { return nil }
+    return CGPoint(x: p.x + s.width / 2, y: p.y + s.height / 2)
+  }
+
   static func tree(_ pid: pid_t) async throws -> [Control] {
     guard AXIsProcessTrusted() else { throw Problem(access) }
     let root = AXUIElementCreateApplication(pid)
@@ -19,6 +36,11 @@ enum Native {
       let window: AXUIElement = attr(root, kAXFocusedWindowAttribute)
         ?? attr(root, kAXMainWindowAttribute)
     else { return [] }
+    let attributes =
+      [
+        kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute,
+        kAXValueAttribute, kAXPositionAttribute, kAXSizeAttribute, kAXChildrenAttribute,
+      ] as CFArray
     var list = [Control]()
     var count = 0
     let until = Date().addingTimeInterval(3)
@@ -27,34 +49,27 @@ enum Native {
         return
       }
       count += 1
-      let role: String = attr(node, kAXRoleAttribute) ?? ""
-      let sub: String = attr(node, kAXSubroleAttribute) ?? ""
-      guard !sub.lowercased().contains("secure") else { return }
+      // One AX round trip per node, including bounds and children.
+      var values: CFArray?
+      guard AXUIElementCopyMultipleAttributeValues(node, attributes, [], &values) == .success,
+        let fields = values as? [AnyObject], fields.count == 8
+      else { return }
+      let role = fields[0] as? String ?? ""
+      let sub = fields[1] as? String ?? ""
+      guard !sub.lowercased().contains("secure"), !sub.lowercased().contains("password") else {
+        return
+      }
       if !["AXGroup", "AXSplitGroup", "AXLayoutArea", "AXUnknown"].contains(role) {
-        let name =
-          [kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute].compactMap {
-            key -> String? in attr(node, key)
-          }.first(where: { !$0.isEmpty }) ?? ""
+        let name = fields[2...4].compactMap { $0 as? String }.first(where: { !$0.isEmpty }) ?? ""
         if !name.isEmpty || ["AXTextField", "AXTextArea", "AXScrollArea"].contains(role) {
-          var point: CGPoint?
-          if let pos: AXValue = attr(node, kAXPositionAttribute),
-            let size: AXValue = attr(node, kAXSizeAttribute)
-          {
-            var p = CGPoint.zero
-            var s = CGSize.zero
-            if AXValueGetValue(pos, .cgPoint, &p), AXValueGetValue(size, .cgSize, &s),
-              s.width > 0 && s.height > 0
-            {
-              point = CGPoint(x: p.x + s.width / 2, y: p.y + s.height / 2)
-            }
-          }
+          let point = center(fields[5], fields[6])
           list.append(
             Control(
               ref: "@native:\(count)", label: "\(role.dropFirst(2)) \(name.prefix(200))",
               point: point, native: node))
         }
       }
-      if let children: [AXUIElement] = attr(node, kAXChildrenAttribute) {
+      if let children = fields[7] as? [AXUIElement] {
         for child in children { walk(child, depth: depth + 1) }
       }
     }
@@ -63,7 +78,7 @@ enum Native {
     return list
   }
 
-  static func act(_ step: Step, element: AXUIElement, pid: pid_t) throws {
+  @MainActor static func act(_ step: Step, element: AXUIElement, pid: pid_t) throws {
     try Task.checkCancellation()
     var owner: pid_t = 0
     guard AXIsProcessTrusted(), AXUIElementGetPid(element, &owner) == .success, owner == pid else {
@@ -71,6 +86,12 @@ enum Native {
     }
     switch step.kind {
     case .click:
+      if isEditable(element),
+        AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+          == .success
+      {
+        return
+      }
       guard AXUIElementPerformAction(element, kAXPressAction as CFString) == .success else {
         throw Problem("That control didn’t accept a press.")
       }
@@ -79,10 +100,17 @@ enum Native {
       guard isEditable(element),
         alreadyFocused
           || AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
-            == .success,
-        AXUIElementSetAttributeValue(
-          element, kAXSelectedTextAttribute as CFString, step.value as CFString) == .success
-      else { throw Problem("The selected field didn’t accept text.") }
+            == .success
+      else { throw Problem("The selected field didn’t accept focus.") }
+      if supportsInsertion(element) {
+        guard
+          AXUIElementSetAttributeValue(
+            element, kAXSelectedTextAttribute as CFString,
+            step.value as CFString) == .success
+        else { throw Problem("The selected field didn’t accept text.") }
+      } else {
+        try sendText(step.value, to: element, pid: pid)
+      }
     case .rightClick:
       guard AXUIElementPerformAction(element, kAXShowMenuAction as CFString) == .success else {
         throw Problem("No menu available.")
@@ -147,7 +175,7 @@ struct Calculation {
       "0": 82, "1": 83, "2": 84, "3": 85, "4": 86, "5": 87, "6": 88, "7": 89, "8": 91, "9": 92,
       ".": 65, "/": 75, "*": 67, "+": 69, "-": 78, "=": 76, "C": 71,
     ]
-    try await Task.sleep(for: .milliseconds(400))
+    try await Task.sleep(for: .milliseconds(80))
     guard let app = NSWorkspace.shared.frontmostApplication,
       app.bundleIdentifier == "com.apple.calculator"
     else { throw Problem(display + ". Calculator didn’t come forward.") }
@@ -163,9 +191,9 @@ struct Calculation {
       up.flags = .maskNumericPad
       down.postToPid(pid)
       up.postToPid(pid)
-      try await Task.sleep(for: .milliseconds(60))
+      try await Task.sleep(for: .milliseconds(28))
     }
-    try await Task.sleep(for: .milliseconds(220))
+    try await Task.sleep(for: .milliseconds(90))
     let controls = try await Native.tree(pid)
     let verified = controls.contains { item in
       let label = item.label.lowercased()

@@ -53,6 +53,40 @@ import SwiftUI
       image: ImageRenderer(content: view).cgImage!, name: "System Settings",
       lines: ["OpenSkydive Settings"])
     snapshot("share")
+    s.attachment = nil
+    s.status = "Click Play in Music"
+    let geometry = NotchGeometry(
+      display: CGRect(x: 0, y: 0, width: 384, height: 210),
+      left: CGRect(x: 0, y: 176.5, width: 99.5, height: 33.5),
+      right: CGRect(x: 284.5, y: 176.5, width: 99.5, height: 33.5), menuHeight: 24)
+    let poses = HStack(spacing: 2) {
+      ForEach([0.0, 0.5, 1.0], id: \.self) { t in
+        ZStack(alignment: .top) {
+          LinearGradient(
+            colors: [.indigo.opacity(0.55), .cyan.opacity(0.45), .white],
+            startPoint: .topLeading, endPoint: .bottomTrailing)
+          if t > 0 {
+            Island(session: s, geometry: geometry)
+          } else {
+            UnevenRoundedRectangle(bottomLeadingRadius: 12, bottomTrailingRadius: 12)
+              .fill(.black).frame(width: geometry.gap, height: geometry.frame.height)
+          }
+          Flight(origin: CGPoint(x: 192, y: 85), target: CGPoint(x: 80.5, y: 16.75), progress: t)
+          if t > 0 {
+            let tip = Motion.arc(
+              from: CGPoint(x: 192, y: 38), to: CGPoint(x: 114, y: 141), fraction: t)
+            PointView(name: "Click Play").position(x: tip.x + 130.5, y: tip.y + 25.5)
+          }
+        }.frame(width: 384, height: 210).clipped()
+      }
+    }.background(.white)
+    let host = NSHostingView(rootView: poses)
+    host.frame = CGRect(x: 0, y: 0, width: 1156, height: 210)
+    host.layoutSubtreeIfNeeded()
+    let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
+    host.cacheDisplay(in: host.bounds, to: bitmap)
+    try! bitmap.representation(using: .png, properties: [:])!.write(
+      to: URL(fileURLWithPath: path + "/motion.png"))
   }
   static func run() async throws {
     for (q, title) in [
@@ -91,19 +125,64 @@ import SwiftUI
     } catch let e as Problem {
       guard e.message.hasPrefix("No readable controls") else { throw e }
     }
-    for example in [
-      "play with me", "start chess practice", "play chess against me", "play chess",
-      "practice a 3 minute match on chess.com", "let’s play chess",
-    ] {
-      guard LocalRequest.parse(example) == .practice else {
-        throw Problem("Practice routing failed for " + example)
-      }
-    }
-    precondition(LocalRequest.parse("prepare a 3 minute game on chess.com") == nil)
     precondition(LocalRequest.parse("type Hello, world!") == .type("Hello, world!"))
     precondition(LocalRequest.parse("type hello and press return") == nil)
-    precondition(LocalRequest.parse("type play chess with me") == (.type("play chess with me")))
+    precondition(LocalRequest.parse("type play music with me") == (.type("play music with me")))
     precondition(LocalRequest.parse("Find Alice on this page") == .find("Alice"))
+    precondition(
+      QuickCommand.parts("Open TextEdit and make a new document and type Hello!") == [
+        "Open TextEdit", "make a new document", "type Hello!",
+      ])
+    precondition(
+      QuickCommand.parts("Type hello then click on the Play button") == [
+        "Type hello", "click on the Play button",
+      ])
+    precondition(
+      QuickCommand.parts("click Search and type Blue sky") == ["click Search", "type Blue sky"])
+    precondition(QuickCommand.parts("Type \"hello then click Play\"").count == 1)
+    precondition(QuickCommand.parts("search for eat and then click stories").count == 1)
+    precondition(
+      QuickCommand.pause(after: "open Calculator")
+        < QuickCommand.pause(after: "open Calculator and"))
+    let display = CGRect(x: 0, y: 0, width: 1710, height: 1107)
+    let camera = NotchGeometry(
+      display: display,
+      left: CGRect(x: 0, y: 1073.5, width: 762.5, height: 33.5),
+      right: CGRect(x: 947.5, y: 1073.5, width: 762.5, height: 33.5), menuHeight: 24)
+    precondition(camera.gap == 185 && camera.frame.maxY == 1107 && camera.frame.minY == 1074)
+    precondition(
+      camera.frame.minX + camera.wing == 762.5 && camera.frame.maxX - camera.wing == 947.5)
+    let flat = NotchGeometry(display: display, left: nil, right: nil, menuHeight: 24)
+    precondition(
+      flat.gap == 0 && flat.frame.midX == display.midX && flat.frame.maxY == display.maxY)
+    let here = CGPoint(x: -100, y: 55)
+    let there = CGPoint(x: 560, y: 340)
+    precondition(Motion.arc(from: here, to: there, fraction: 0) == here)
+    precondition(Motion.arc(from: here, to: there, fraction: 1) == there)
+    let button = Control(ref: "@e1", label: "Button Play", point: here)
+    let hit = try QuickCommand.match("Please click on the play button", in: [button])
+    precondition(hit?.kind == .click && hit?.target == 1)
+    do {
+      _ = try QuickCommand.match("Tap play", in: [button, button])
+      throw Problem("Duplicate target was accepted")
+    } catch let e as Problem {
+      guard e.message.contains("More than one") else { throw e }
+    }
+    let typing = Step(kind: .type, target: 1, value: "Hello")
+    let entry = try QuickCommand.match(
+      "Type Hello, World! into the Search field",
+      in: [
+        Control(ref: "@native:1", label: "TextField Search", point: here),
+        Control(ref: "@native:2", label: "Button Search", point: there),
+      ])
+    precondition(entry?.value == "Hello, World!" && entry?.target == 1 && entry?.kind == .type)
+    let field = Control(
+      ref: "@native:1", label: "TextArea Draft", point: here,
+      native: AXUIElementCreateApplication(getpid()))
+    precondition(!typing.needsReview(in: [field], app: "TextEdit", strict: false))
+    precondition(typing.needsReview(in: [field], app: "Terminal", strict: false))
+    precondition(typing.needsReview(in: [field], app: "TextEdit", strict: true))
+    print("Local chains, voice timing, motion, ambiguity and review checks passed")
     let key = try Native.key("cmd+shift+t")
     precondition(key.0 == 17 && key.1.contains(.maskCommand) && key.1.contains(.maskShift))
     precondition((try? Native.key("bogus+g")) == nil)
@@ -119,7 +198,7 @@ import SwiftUI
     photo.provider = .api
     precondition(!photo.sendsDisplay)
     print("Passive permission checks, native shortcuts and opt-in image routing passed")
-    print("Focused typing, Find and unrated chess commands passed")
+    print("Focused typing and Find commands passed")
     print("Settings URLs and missing-control handling passed")
     let fixture = Text("System Settings").font(.system(size: 34)).foregroundStyle(.black).padding(
       22

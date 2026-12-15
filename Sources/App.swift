@@ -18,7 +18,7 @@ final class FloatingPanel: NSPanel {
 @MainActor final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
   let session = Session()
   var panel: FloatingPanel!
-  var pointer: NSPanel!
+  let feedback = Feedback()
   var prefs: NSWindow?
   var item: NSStatusItem!
   var hotKey: EventHotKeyRef?
@@ -50,31 +50,6 @@ final class FloatingPanel: NSPanel {
       Tests.render(args.last!)
       exit(0)
     }
-    if args.contains("--browser-test") {
-      Task {
-        do {
-          session.preferredBrowser = "Vivaldi"
-          let message = try await session.run(
-            "Prepare a 3 min game on chess.com", profile: Profile(.device))
-          print(message, "connected PID", session.web.pid ?? 0, "active", session.web.active)
-          let (_, items) = try await session.web.snapshot()
-          guard items.contains(where: { $0.label.hasPrefix("button 3 min (") }),
-            session.web.connected
-          else { throw Problem("No connected page") }
-          let followup = try await session.run(
-            "Point to Start Game in the connected window", profile: Profile(.device))
-          guard followup.lowercased().contains("start game") else { throw Problem(followup) }
-          print("Verified connected follow-up", followup)
-          session.web.close()
-          exit(0)
-        } catch {
-          print(error)
-          session.web.close()
-          exit(1)
-        }
-      }
-      return
-    }
     if let other = NSRunningApplication.runningApplications(
       withBundleIdentifier: Bundle.main.bundleIdentifier ?? ""
     ).first(where: { $0.processIdentifier != getpid() }) {
@@ -85,10 +60,7 @@ final class FloatingPanel: NSPanel {
     panel = FloatingPanel(
       contentRect: NSRect(x: 0, y: 0, width: 400, height: 140),
       styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-    pointer = NSPanel(
-      contentRect: NSRect(x: 0, y: 0, width: 265, height: 55),
-      styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-    for window in [panel!, pointer!] {
+    if let window = panel {
       window.backgroundColor = .clear
       window.isOpaque = false
       window.hasShadow = false
@@ -98,10 +70,15 @@ final class FloatingPanel: NSPanel {
       window.isReleasedWhenClosed = false
       window.isFloatingPanel = true
     }
-    pointer.ignoresMouseEvents = true
+    session.stage = { [weak self] in
+      guard let self else { return }
+      self.feedback.update(
+        self.session, panel: self.panel, screen: self.currentScreen ?? self.screen)
+    }
     session.hide = { [weak self] in self?.hide() }
     session.resign = { [weak self] in self?.panel.resignKey() }
-    session.marker = { [weak self] p, name in self?.mark(p, name) }
+    session.arrive = { [weak self] in await self?.feedback.arrive() }
+    session.marker = { [weak self] p, name in self?.feedback.mark(p, name) }
     session.settings = { [weak self] in self?.settings() }
     let host = NSHostingView(
       rootView: PanelView(
@@ -213,7 +190,6 @@ final class FloatingPanel: NSPanel {
     }
     menu.addItem(withTitle: "Spoken replies", action: nil, keyEquivalent: "").submenu = replyMenu
     _ = add("New conversation", #selector(clear))
-    _ = add("Chess Practice…", #selector(practice))
     _ = add("Share Window…", #selector(share))
     _ = add("Open connected Vivaldi window", #selector(webOpen))
     if session.web.connected { _ = add("Close connected window", #selector(webClose)) }
@@ -239,10 +215,6 @@ final class FloatingPanel: NSPanel {
   }
   @objc func changeSpeech(_ sender: NSMenuItem) {
     if let mode = SpeechMode(rawValue: sender.title) { session.speechMode = mode }
-  }
-  @objc func practice() {
-    show()
-    session.submit("Open Chess Practice")
   }
   @objc func share() {
     show()
@@ -337,15 +309,6 @@ final class FloatingPanel: NSPanel {
       UserDefaults.standard.set(dock, forKey: "position")
       layout()
     }
-  }
-  func mark(_ point: CGPoint?, _ name: String) {
-    guard let point else {
-      pointer.orderOut(nil)
-      return
-    }
-    pointer.contentView = NSHostingView(rootView: PointView(name: name))
-    pointer.setFrameTopLeftPoint(NSPoint(x: point.x, y: NSScreen.screens[0].frame.maxY - point.y))
-    pointer.orderFrontRegardless()
   }
   func show() {
     currentScreen = screen
