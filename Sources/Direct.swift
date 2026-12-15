@@ -22,6 +22,12 @@ enum LocalRequest: Equatable {
       }
       return nil
     }
+    if Intent.group(
+      Intent.clean(raw), #"^(?:search|look up) .+ (?:in|on) (?:this|the current|current) app$"#)
+      != nil
+    {
+      return nil
+    }
     if let term = Intent.group(
       Intent.clean(raw),
       #"^(?:find|search(?: for)?) (.+?) (?:in|on) (?:this|the current|current) (?:app|page|window|document|tab)$"#

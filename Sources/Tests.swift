@@ -448,6 +448,67 @@ import SwiftUI
     precondition(
       Step(kind: .press, target: 0, value: "return").needsReview(
         in: [], app: "Vivaldi", strict: false))
+    for phrase in [
+      "Search Taare in Spotify", "serach Taare i spotify", "Search for Taare on Spotify",
+      "In Spotify, search Taare", "Spotify search Taare", "search Spotify for Taare",
+      "Open Spotify and search for Taare",
+      "Search in Spotify for Taare", "Look up Taare in Spot ify",
+    ] {
+      guard
+        case .appSearch("Spotify", "Taare") = Intent.resolve(
+          phrase, using: "Vivaldi", active: "Vivaldi")
+      else {
+        throw Problem("Lost the named search destination in " + phrase)
+      }
+    }
+    guard case .appSearch("Spotify", "Taare") = Intent.resolve("Search Taare", active: "Spotify"),
+      case .appSearch("Finder", "Taare") = Intent.resolve(
+        "Search for Taare in Finder", active: "Spotify"),
+      case .unknownSearch("MissingTool") = Intent.resolve(
+        "Search Taare in MissingTool", active: "Spotify"),
+      case .web(let webSearch, _) = Intent.resolve("Search the web for Taare", active: "Spotify"),
+      webSearch.host == "www.google.com",
+      case .web(let yt, _) = Intent.resolve("Search for Taare on YouTube", active: "Spotify"),
+      yt.host == "www.youtube.com",
+      AppSearch.spotifyURI("A & B / C")?.absoluteString == "spotify:search:A%20%26%20B%20%2F%20C",
+      Intent.resolve("Type Search Taare in Spotify", active: "Spotify") == nil
+    else { throw Problem("Search routing ignored a destination") }
+    guard
+      case .web(let nested, "Vivaldi") = Intent.resolve(
+        "Open Vivaldi and search Taare on YouTube", active: "Spotify"),
+      nested.host == "www.youtube.com",
+      case .appSearch("Spotify", "Taare") = Intent.resolve(
+        "Search Taare in this app", active: "Spotify"),
+      LocalRequest.parse("Search Taare in this app") == nil
+    else { throw Problem("Lost explicit site or active application.") }
+    precondition(QuickCommand.incomplete("Search Taare in"))
+    precondition(QuickCommand.incomplete("Search Taare i"))
+    precondition(
+      Intent.searchChain("Search Taare in Spotify and play the first song", active: "Safari")?.words
+        == "Taare")
+    precondition(
+      Intent.searchChain("Search Taare in Spotify and play the first song", active: "Safari")?.next
+        == "play the first song")
+    precondition(Intent.scopedAction("In Finder, click Search")?.command == "click Search")
+    precondition(Intent.scopedAction("Scroll down in Finder")?.app == "Finder")
+    precondition(Intent.scopedAction("Type search in Finder") == nil)
+    let stateFixture = WorkspaceContext(
+      active: "Spotify", running: ["Spotify", "Private App"],
+      windows: [
+        .init(pid: 1, app: "Spotify", title: "Taare", visible: true),
+        .init(pid: 2, app: "Private App", title: "Budget file", visible: false),
+      ], focus: "AXComboBox")
+    precondition(WorkspaceContext.Request.parse("What windows are open?") == .windows)
+    precondition(WorkspaceContext.Request.parse("Which apps are running?") == .apps)
+    precondition(
+      WorkspaceContext.Request.parse("Switch to the window called Taare") == .switchWindow("taare"))
+    precondition(stateFixture.describe(.front).contains("Taare"))
+    precondition(stateFixture.describe(.windows).contains("Budget file"))
+    let external = stateFixture.summary(for: "Click Search", local: false)
+    precondition(
+      !external.contains("Private App") && !external.contains("Budget file")
+        && external.contains("AXComboBox"))
+    print("App-aware search, foreground context and local window questions passed")
     print("Default browser and URL placement routing passed")
     for q in [
       "Open Vivaldi", "open viv aldi", "open vivaldy browser",

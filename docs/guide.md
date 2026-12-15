@@ -48,6 +48,15 @@ Spoken replies are off by default. You can still use the microphone for input. I
 - **Open connected Vivaldi window** opens the last requested website or Google in an isolated temporary profile, using the installed Vivaldi engine with its Chromium interface and Playwright over a private pipe. It has no access to your normal session or cookies. You can use it without device control. Select the connected window to work in it. Closing the session discards its temporary browser profile. Save work first.
 - In the separate window OpenSkydive reads main-page accessible labels, excluding child-frame controls. Custom canvases, advertising frames and some popups may be unavailable. External AI profiles can receive visible page labels alongside your requests. Sign in only when needed.
 
+## App and window context
+
+- **What apps are running?**, **Which windows are open?** and **Which app am I using?** use a fresh local snapshot. macOS can omit titles, hidden windows or protected content. Try **Switch to the window called Project Plan** with part of a unique title. A window and a browser tab are different targets.
+- **In Finder, click Search** and **Scroll down in Notes** bring the named app forward and inspect it before acting. The planner gets the active app, the focused control’s role and window counts. The local model can see the running app list. External profiles get names and counts only for the foreground app and running apps named in your request. The local window inventory stays out of the planner’s history. Regular active-window labels, optional screenshots and speech replies follow your existing settings.
+- **Search Taare in Spotify**, **In Spotify, search for Taare** and **Open Spotify and search Taare** use Spotify search. If Spotify isn’t installed, the app opens Spotify’s web search. Search terms go to Spotify. A search alone does not start playback.
+- **Search for invoices in Finder** uses the Mac’s app list and Accessibility controls. The app looks for one clearly labeled search field, replaces the prior query and checks the resulting text. Some apps search as you type. If the app requires a separate submission, the result only confirms text entry. Ambiguous fields and unavailable controls can stop the action.
+- An unqualified **Search for…** uses the frontmost non-browser app. Say **Search the web for…** to use Google or specify a site, such as **Search Taare on YouTube**. An unrecognized search destination can lead to a clarification. **Find privacy on this page** still uses the page’s Find command.
+- For a follow-up like **Search Taare in Spotify and play the first song**, OpenSkydive checks that the search app is still active and gives the selected model the search context and current controls. Results depend on the model and the controls exposed by the app.
+
 ## Feed commands
 
 - Say **Scroll** for one smooth downward movement, **Next reel** for a longer one or **Previous reel** to go back. Sites decide how much content moves and whether a video starts playing.

@@ -11,6 +11,11 @@ enum QuickCommand {
       ].contains(last)
     }
     if words.first == "type" || words.first == "insert" { return false }
+    if ["in", "on", "i", "inside", "within"].contains(last),
+      words.contains(where: { ["search", "find", "serach", "seach"].contains($0) })
+    {
+      return true
+    }
     return ["my", "the", "your", "a", "an", "and", "then", "into", "to", "using", "with", "for"]
       .contains(last)
   }
@@ -34,6 +39,7 @@ enum QuickCommand {
       return 1.15
     }
     if words.contains("type") || words.contains("dictate") { return 0.82 }
+    if words.first == "search" && !words.contains("in") && !words.contains("on") { return 0.88 }
     if Step.quick(text) != nil { return 0.38 }
     return words.count <= 5 ? 0.52 : 0.72
   }
@@ -166,6 +172,20 @@ extension Session {
     if let plan = PostTask.parse(query) {
       refreshPermissions()
       return try await postTask(plan)
+    }
+    if let chain = Intent.searchChain(
+      query, active: NSWorkspace.shared.frontmostApplication?.localizedName)
+    {
+      refreshPermissions()
+      let result = try await searchApp(chain.app, terms: chain.words)
+      if result == "Cancelled." { return result }
+      try await Task.sleep(for: .milliseconds(180))
+      guard let front = NSWorkspace.shared.frontmostApplication, front.localizedName == chain.app
+      else {
+        throw Problem(result + " The app changed before the next action.")
+      }
+      return try await runOne(
+        chain.next, profile: profile, afterSearch: (front.processIdentifier, result))
     }
     let parts = QuickCommand.parts(query)
     if parts.count == 1 || strictReview { return try await runOne(query, profile: profile) }

@@ -306,7 +306,7 @@ import SwiftUI
           result = try await run(query, profile: profile)
         }
         try Task.checkCancellation()
-        if snapshot == nil
+        if snapshot == nil && WorkspaceContext.Request.parse(query) == nil
           && !QuickCommand.parts(query).contains(where: {
             LocalRequest.parse($0) != nil || QuickCommand.entry($0) != nil
               || FeedAction.parse($0) != nil
@@ -338,12 +338,30 @@ import SwiftUI
       }
     }
   }
-  func runOne(_ query: String, profile: Profile, localOnly: Bool = false) async throws -> String {
+  func runOne(
+    _ query: String, profile: Profile, localOnly: Bool = false,
+    afterSearch: (pid: pid_t, result: String)? = nil
+  ) async throws -> String {
     var query = query
+    var scopedPID = afterSearch?.pid
+    if afterSearch == nil, let scope = Intent.scopedAction(query) {
+      status = "Switching to " + scope.app
+      let pid = try await Desktop.launch(scope.app)
+      guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else {
+        throw Problem("The requested app didn’t come forward.")
+      }
+      scopedPID = pid
+      query = scope.command
+    }
     let activeBrowser = NSWorkspace.shared.frontmostApplication?.localizedName.flatMap {
       Intent.browser($0)
     }
     refreshPermissions()
+    if let request = WorkspaceContext.Request.parse(query) {
+      let context = WorkspaceContext.live()
+      if case .switchWindow(let title) = request { return try await context.focusWindow(title) }
+      return context.describe(request)
+    }
     if QuickCommand.entry(query) == nil, let command = LocalRequest.parse(query) {
       return try await direct(command)
     }
@@ -381,10 +399,19 @@ import SwiftUI
       let preferred =
         placement == .current
         ? activeBrowser ?? preferredBrowser : preferredBrowser ?? activeBrowser
-      guard let route = Intent.resolve(query, using: preferred) else {
+      guard
+        let route = Intent.resolve(
+          query, using: preferred, active: NSWorkspace.shared.frontmostApplication?.localizedName)
+      else {
         break
       }
       switch route {
+      case .appSearch(let app, let words):
+        return try await searchApp(app, terms: words)
+      case .unknownSearch(let target):
+        throw Problem(
+          "I couldn’t identify “\(target)” as a search destination. Name the app or say “search the web for…” to use the browser."
+        )
       case .app(let name), .first(let name, _):
         status = "Opening " + name
         let openedPID = try await Desktop.launch(name)
@@ -501,7 +528,7 @@ import SwiftUI
     var profile = profile
     if connectedTarget { profile.vision = false }
     let vision = profile.sendsDisplay
-    var expectedPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
+    var expectedPID = scopedPID ?? NSWorkspace.shared.frontmostApplication?.processIdentifier
     for _ in 0..<15 {
       try Task.checkCancellation()
       status = "Looking"
@@ -639,9 +666,14 @@ import SwiftUI
         if localOnly || named?.kind == .type {
           throw Problem("I couldn’t identify a unique control. Check the field or button name.")
         }
+        let context =
+          managed
+          ? "Isolated connected browser"
+          : WorkspaceContext.live().summary(for: query, local: profile.provider == .device)
         step = try await Planner.next(
-          query: query, history: history + actions, app: app,
-          controls: controls, profile: profile)
+          query: query, history: history + (afterSearch.map { [$0.result] } ?? []) + actions,
+          app: app,
+          controls: controls, profile: profile, context: context)
       }
       try Task.checkCancellation()
       if step.kind == .answer || step.kind == .finish {
@@ -649,6 +681,11 @@ import SwiftUI
       }
       if !trusted && step.kind != .launch && step.kind != .point { throw Problem(Native.access) }
       if step.kind == .launch {
+        if scopedPID != nil {
+          throw Problem(
+            "I couldn’t complete the action inside " + app
+              + ". I stopped before opening another app.")
+        }
         if let b = Intent.browser(step.value), let requestedBrowser, requestedBrowser != b {
           step.value = requestedBrowser
         }

@@ -87,6 +87,7 @@ struct Control {
   var video = false
   var post: String? = nil
   var pageURL: URL? = nil
+  var searchField = false
 
   static func attachPost(to items: inout [Control], from start: Int) {
     let range = start..<items.count

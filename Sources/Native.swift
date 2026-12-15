@@ -80,7 +80,9 @@ enum Native {
           [fields[2], fields[3], fields[10], fields[4]].compactMap { $0 as? String }.first(where: {
             !$0.isEmpty
           }) ?? ""
-        if !name.isEmpty || ["AXTextField", "AXTextArea", "AXScrollArea"].contains(role) {
+        if !name.isEmpty
+          || ["AXTextField", "AXTextArea", "AXComboBox", "AXScrollArea"].contains(role)
+        {
           let point = center(fields[5], fields[6])
           list.append(
             Control(
@@ -88,7 +90,14 @@ enum Native {
               point: point, native: node, visible: point.flatMap { frame?.contains($0) },
               selected: (fields[9] as? Bool == true || (fields[4] as? NSNumber)?.boolValue == true),
               video: (fields[8] as? URL).map { FeedAction.videoLink($0.absoluteString) } ?? false,
-              pageURL: document))
+              pageURL: document,
+              searchField: sub == "AXSearchField"
+                || [fields[2], fields[3], fields[10]].contains { value in
+                  guard let hint = value as? String else { return false }
+                  return hint.range(
+                    of: #"^(?:search|find|filter)\b"#,
+                    options: [.regularExpression, .caseInsensitive]) != nil
+                }))
         }
       }
       if let children = fields[7] as? [AXUIElement] {

@@ -69,6 +69,10 @@ Voice mode keeps listening for follow-ups. Spoken replies are off by default. Sa
 
 | Say or type | What to expect |
 | --- | --- |
+| **Search Taare in Spotify** | Opens search results in the installed Spotify app. Uses Spotify’s website if the app is missing. |
+| **Search for invoices in Finder** | Brings Finder forward and looks for a search field. Stops if the field cannot be identified. |
+| **Which windows are open?** | Lists windows locally. Try **Switch to the window called Project Plan** to focus a unique title. |
+| **In Finder, click Search** | Checks that Finder came forward before looking for a control. |
 | **Open browser** | Brings your macOS default browser forward without reading the screen or requesting device control. |
 | **Open x.com here** | Tries the current Vivaldi tab, with a direct browser URL handoff as a fallback. |
 | **Open Wi-Fi settings** | Opens the requested pane without changing a setting. |
@@ -86,6 +90,8 @@ Voice mode keeps listening for follow-ups. Spoken replies are off by default. Sa
 | **Find the best video on screen and play it** | Asks the selected provider to choose among visible video titles when there are multiple candidates. |
 | **Point to Play** | Marks the matching control so you can inspect it first. |
 | **What text can you see in this window?** | Uses accessible labels and optional local text recognition. |
+
+**How OpenSkydive chooses an app.** A named destination takes priority over the foreground app. For follow-ups, a plain search uses the active non-browser app. Say **Search the web for…** to request a web search. [How app and window context works](docs/guide.md#app-and-window-context)
 
 **Likes affect your account.** An explicit Like command can act immediately. Enable **Review every step** to confirm first. [Feed commands and limits](docs/guide.md#feed-commands)
 

@@ -144,6 +144,18 @@ import AppKit
         throw Problem("No scroll input reached the temporary form")
       }
       print(confirmation.label)
+      guard p.isActive else { throw Problem("Test interrupted before app search.") }
+      let environment = WorkspaceContext.live()
+      guard environment.windows.contains(where: { $0.pid == p.processIdentifier && $0.visible })
+      else {
+        throw Problem("Test window not detected.")
+      }
+      _ = try await session.run("Search for Taare in InteractionCheck", profile: profile)
+      session.status = ""
+      guard let readback: String = Native.attr(field, kAXValueAttribute), readback == "Taare" else {
+        throw Problem("Search did not replace the previous query in the app.")
+      }
+      print("Verified replacement search in a native application")
     }
     _ = p.terminate()
     try await Task.sleep(for: .milliseconds(450))

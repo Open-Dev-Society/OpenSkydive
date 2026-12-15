@@ -107,6 +107,8 @@ enum Intent {
     case folder(URL)
     case web(URL, String?)
     case first(String, String)
+    case appSearch(String, String)
+    case unknownSearch(String)
   }
   static func search(_ terms: String, site: String) -> URL? {
     let endpoint: [String: (String, String)] = [
@@ -180,7 +182,9 @@ enum Intent {
     return (core, newTab ? .new : .current)
   }
 
-  static func resolve(_ raw: String, using current: String? = nil) -> Destination? {
+  static func resolve(_ raw: String, using current: String? = nil, active: String? = nil)
+    -> Destination?
+  {
     var text = navigation(raw).text
     guard !text.isEmpty else { return nil }
     var preferred = current
@@ -198,6 +202,11 @@ enum Intent {
       text = parts[1]
       preferred = b
       explicitBrowser = true
+    }
+    if let target = searchDestination(
+      text, active: active, preferred: preferred, explicitBrowser: explicitBrowser)
+    {
+      return target
     }
     if let parts = group(text, #"^(.+?)(?:,? (?:and then|and|then|to) |, )(.+)$"#) {
       if let app = appCommand(parts[0]) {
