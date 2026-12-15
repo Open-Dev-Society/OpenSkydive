@@ -115,11 +115,11 @@ struct PanelView: View {
     .ignoresSafeArea()
   }
   private var micTitle: String {
-    s.finishingSpeech ? "Finishing" : s.listening ? "Stop and send" : "Start listening"
+    s.listening ? "Stop listening" : "Start listening"
   }
   private var voiceText: String {
     if !s.transcript.isEmpty { return s.transcript }
-    if s.finishingSpeech { return "Finishing…" }
+    if s.busy { return s.status }
     return s.microphoneReady ? "Listening…" : "Starting microphone…"
   }
   private var content: some View {
@@ -148,22 +148,22 @@ struct PanelView: View {
             HStack(spacing: 2) {
               ForEach(0..<9, id: \.self) { i in
                 let gain = [0.23, 0.5, 0.8, 0.36, 1, 0.65, 0.43, 0.76, 0.28][i]
-                let power = s.voiceRow && !reduced ? max(5, s.level * 25) : 15
-                Capsule().fill(s.voiceRow ? Color.cyan : Color.white.opacity(0.46))
+                let power = s.listening && !reduced ? max(5, s.level * 25) : 15
+                Capsule().fill(s.listening ? Color.cyan : Color.white.opacity(0.46))
                   .frame(width: 2.5, height: 3 + gain * power)
               }
             }
             .animation(reduced ? nil : .linear(duration: 0.085), value: s.level)
             .accessibilityHidden(true)
-            Text(verbatim: s.voiceRow ? voiceText : "Click to speak")
+            Text(verbatim: s.listening ? voiceText : "Click to speak")
               .font(.system(size: 14, weight: .medium))
               .lineLimit(1).truncationMode(.head)
-              .foregroundStyle(.white.opacity(s.voiceRow && s.transcript.isEmpty ? 0.75 : 1))
+              .foregroundStyle(.white.opacity(s.listening && s.transcript.isEmpty ? 0.75 : 1))
               .frame(maxWidth: .infinity, alignment: .leading)
-            if s.voiceRow {
+            if s.listening {
               HStack(spacing: 5) {
                 Image(systemName: "stop.fill").font(.system(size: 9))
-                Text("Send").font(.system(size: 13, weight: .semibold))
+                Text("Mic off").font(.system(size: 13, weight: .semibold))
               }
               .foregroundStyle(.black).padding(.horizontal, 11).frame(height: 32)
               .background(Color.cyan, in: Capsule())
@@ -177,15 +177,14 @@ struct PanelView: View {
           .background(.white.opacity(0.095), in: Capsule())
           .overlay(
             Capsule().strokeBorder(
-              s.voiceRow ? Color.cyan.opacity(0.65) : Color.white.opacity(0.12))
+              s.listening ? Color.cyan.opacity(0.65) : Color.white.opacity(0.12))
           )
           .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .help(micTitle).accessibilityLabel(micTitle)
-        .accessibilityValue(s.voiceRow ? voiceText : "")
-        .disabled(s.finishingSpeech)
-        .animation(reduced ? nil : .easeInOut(duration: 0.16), value: s.voiceRow)
+        .accessibilityValue(s.listening ? voiceText : "")
+        .animation(reduced ? nil : .easeInOut(duration: 0.16), value: s.listening)
         .frame(height: 48)
       }
     }

@@ -2,24 +2,32 @@ import AppKit
 
 extension Session {
   var rightControlName: String {
-    if voiceRow { return "Cancel listening" }
+    if listening { return busy ? "Working · Stop listening" : "Stop listening" }
     if active { return "Stop task" }
     return expanded ? "Collapse notch" : "Show microphone"
   }
   func useRightControl() {
-    if active { stop() } else if expanded { hide() } else { showVoice() }
+    if listening {
+      endListening()
+    } else if active {
+      stop()
+    } else if expanded {
+      hide()
+    } else {
+      showVoice()
+    }
   }
   func toggleMicrophone() {
-    guard !finishingSpeech, review.isEmpty else { return }
     if listening { endListening() } else { beginListening() }
   }
 
   func beginListening() {
-    guard !listening, !finishingSpeech, review.isEmpty else { return }
-    if busy { interrupt() }
-    mute()
-    failed = false
-    answer = ""
+    guard !listening, review.isEmpty else { return }
+    silence()
+    if !busy {
+      failed = false
+      answer = ""
+    }
     listening = true
     expanded = false
     let id = recordingID
@@ -40,8 +48,6 @@ extension Session {
             self.speechError(message)
           })
         guard self.recordingID == id, self.listening else { return }
-        // Recognition can finish multiple utterances during one open microphone session.
-        // Only toggleMicrophone requests submission.
         self.microphoneReady = true
       } catch {
         if !Task.isCancelled && id == self.recordingID && self.listening {

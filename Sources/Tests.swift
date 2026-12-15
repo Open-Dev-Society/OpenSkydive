@@ -50,6 +50,11 @@ import SwiftUI
     s.microphoneReady = true
     s.level = 0.9
     snapshot("listening")
+    s.status = "Working"
+    snapshot("running")
+    s.expanded = true
+    snapshot("live")
+    s.expanded = false
     s.listening = false
     s.status = "Thinking"
     snapshot("thinking")
@@ -335,18 +340,18 @@ import SwiftUI
     voicePanel.hear("Open Music and", final: false)
     precondition(voicePanel.work == nil && voicePanel.lastRequest.isEmpty)
     voicePanel.hear("Put a note saying Test", final: true)
-    precondition(voicePanel.listening && voicePanel.lastRequest.isEmpty)
+    precondition(voicePanel.listening && voicePanel.busy && voicePanel.compact)
+    precondition(voicePanel.lastRequest == "Put a note saying Test")
+    voicePanel.hear("Clear annotations", final: true)
+    precondition(voicePanel.speechQueue == ["Clear annotations"])
     voicePanel.toggleMicrophone()
-    precondition(
-      !voicePanel.listening && !voicePanel.finishingSpeech
-        && voicePanel.lastRequest == "Put a note saying Test")
+    precondition(!voicePanel.listening && voicePanel.busy && voicePanel.speechQueue.count == 1)
     voicePanel.stop()
     voicePanel.listening = true
     voicePanel.hear("Switch my", final: false)
     voicePanel.endListening()
-    precondition(!voicePanel.listening && voicePanel.finishingSpeech)
     voicePanel.hear("Switch my tab", final: true)
-    precondition(voicePanel.lastRequest == "Switch my tab" && !voicePanel.listening)
+    precondition(voicePanel.lastRequest == "Put a note saying Test" && !voicePanel.listening)
     voicePanel.stop()
     voicePanel.hear("Unexpected", final: true)
     precondition(voicePanel.compact && voicePanel.transcript.isEmpty)

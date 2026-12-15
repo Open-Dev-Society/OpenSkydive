@@ -171,7 +171,7 @@ import SwiftUI
     _ = add(
       (session.compact ? "Show microphone    " : "Collapse notch    ") + shortcut, #selector(toggle)
     )
-    _ = add(session.listening ? "Stop and send" : "Start listening", #selector(microphone))
+    _ = add(session.listening ? "Stop listening" : "Start listening", #selector(microphone))
     if !session.answer.isEmpty {
       _ = add("Show last answer", #selector(showLast))
       _ = add("Read aloud", #selector(speakLast))
@@ -185,7 +185,8 @@ import SwiftUI
       row.state = title == shortcut ? .on : .off
     }
     menu.addItem(withTitle: "Notch shortcut", action: nil, keyEquivalent: "").submenu = keyMenu
-    if session.active { _ = add("Stop    Esc Esc", #selector(stop)) }
+    if session.busy { _ = add("Cancel task", #selector(cancelActions)) }
+    if session.active { _ = add("Stop everything    Esc Esc", #selector(stop)) }
     let replyMenu = NSMenu()
     for mode in SpeechMode.allCases {
       let row = replyMenu.addItem(
@@ -315,6 +316,7 @@ import SwiftUI
     session.stop()
     panel.collapse()
   }
+  @objc func cancelActions() { session.cancelActions() }
   @objc func microphone() { session.toggleMicrophone() }
   @objc func showLast() { message.show(session.failed ? .error : .answer, text: session.answer) }
   @objc func speakLast() { session.readReply() }
@@ -323,7 +325,7 @@ import SwiftUI
     message.hide()
   }
   @objc func cancelMicrophone() {
-    if session.listening || session.finishingSpeech { session.mute() }
+    if session.listening { session.mute() }
     message.hide()
     session.cards.clear()
   }

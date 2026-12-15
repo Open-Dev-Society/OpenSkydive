@@ -94,9 +94,7 @@ struct Island: View {
     let height = geometry.frame.height
     HStack(spacing: 0) {
       Button {
-        if session.voiceRow {
-          session.stop()
-        } else if session.expanded {
+        if session.expanded {
           session.hide()
         } else {
           session.showVoice()
@@ -106,18 +104,22 @@ struct Island: View {
           .scaleEffect(height * 0.72 / 62).frame(width: geometry.wing, height: height)
           .offset(x: 2).contentShape(Rectangle())
       }.buttonStyle(.plain)
-        .help(session.voiceRow ? "Cancel listening" : "Show microphone")
-        .accessibilityLabel(
-          session.voiceRow ? "Cancel listening" : "OpenSkydive microphone controls")
+        .help("Microphone controls")
+        .accessibilityLabel("OpenSkydive microphone controls")
       // The camera cutout occupies this entire span. Never put content beneath it.
       Color.clear.frame(width: geometry.gap, height: height).accessibilityHidden(true)
       Button {
         session.useRightControl()
       } label: {
         Group {
-          if session.voiceRow {
-            Image(systemName: "xmark").font(.system(size: 12, weight: .semibold))
-              .foregroundStyle(hovering ? .white : .white.opacity(0.72))
+          if session.listening && !session.busy {
+            HStack(spacing: 2) {
+              ForEach(0..<5, id: \.self) { i in
+                let height = [7.0, 12, 17, 11, 6][i]
+                Capsule().fill(.cyan).frame(
+                  width: 2.25, height: height * (reduced ? 0.75 : 0.5 + session.level * 0.65))
+              }
+            }.animation(reduced ? nil : .linear(duration: 0.09), value: session.level)
           } else if !session.active {
             Image(systemName: "chevron.down")
               .font(.system(size: 12, weight: .semibold))
@@ -136,8 +138,13 @@ struct Island: View {
                     style: StrokeStyle(lineWidth: 2, lineCap: .round)
                   )
                   .rotationEffect(.degrees(reduced ? 0 : angle))
-                RoundedRectangle(cornerRadius: 1.2).fill(hovering ? Color.red : .white)
-                  .frame(width: height * 0.19, height: height * 0.19)
+                if session.listening {
+                  Image(systemName: "mic.fill").font(.system(size: height * 0.31))
+                    .foregroundStyle(.cyan)
+                } else {
+                  RoundedRectangle(cornerRadius: 1.2).fill(hovering ? Color.red : .white)
+                    .frame(width: height * 0.19, height: height * 0.19)
+                }
               }.frame(width: height * 0.55, height: height * 0.55)
             }
           }
@@ -174,7 +181,10 @@ private struct AgentPointer: View {
     .frame(width: 24, height: 24)
     .shadow(color: .black.opacity(0.45), radius: 2, y: 1)
     .shadow(color: .cyan.opacity(0.52), radius: 5)
-    .scaleEffect(session.voiceRow && !reduced ? 1 + 0.16 * session.level : 1, anchor: .topLeading)
+    .scaleEffect(
+      session.listening && !session.busy && !reduced ? 1 + 0.16 * session.level : 1,
+      anchor: .topLeading
+    )
     .animation(reduced ? nil : .easeOut(duration: 0.08), value: session.level)
     .frame(width: 48, height: 48)
     .accessibilityHidden(true)
@@ -215,7 +225,7 @@ private struct AgentPointer: View {
     cursor.setContentSize(NSSize(width: 48, height: 48))
     session.taskActivity = { [weak self, weak session] active in
       guard let self, let session else { return }
-      self.update(active: active, listening: session.voiceRow)
+      self.update(active: active, listening: session.listening && !session.busy)
     }
   }
 

@@ -12,13 +12,13 @@ Include the commit, macOS version, provider type, enabled permissions, minimal r
 
 - **Window content** can contain malicious instructions. The planner is told to treat it as data. Model output can still be wrong. Target and foreground checks cannot guarantee that an action matches your intent.
 - **Desktop control** runs automatically by default. A click or keystroke can send, delete, publish, pay or authorize access. Supervise tasks. Enable **Review every step** to check planned actions. Local launch and navigation shortcuts can still run immediately.
-- **Speech** is transcribed on the Mac. The microphone stays open through silence and may pick up nearby voices. Check the transcript before clicking **Send**. Click **×** to cancel without sending.
+- **Speech** is transcribed on your Mac. With the microphone on, actions can start while you speak. Nearby voices and incomplete recognition can cause unintended actions. Turn off the microphone when you finish. Accepted tasks continue even after the mic is off.
 - **External models** can receive your request, recent actions, and window text. OCR processing happens locally, but recognized text can enter the model prompt. A submitted Share Window attachment can send an image to Claude or Codex. Full-display capture is a separate opt-in that can include other apps.
 - **Credentials and local state** include API keys in Keychain and preferences in UserDefaults. Each CLI has its own authentication, configuration, retention, and billing. The desktop helper may store snapshots in `~/Library/Application Support/OpenSkydive/Desktop`. Treat that directory as private.
 - **Browser sessions** in connected Vivaldi use a separate temporary profile. Websites can still receive anything entered in that window. Save work before closing it.
 
 ## Stop or revoke access
 
-Use **Stop** in the panel, say “Stop” while listening, or press Escape twice quickly. If needed, quit OpenSkydive from its menu bar icon. Check what already happened in the target app. Cancellation cannot retract actions already delivered.
+Press Escape twice quickly to stop listening and cancel pending work. Say “Cancel task” while listening to cancel only current and queued work. If needed, quit OpenSkydive from its menu bar icon. Check what happened in the target app. Cancellation cannot retract actions already delivered.
 
 To revoke access, turn off OpenSkydive in **System Settings → Privacy & Security** under device control or Accessibility, screen recording, microphone, and speech recognition as appropriate. Remove any unwanted provider credentials in the relevant tool. If a secret was exposed, rotate it with its provider.

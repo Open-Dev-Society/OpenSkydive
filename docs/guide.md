@@ -10,24 +10,24 @@ Open **build/OpenSkydive.app**. Look for the small logo beside the camera cutout
 - Try **Open Vivaldi**. The app resolves the name locally, checks the launched bundle and keeps that browser for follow-up web requests. **Open YouTube**, **Search GitHub for SwiftUI** and **Open github.com in Vivaldi** use the browser directly. Naming another browser switches the conversation. New conversation clears the selection. Without a selection, the active supported browser or your system default is used. Your macOS default is left alone.
 - **Open Downloads**, **please open calc for me** and **open Vivaldi and search for mac shortcuts** also run locally. A web search opens its results in your browser and sends your search terms to that site. Web searches without a named service use Google.
 - The notch accepts voice commands. You can still ask OpenSkydive to type into an editable field in another app. Voice recognition uses installed app names as hints.
-- Choose **Click to speak** to start. The microphone stays on through pauses. Click the listening row or **Send** to stop and submit. Click **×** to discard the transcript.
+- Choose **Click to speak** once. Say complete instructions as you go. The app can begin one action while you are still giving the next instruction. Pauses leave the microphone on.
 - With device access enabled, try **Point to Clear** in Calculator, then **Click Clear**. Labels depend on the current app and language.
 - **Actions run immediately by default.** A click or keystroke can send a message, delete a file or change an account. Enable **Review every step** in the menu bar to check planned input. Explicit local app, folder and website commands still open directly.
-- In review mode, click **Allow once** or **Cancel**. Voice input stays off during review.
-- Click **Stop** or say “Stop” while listening. Press **Esc** twice within one second while working. Global Escape detection requires macOS permission. Stop cancels future steps. It cannot undo an action already sent.
+- In review mode, click **Allow once** or **Cancel**. Additional instructions wait for the current task.
+- Click the waveform or **Mic off** to stop listening. This discards an unfinished phrase and leaves accepted work running. Say **Cancel task** or choose it in the menu to cancel current and queued work. Press **Esc twice** within one second to stop everything. Global Escape detection requires macOS permission. Already delivered actions cannot be undone.
 - Choose **New conversation** from the menu to clear in-memory history. You can also say **clear**.
 
 ## Give a voice instruction
 
-Hover over the notch, click the microphone and say “Open Vivaldi and search for jazz on YouTube.” Take your time. The microphone stays open while you think. Click **Send** when you are ready. For your next request, click the microphone again, say “Click the first video and turn on captions,” then click **Send**. The menu bar also offers **Stop and send** while listening.
+Start listening and say “Open Spotify and then search for Taare.” OpenSkydive can start opening Spotify as it hears the next clause. Once you see the results, say “Play the first song.” The microphone stays on throughout. Actions run one at a time so the next instruction can use the updated window. If a task fails, the app drops queued steps that might hit the wrong control.
 
 Speech is transcribed on your Mac. OpenSkydive acts on a request in steps, reading the active app again between actions. For pages where labels are incomplete, the **Personal AI** settings for Claude and Codex have an optional **Include a primary display screenshot with every step** switch. Enabling it shares the primary screen, including other visible windows, with that provider. Text recognition works separately. Keep sensitive information out of view.
 
 ## Follow the cursor
 
-While listening, the notch stays open and shows your transcript. Progress, errors and answers appear on the desktop. Use **Show last answer** in the menu bar after the answer fades. A stop ring appears on the right of the notch during work. On displays without a camera cutout, the controls appear at the top center.
+The compact notch shows a cyan waveform when listening and a rotating ring around the microphone when working and listening together. When only work is running, the ring contains a stop square. Hover to see the current phrase or progress. Use **Show last answer** in the menu bar after an answer fades.
 
-The assistant’s pointer floats near your mouse while you speak. It moves to a control when the app has coordinates, lets input pass through, and disappears after the task. Your own mouse stays under your control. Keyboard shortcuts and app launches can proceed without a visible target. Switching apps can interrupt the next step.
+The pointer follows your mouse while listening and glides to a control when the app has coordinates. Input passes through it. The pointer disappears when both listening and work end. Your mouse stays under your control. Switching apps can interrupt the next step.
 
 Choose **Cursor speed** in the menu bar to adjust the animation. **Notch shortcut** lets you switch away from Control–Space if macOS already uses it. In **Personal AI → Custom instructions**, you can save up to 1,500 characters of preferences. Your selected AI receives them for planning and drawing. Keep secrets out of these instructions.
 
@@ -58,7 +58,7 @@ The same approach works with other named lists and tables. Try **Click Preview i
 
 ## Spoken replies
 
-Spoken replies are off by default. You can still use the microphone for input. In the menu bar choose **Spoken replies** and select **All replies** to hear answers automatically, or **Off** to keep replies silent. Choose **Read aloud** from the menu to play the last answer. Playback never turns the microphone on. The app uses the Mac system voice and reads up to 1,600 characters aloud. Use headphones around other people if answers might be private.
+Spoken replies are off by default. Playback is suppressed while the microphone is on to avoid picking up the assistant’s own words. Turn the mic off and choose **Read aloud** from the menu to play the last answer.
 
 ## App and browser control
 
@@ -105,7 +105,7 @@ For a specific window or an image question, use **Share Window**. Clicking and t
 
 ## See one window
 
-Choose **Share Window** from the menu bar. Pick a single window in the macOS picker. Inspect the thumbnail, the number of recognized text regions and the destination next to it. Remove it with × or click the microphone and ask “Which controls are available here?” and click **Send**
+Choose **Share Window** from the menu bar. Pick one window in the macOS picker and inspect the thumbnail and destination. Remove it with × or click the microphone and ask “Which controls are available here?”
 
 This attaches a single read-only snapshot to the next request. Selecting a window does not send it. When you submit, Claude and Codex receive the image and recognized text. Other external providers receive recognized text. The On Device profile reads text locally. Protected windows may be blank. Keep passwords and personal information out of the selected window.
 

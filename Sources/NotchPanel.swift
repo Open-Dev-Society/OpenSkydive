@@ -74,7 +74,6 @@ final class NotchPanel: NSPanel {
   func layoutNotch() {
     guard let session, let geometry else { return }
     let next = geometry.frame(bodyHeight: session.bodyHeight)
-    if session.active { transition?.cancel() }
     shrink?.cancel()
     guard frame != next else { return }
     // Give the SwiftUI silhouette room to contract before trimming the native window.
@@ -102,7 +101,7 @@ final class NotchPanel: NSPanel {
 
   private func trackPointer() {
     let point = NSEvent.mouseLocation
-    if session?.compact == true, session?.active == false,
+    if session?.compact == true,
       let screen = NSScreen.screens.first(where: {
         abs($0.frame.maxY - point.y) <= 36 && point.x >= $0.frame.minX && point.x < $0.frame.maxX
       })
@@ -144,8 +143,6 @@ final class NotchPanel: NSPanel {
           session.useRightControl()
         } else if session.expanded {
           collapse()
-        } else if session.voiceRow {
-          session.stop()
         } else {
           openVoice()
         }
@@ -162,7 +159,7 @@ final class NotchPanel: NSPanel {
       try? await Task.sleep(for: .milliseconds(entered ? 50 : 120))
       guard !Task.isCancelled, let self, let session = self.session else { return }
       if entered {
-        guard !self.dismissed, session.compact, !session.active else { return }
+        guard !self.dismissed, session.compact else { return }
         self.orderFrontRegardless()
         session.previewingVoice = true
       } else if session.previewingVoice {
@@ -171,7 +168,7 @@ final class NotchPanel: NSPanel {
     }
   }
   func openVoice() {
-    guard let session, !session.listening && !session.finishingSpeech else { return }
+    guard let session else { return }
     transition?.cancel()
     session.expanded = true
     orderFrontRegardless()

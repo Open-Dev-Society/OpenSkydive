@@ -5,12 +5,12 @@ OpenSkydive is an independent macOS app. This comparison uses [OpenAI’s Mac gu
 | Capability | What to try in OpenSkydive | Current boundary |
 | --- | --- | --- |
 | Notch | Hover at the top center or press Control–Space. | The voice row opens without starting the microphone or taking keyboard focus. |
-| Voice input | Click the microphone to begin, then **Send** to finish or **×** to cancel. | On-device recognition continues across pauses. The app stops capture when the Mac sleeps or your session locks. |
+| Voice input | Click once to start continuous listening. Click the waveform to turn off the mic. | Stable instructions run automatically. Follow-ups queue in order. Stopping the mic leaves accepted work running. |
 | See a window | Ask about open windows, then bring one forward and ask about its controls. | Active-window accessibility data, optional local text recognition, and optional screenshots for supported providers. No continuous desktop video. |
 | Identify controls | Ask **Annotate this screen**, then pick a number. | Up to four labels. Native controls can be rechecked and clicked. Text-only labels give directions. |
 | Explain and draw | Ask **Explain this page**, then **What does number two do?** Or request an arrow, highlight, clock or note. | Up to five model-guided explanations or twelve drawing instructions. Overlays are temporary and cannot edit the underlying document. |
 | Operate apps | Focus a field and ask to type, click a named control or scroll. Specify an app when searching. | Actions run automatically unless you opt into review. Success depends on app labels, focus, grants and the selected provider. |
-| Stop and steer | Press Escape twice, click the stop ring or take over with a click or keystroke. | Manual takeover cancels pending work. Give a new request to continue. |
+| Stop and steer | Say **Cancel task** to cancel pending work. Press Escape twice to stop the mic too. | A click or keystroke in another app can also interrupt a task. |
 | Personalize | Set cursor speed, notch shortcut, provider and custom instructions. | Local preferences and recent conversation history. No synchronization with ChatGPT memory or its model speed settings. |
 
 ## Reproduce the checks

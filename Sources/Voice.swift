@@ -18,7 +18,6 @@ final class Voice {
   private var generation = UUID()
   private var input = SpeechInput()
   private var rotation: Task<Void, Never>?
-  private var carried = ""
   private var partial = ""
   private var hints = [String]()
 
@@ -41,7 +40,6 @@ final class Voice {
   func stop() {
     token = UUID()
     generation = UUID()
-    carried = ""
     partial = ""
     endCapture()
     task?.cancel()
@@ -135,10 +133,12 @@ final class Voice {
     self.request?.endAudio()
     task?.cancel()
     self.request = request
-    carried = partial
+    partial = ""
     rotation = Task { [weak self] in
       try? await Task.sleep(for: .seconds(54))
       guard !Task.isCancelled, let self, self.generation == id else { return }
+      receive(self.partial, true)
+      guard self.generation == id else { return }
       self.startSegment(receive: receive, failed: failed)
     }
     task = recognizer.recognitionTask(with: request) { [weak self] result, error in
@@ -156,20 +156,17 @@ final class Voice {
             command = match
           }
           if !command.isEmpty {
-            self.partial = self.carried.isEmpty ? command : self.carried + " " + command
+            self.partial = command
           }
-          let keepListening = self.engine != nil
-          receive(self.partial, result.isFinal && !keepListening)
-          if result.isFinal && keepListening && self.generation == id {
+          receive(self.partial, result.isFinal)
+          if result.isFinal && self.engine != nil && self.generation == id {
             self.startSegment(receive: receive, failed: failed)
           }
         } else if let error {
           if Self.isQuietSegment(error as NSError) {
-            if self.engine != nil {
+            receive(self.partial, true)
+            if self.engine != nil && self.generation == id {
               self.startSegment(receive: receive, failed: failed)
-            } else {
-              // The user finished during silence after an earlier utterance.
-              receive(self.partial, true)
             }
           } else {
             failed(error.localizedDescription)

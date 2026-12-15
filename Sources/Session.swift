@@ -41,6 +41,7 @@ import SwiftUI
 
   func connectedWindow() {
     let url = lastWebsite ?? URL(string: "https://www.google.com/")!
+    discardPendingActions()
     interrupt()
     mute()
     browserHelp = false
@@ -62,13 +63,14 @@ import SwiftUI
       }
       status = ""
       work = nil
+      advanceSpeech()
     }
   }
   @Published var answer = "" {
     didSet {
       if answer.isEmpty {
         dismissMessage()
-      } else if !busy && !listening {
+      } else if !busy {
         present(.answer, answer)
       }
     }
@@ -78,7 +80,7 @@ import SwiftUI
   @Published var status = "" {
     didSet {
       stage()
-      if status.isEmpty != oldValue.isEmpty { taskActivity(busy || voiceRow) }
+      if status.isEmpty != oldValue.isEmpty { taskActivity(busy || listening) }
       if !status.isEmpty && status != "Review" && status != oldValue {
         present(.progress, status)
       }
@@ -87,30 +89,24 @@ import SwiftUI
   @Published var listening = false {
     didSet {
       stage()
-      taskActivity(busy || voiceRow)
+      taskActivity(busy || listening)
     }
   }
   @Published var failed = false {
     didSet {
-      if failed && !answer.isEmpty && !listening && !finishingSpeech { present(.error, answer) }
+      if failed && !answer.isEmpty { present(.error, answer) }
     }
   }
   @Published var blockedByAccess = false
   var showVoice: () -> Void = {}
-  @Published var finishingSpeech = false {
-    didSet {
-      stage()
-      taskActivity(busy || voiceRow)
-    }
-  }
   var recordingID = UUID()
-  var finalSpeech = false
-  var releaseWait: Task<Void, Never>?
   var listeningTask: Task<Void, Never>?
-  var voiceRow: Bool { listening || finishingSpeech }
+  var settleSpeech: Task<Void, Never>?
+  var liveSpeech = LiveSpeech()
+  var speechQueue = [String]()
   @Published var microphoneReady = false
   var compact: Bool {
-    !voiceRow && !expanded && !previewingVoice && review.isEmpty && !screenSetup && !accessNeeded
+    !expanded && !previewingVoice && review.isEmpty && !screenSetup && !accessNeeded
   }
   @Published var transcript = ""
   @Published var level = 0.0
@@ -138,7 +134,7 @@ import SwiftUI
   }
   var authorization: CheckedContinuation<Bool, Never>?
   var busy: Bool { !status.isEmpty }
-  var active: Bool { busy || listening || finishingSpeech || speaking }
+  var active: Bool { busy || listening || speaking }
   var bodyHeight: CGFloat {
     if compact { return 0 }
     var value: CGFloat = 14
@@ -150,89 +146,32 @@ import SwiftUI
   var present: (DesktopMessage.Kind, String) -> Void = { _, _ in }
   var dismissMessage: () -> Void = {}
   func speechError(_ message: String) {
-    if finishingSpeech && !transcript.isEmpty {
-      finishListening()
-      return
+    endListening()
+    if busy {
+      present(.error, message)
+    } else {
+      answer = message
+      failed = true
     }
-    mute()
-    answer = message
-    failed = true
   }
   func mute() {
     preview.cancel()
     silence()
-    releaseWait?.cancel()
-    listeningTask?.cancel()
-    if listening || finishingSpeech { dismissMessage() }
-    recordingID = UUID()
-    finalSpeech = false
-    voice.stop()
-    microphoneReady = false
-    listening = false
-    finishingSpeech = false
-    transcript = ""
-    level = 0
+    endListening()
   }
-  func hear(_ fragment: String, final: Bool) {
-    guard listening || finishingSpeech else { return }
-    let text = fragment.trimmingCharacters(in: .whitespacesAndNewlines)
-    if !text.isEmpty && text != transcript {
-      transcript = text
-    }
-    if final {
-      finalSpeech = true
-      if finishingSpeech { finishListening() }
-    }
-  }
+  // Stop capture and discard only the uncommitted fragment. Already accepted
+  // instructions belong to the task runner, not the microphone session.
   func endListening() {
-    guard listening else { return }
+    recordingID = UUID()
+    if !busy { preview.cancel() }
+    settleSpeech?.cancel()
     listeningTask?.cancel()
-    if !transcript.isEmpty, attachment == nil, permissions.read, !web.active,
-      let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier, pid != getpid()
-    {
-      preview.prepare(pid)
-    }
-    voice.endCapture()
-    microphoneReady = false
-    level = 0
-    finishingSpeech = true
-    listening = false
-    if finalSpeech {
-      finishListening()
-      return
-    }
-    releaseWait = Task {
-      try? await Task.sleep(for: .milliseconds(650))
-      if !Task.isCancelled && finishingSpeech { finishListening() }
-    }
-  }
-  private func finishListening() {
-    guard finishingSpeech else { return }
-    releaseWait?.cancel()
+    liveSpeech = LiveSpeech()
     voice.stop()
-    dismissMessage()
-    let command = transcript
+    microphoneReady = false
+    listening = false
     transcript = ""
-    finishingSpeech = false
-    finalSpeech = false
-    let cleaned = Intent.clean(command).lowercased()
-    guard !cleaned.isEmpty else {
-      preview.cancel()
-      answer = "Microphone off. I didn’t hear a request."
-      failed = true
-      return
-    }
-    if ["stop", "cancel", "stop now", "stop skydive"].contains(cleaned) {
-      stop()
-      return
-    }
-    guard !QuickCommand.incomplete(command) else {
-      preview.cancel()
-      answer = "The request sounds unfinished. Click the microphone and try again."
-      failed = true
-      return
-    }
-    submit(command, dictated: true)
+    level = 0
   }
   func approve(_ ok: Bool) {
     review = ""
@@ -240,7 +179,8 @@ import SwiftUI
     authorization = nil
   }
   func takeOver() {
-    guard busy, review.isEmpty, !listening, !finishingSpeech else { return }
+    guard busy, review.isEmpty else { return }
+    discardPendingActions()
     interrupt()
     answer = "Stopped for your input. Tell me how to continue."
   }
@@ -254,6 +194,7 @@ import SwiftUI
     status = ""
   }
   func stop() {
+    speechQueue.removeAll()
     cards.clear()
     inFlight = []
     screenSetup = false
@@ -290,7 +231,7 @@ import SwiftUI
     return context
   }
   func submit(_ raw: String, dictated: Bool = false) {
-    if !dictated && (listening || finishingSpeech) { mute() }
+    if !dictated { discardPendingActions() }
     let query = raw.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !query.isEmpty else { return }
     if query.lowercased() == "stop" {
@@ -304,7 +245,7 @@ import SwiftUI
     screenSetup = false
     answer = ""
     accessNeeded = false
-    expanded = false
+    if !listening { expanded = false }
     let profile = models.current
     let snapshot = attachment
     attachment = nil
@@ -322,7 +263,8 @@ import SwiftUI
       preferredBrowser = nil
       lastWebsite = nil
       history.removeAll()
-      stop()
+      cancelActions()
+      answer = "Conversation cleared."
       return
     }
     priorGuide = nil
@@ -378,7 +320,15 @@ import SwiftUI
       priorGuide = nil
       status = ""
       work = nil
-      if !listening && !finishingSpeech
+      if failed && !speechQueue.isEmpty {
+        discardPendingActions()
+        present(.error, answer + " I stopped the queued steps.")
+      }
+      if !speechQueue.isEmpty {
+        advanceSpeech()
+        return
+      }
+      if !listening
         && (speechMode == .always || (speechMode == .voice && dictated))
       {
         readReply()

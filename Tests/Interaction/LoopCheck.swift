@@ -129,25 +129,38 @@ import AppKit
     session.stop()
     session.listening = true
     session.microphoneReady = true
-    // Cross both former deadlines without recording or acting in the foreground app.
-    try await Task.sleep(for: .milliseconds(8200))
-    guard session.listening, session.lastRequest.isEmpty else {
-      throw Problem("Idle microphone closed")
-    }
-    session.hear("Switch my tab", final: false)
-    try await Task.sleep(for: .milliseconds(2100))
-    guard session.listening, pointerVisible(), session.lastRequest.isEmpty,
-      panel.frame.height > compact.height, !panel.isKeyWindow
-    else { throw Problem("Speech was submitted before the user finished") }
-    session.toggleMicrophone()
-    guard !session.listening && session.finishingSpeech else { throw Problem("Manual finish") }
-    session.hear("Stop", final: true)
-    try await Task.sleep(for: .milliseconds(220))
-    guard !pointerVisible(), !session.active, panel.frame == compact else {
-      throw Problem("Release did not stop dictation")
-    }
+    var stream = LiveSpeech()
+    guard stream.update("Open Spotify and then search for", final: false) == ["Open Spotify"],
+      stream.update("Open Spotify and then search for Taare", final: false).isEmpty,
+      stream.commit() == "search for Taare",
+      stream.update("Open Spotify, and then search for Taare.", final: true).isEmpty,
+      stream.update("Switch my", final: true).isEmpty,
+      stream.update("tab", final: true) == ["Switch my tab"],
+      stream.update("Type hello and then click Play", final: false).isEmpty
+    else { throw Problem("Recognition revisions or clause splitting") }
+    // Local only. Confirm work completes without a mic tap, then queue another
+    // command before the task gets its first turn on the main actor.
+    session.hear("Clear annotations", final: false)
+    try await Task.sleep(for: .milliseconds(920))
+    guard session.listening, pointerVisible(), session.lastRequest == "Clear annotations",
+      session.answer == "Cards cleared.", panel.frame == compact, !panel.isKeyWindow
+    else { throw Problem("Automatic execution with microphone open") }
+    session.hear("Clear annotations.", final: true)
+    guard session.work == nil else { throw Problem("Repeated a final result") }
+    session.hear("Clear marks", final: true)
+    session.hear("Clear arrows", final: true)
+    guard session.busy, session.listening, session.speechQueue == ["Clear arrows"]
+    else { throw Problem("Live task queue") }
+    try clickHeader(panel, screen: screen, right: true)
+    guard !session.listening, session.busy else { throw Problem("Mic stop cancelled a run") }
+    await session.work?.value
+    await session.work?.value
+    try await Task.sleep(for: .milliseconds(230))
+    guard !pointerVisible(), !session.active, session.lastRequest == "Clear arrows",
+      session.answer == "Cards cleared.", panel.frame == compact
+    else { throw Problem("Live follow-up or pointer dismissal") }
     print(
-      "Verified idle notch, hover expansion, foreground focus, manual speech finish and idle dismissal"
+      "Verified live dispatch, revisions, multi-clause speech, follow-up order, compact listening and independent mic stop"
     )
   }
   @MainActor static func check(_ url: URL, direct: Bool) async throws {

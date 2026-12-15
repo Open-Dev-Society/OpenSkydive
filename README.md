@@ -37,12 +37,14 @@ OpenSkydive can open the browser and point to a uniquely labeled button locally.
 ## Watch a task run
 
 <p align="center">
-  <img src="docs/images/notch.png" width="100%" alt="The compact notch, voice button, and listening row with a live audio meter." />
+  <img src="docs/images/notch.png" width="100%" alt="Click to speak, compact listening waveform, working microphone ring and Mic off button." />
 </p>
 
-Hover over the notch or press **Control–Space**. Choose **Click to speak**. Take as many pauses as you need. Click **Send** to stop the microphone and submit your request, or **×** to discard it. On displays without a camera cutout, look at the top center.
+Hover over the notch or press **Control–Space**. Choose **Click to speak** once. OpenSkydive starts acting as it recognizes complete instructions and keeps listening for your next one. A cyan waveform means the mic is on. A spinning ring around the mic means it is listening and working at the same time.
 
-The assistant’s pointer floats near your mouse while you speak. It glides to controls during a task and disappears when the task ends. Your words appear in the notch, and progress and answers appear on the desktop. Try **Explain this page**, then **What does number two do?** Use **Show last answer** in the menu bar to revisit a response.
+Click the waveform or choose **Mic off** to stop listening. Tasks already accepted continue. Say **Cancel task** to stop the current action sequence and queued requests. **Esc twice** stops both the microphone and pending work.
+
+The pointer follows your mouse while you speak and moves to controls when a task runs. Hover to see the current phrase or task. Progress and answers appear on the desktop. Try **Explain this page**, then **What does number two do?**
 
 ## Install
 
@@ -63,12 +65,12 @@ The first install needs internet access. The pinned `agent-desktop` package down
 ## First run
 
 1. Hover over the notch or press **Control–Space** and click the microphone. Allow microphone and speech access if macOS asks.
-2. Say **Open Downloads** and click **Send**. This checks basic routing without an AI account or permission to control other apps.
+2. Say **Open Downloads**. The folder opens while the mic stays on. Click the waveform to turn the mic off before continuing setup.
 3. Open an empty document in TextEdit, put the caret in it, then choose **Device Control and Data Access** in the OpenSkydive menu. Enable the running app in System Settings. Return to the document.
-4. Hover over the notch and click the microphone. Say **“Type pick up the library books at four.”** Click **Send** and check the document. The direct typing command leaves Return to you.
+4. Start listening again. Say **“Type pick up the library books at four.”** Check the document. The direct typing command leaves Return to you.
 5. For a task that needs reasoning, choose **Personal AI** in the menu, select a provider, and use **Save & use**.
 
-Click the microphone again for each follow-up. Spoken replies are off by default. Click the stop ring or press **Esc twice** within one second to cancel upcoming steps. Stopping cannot undo input already sent.
+The microphone can pick up nearby voices. Turn it off when you finish. Spoken replies stay silent while listening. Stopping a task cannot undo input already sent.
 
 ## What to try
 
@@ -148,7 +150,7 @@ CLI profiles use the tool’s active login. For Ollama, the default endpoint is 
 
 ## How it works
 
-1. [Voice](Sources/Voice.swift) transcribes your request on the Mac. Only a manual **Send** passes the transcript to the [session](Sources/Session.swift) for action.
+1. [Voice](Sources/Voice.swift) transcribes on the Mac. [LiveSpeech](Sources/LiveSpeech.swift) recognizes complete instructions, tracks words already acted on and queues follow-ups while the current task runs.
 2. The [intent router](Sources/Intent.swift) handles direct commands. For short interactions, a [small on-device language model](Sources/InteractionModel.swift) ranks visible controls by comparing English sentence embeddings. Uncertain matches fall back to normal planning. Your selected AI still handles open-ended requests.
 3. For other requests, the assistant reads native [Accessibility controls](Sources/Native.swift) first. [Vercel’s agent-desktop](https://github.com/vercel-labs/agent-desktop) can fill gaps. The connected browser has its own [page adapter](Browser.cjs).
 4. The [interface map](Sources/InterfaceMap.swift) keeps the section, row, bounds, focus and state of controls together. It ranks controls before limiting the model input and preserves their original IDs. [Desktop cards](Sources/DesktopCards.swift) use the same positions to draw explanations beside a control.

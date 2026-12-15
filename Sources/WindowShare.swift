@@ -96,6 +96,7 @@ struct SharePreview: View {
 
 extension Session {
   func share() {
+    discardPendingActions()
     interrupt()
     mute()
     expanded = true

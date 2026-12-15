@@ -27,7 +27,7 @@ extension Session {
     }
     guard !answer.isEmpty else { return }
     let text = Self.spokenText(answer)
-    guard !listening && !finishingSpeech else { return }
+    guard !listening else { return }
     level = 0
     speaking = true
     speechTask = Task {
