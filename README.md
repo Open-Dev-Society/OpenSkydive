@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/openskydive.jpg" width="100%" alt="OpenSkydive by Open Dev Society. The input expands from the camera notch." />
+  <img src="docs/images/openskydive.jpg" width="100%" alt="OpenSkydive by Open Dev Society. The microphone expands from the camera notch." />
 </p>
 
 <p align="center">
@@ -37,12 +37,12 @@ OpenSkydive can open the browser and point to a uniquely labeled button locally.
 ## Watch a task run
 
 <p align="center">
-  <img src="docs/images/notch.png" width="100%" alt="The compact notch, input row with microphone, and listening row with a live audio meter." />
+  <img src="docs/images/notch.png" width="100%" alt="The compact notch, voice button, and listening row with a live audio meter." />
 </p>
 
-Hover over the notch or click the floating cursor. Click the **microphone** at the right end of the input row and speak. Pause to send, or click the same mic again to finish early. Click **×** to cancel. To type instead, hover and click the field or press **Control–Space**. On other screens, look at the top center.
+Hover over the notch or press **Control–Space**. Click anywhere on **Click to speak** and start talking. Pause to send or click the same row to finish early. Click **×** to cancel. On displays without a camera cutout, move to the top center.
 
-Your words appear in the listening row. Progress and answers appear over the desktop. Drag the floating cursor to park it anywhere on screen. It glides to controls during tasks and returns to the spot you chose. Try **Explain this page** for instructions beside the controls, then **What does number two do?** Use **Show last answer** or **Edit last request** in the menu bar to revisit a response.
+The assistant’s pointer floats near your mouse while you speak. It glides to controls during a task and disappears when the task ends. Your words appear in the notch, and progress and answers appear on the desktop. Try **Explain this page**, then **What does number two do?** Use **Show last answer** in the menu bar to revisit a response.
 
 ## Install
 
@@ -62,17 +62,17 @@ The first install needs internet access. The pinned `agent-desktop` package down
 
 ## First run
 
-1. Hover over the notch and click the field, or press **Control–Space** to focus it. The cursor icon in the menu bar lists the available shortcuts.
-2. Type **Open Downloads**. This checks basic routing without an AI account or permission to control other apps.
+1. Hover over the notch or press **Control–Space** and click the microphone. Allow microphone and speech access if macOS asks.
+2. Say **Open Downloads** and pause. This checks basic routing without an AI account or permission to control other apps.
 3. Open an empty document in TextEdit, put the caret in it, then choose **Device Control and Data Access** in the OpenSkydive menu. Enable the running app in System Settings. Return to the document.
-4. Hover over the notch and click the microphone. Allow microphone and speech access if macOS asks. Say **“Type pick up the library books at four.”** Pause and check the document. The direct typing command leaves Return to you.
+4. Hover over the notch and click the microphone. Say **“Type pick up the library books at four.”** Pause and check the document. The direct typing command leaves Return to you.
 5. For a task that needs reasoning, choose **Personal AI** in the menu, select a provider, and use **Save & use**.
 
 Click the microphone again for each follow-up. Spoken replies are off by default. Click the stop ring or press **Esc twice** within one second to cancel upcoming steps. Stopping cannot undo input already sent.
 
 ## What to try
 
-| Say or type | What to expect |
+| Say | What to expect |
 | --- | --- |
 | **Search Taare in Spotify** | Opens search results in the installed Spotify app. Uses Spotify’s website if the app is missing. |
 | **Search for invoices in Finder** | Brings Finder forward and looks for a search field. Stops if the field cannot be identified. |
@@ -148,7 +148,7 @@ CLI profiles use the tool’s active login. For Ollama, the default endpoint is 
 
 ## How it works
 
-1. [Voice](Sources/Voice.swift) transcribes on the Mac. Typed and spoken requests enter the same [session](Sources/Session.swift).
+1. [Voice](Sources/Voice.swift) transcribes your request on the Mac. A pause or another click sends it to the [session](Sources/Session.swift).
 2. The [intent router](Sources/Intent.swift) handles direct commands. For short interactions, a [small on-device language model](Sources/InteractionModel.swift) ranks visible controls by comparing English sentence embeddings. Uncertain matches fall back to normal planning. Your selected AI still handles open-ended requests.
 3. For other requests, the assistant reads native [Accessibility controls](Sources/Native.swift) first. [Vercel’s agent-desktop](https://github.com/vercel-labs/agent-desktop) can fill gaps. The connected browser has its own [page adapter](Browser.cjs).
 4. The [interface map](Sources/InterfaceMap.swift) keeps the section, row, bounds, focus and state of controls together. It ranks controls before limiting the model input and preserves their original IDs. [Desktop cards](Sources/DesktopCards.swift) use the same positions to draw explanations beside a control.
@@ -163,7 +163,7 @@ Some apps draw their own controls. OCR may identify a label without exposing a w
 
 | Symptom | Check |
 | --- | --- |
-| I can’t see the input | Hover over the notch or use the typing shortcut in the menu bar. |
+| I can’t see the microphone | Hover at the top center or use **Show microphone** in the menu bar. |
 | I can read a window but cannot type | Check device control, focus an editable field, and retry. Password fields and some custom editors are unsupported. |
 | Permissions changed after a rebuild | The default build is ad hoc signed. Use **Show in Finder**, check the current copy in System Settings, then reopen it if prompted. Use `npm start` for normal launches. |
 | A CLI is installed but the app cannot find it | Compare its path with the [executable search paths](Sources/Providers.swift). Finder launches can have a different environment from your shell. |

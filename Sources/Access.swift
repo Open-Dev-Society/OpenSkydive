@@ -53,7 +53,6 @@ struct AccessCard: View {
         }
         Spacer()
         if s.permissions.ready {
-          if !s.lastRequest.isEmpty { Button("Edit request") { s.editLast() } }
           Button("Done") { s.accessNeeded = false }.buttonStyle(.borderedProminent)
         } else {
           Button("Open Settings") { s.openAccess() }.buttonStyle(.borderedProminent)

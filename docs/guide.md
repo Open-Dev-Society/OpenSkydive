@@ -6,20 +6,20 @@
 
 Open **build/OpenSkydive.app**. Look for the small logo beside the camera cutout and the cursor icon in the menu bar.
 
-- Hover over the notch to reveal the input. Click the logo or field to type, or press **Control–Space** to focus it directly. Press Escape to collapse it. Hover alone leaves the active app focused.
+- Hover at the top center of the display or press **Control–Space** to reveal the microphone. Hovering keeps the current app focused and leaves the microphone off. Press Escape to collapse the notch.
 - Try **Open Vivaldi**. The app resolves the name locally, checks the launched bundle and keeps that browser for follow-up web requests. **Open YouTube**, **Search GitHub for SwiftUI** and **Open github.com in Vivaldi** use the browser directly. Naming another browser switches the conversation. New conversation clears the selection. Without a selection, the active supported browser or your system default is used. Your macOS default is left alone.
 - **Open Downloads**, **please open calc for me** and **open Vivaldi and search for mac shortcuts** also run locally. A web search opens its results in your browser and sends your search terms to that site. Web searches without a named service use Google.
-- Choose **Edit last request** in the menu bar to correct a request. Voice recognition uses installed app names as hints.
-- Click the microphone at the right end of the input row. Pause to send, click the same mic to finish early, or click **×** to cancel listening.
+- The notch accepts voice commands. You can still ask OpenSkydive to type into an editable field in another app. Voice recognition uses installed app names as hints.
+- Click anywhere on **Click to speak** to start. Pause to send, click the row again to finish early, or click **×** to cancel listening.
 - With device access enabled, try **Point to Clear** in Calculator, then **Click Clear**. Labels depend on the current app and language.
 - **Actions run immediately by default.** A click or keystroke can send a message, delete a file or change an account. Enable **Review every step** in the menu bar to check planned input. Explicit local app, folder and website commands still open directly.
 - In review mode, click **Allow once** or **Cancel**. Voice input stays off during review.
 - Click **Stop** or say “Stop” while listening. Press **Esc** twice within one second while working. Global Escape detection requires macOS permission. Stop cancels future steps. It cannot undo an action already sent.
-- Choose **New conversation** from the menu to clear in-memory history. You can also type **clear**.
+- Choose **New conversation** from the menu to clear in-memory history. You can also say **clear**.
 
 ## Give a voice instruction
 
-Hover over the notch, click the microphone and say “Open Vivaldi and search for jazz on YouTube.” Keep speaking to extend the request. A pause of about 1.6 seconds submits it. The app waits longer for an unfinished phrase. After about eight seconds without recognized words it stops without submitting. Click again for “Click the first video and turn on captions.” If the app flags an incomplete request, hover over the notch to edit the draft.
+Hover over the notch, click the microphone and say “Open Vivaldi and search for jazz on YouTube.” Keep speaking to extend the request. A pause of about 1.6 seconds submits it. The app waits longer for an unfinished phrase. After about eight seconds without recognized words it stops without submitting. Click again for “Click the first video and turn on captions.” If the app flags an incomplete request, click the mic and say the whole request again.
 
 Speech is transcribed on your Mac. OpenSkydive acts on a request in steps, reading the active app again between actions. For pages where labels are incomplete, the **Personal AI** settings for Claude and Codex have an optional **Include a primary display screenshot with every step** switch. Enabling it shares the primary screen, including other visible windows, with that provider. Text recognition works separately. Keep sensitive information out of view.
 
@@ -27,9 +27,9 @@ Speech is transcribed on your Mac. OpenSkydive acts on a request in steps, readi
 
 While listening, the notch stays open and shows your transcript. Progress, errors and answers appear on the desktop. Use **Show last answer** in the menu bar after the answer fades. A stop ring appears on the right of the notch during work. On displays without a camera cutout, the controls appear at the top center.
 
-The floating cursor stays visible when idle. Drag it to a preferred spot or choose **Reset cursor position** in the menu bar. Click it while idle to open the notch. When the app provides coordinates, the cursor moves to the target, lets input pass through, then returns to your saved spot. It leaves the physical pointing device available to you. Keyboard shortcuts and app launches can proceed without a visible target. Moving to a different app can interrupt the next step.
+The assistant’s pointer floats near your mouse while you speak. It moves to a control when the app has coordinates, lets input pass through, and disappears after the task. Your own mouse stays under your control. Keyboard shortcuts and app launches can proceed without a visible target. Switching apps can interrupt the next step.
 
-Choose **Cursor speed** in the menu bar to adjust the animation. **Typing shortcut** lets you switch away from Control–Space if macOS already uses it. In **Personal AI → Custom instructions**, you can save up to 1,500 characters of preferences. Your selected AI receives them for planning and drawing. Keep secrets out of these instructions.
+Choose **Cursor speed** in the menu bar to adjust the animation. **Notch shortcut** lets you switch away from Control–Space if macOS already uses it. In **Personal AI → Custom instructions**, you can save up to 1,500 characters of preferences. Your selected AI receives them for planning and drawing. Keep secrets out of these instructions.
 
 Typing, clicking or dragging in another app while OpenSkydive is working can stop pending actions. Give a new instruction to continue. During a review, use the review controls. Actions already sent cannot be undone by stopping.
 
@@ -58,14 +58,14 @@ The same approach works with other named lists and tables. Try **Click Preview i
 
 ## Spoken replies
 
-Spoken replies are off by default. You can still use the microphone for input. In the menu bar choose **Spoken replies** and select **All replies** to include typed requests, or **Off** to keep replies silent. Choose **Read aloud** from the menu to play the last answer. Playback never turns the microphone on. The app uses the Mac system voice and reads up to 1,600 characters aloud. Use headphones around other people if answers might be private.
+Spoken replies are off by default. You can still use the microphone for input. In the menu bar choose **Spoken replies** and select **All replies** to hear answers automatically, or **Off** to keep replies silent. Choose **Read aloud** from the menu to play the last answer. Playback never turns the microphone on. The app uses the Mac system voice and reads up to 1,600 characters aloud. Use headphones around other people if answers might be private.
 
 ## App and browser control
 
 - **Open browser** uses your default HTTPS handler. **Open Vivaldi** chooses Vivaldi explicitly. Both work without screen and device access.
 - **Open x.com here**, **Here, open x.com** and **In this tab, open x.com** ask Vivaldi to reuse the current tab. The app also recognizes “hear” or “hair” as a spoken “here” in website commands. The app checks the window, address bar and exact typed URL before pressing Return. If it cannot verify the address bar, it hands the URL to macOS, which may open a new tab. **Open browser and open x.com there** and **Open x.com in a new tab** route directly to the browser. These requests skip model planning. Return in an ordinary web form still requires review.
 
-- Click into an editable field, press **Control–Space** if needed and enter **Type Hello, world!**. To preserve ambiguous wording, enclose the text in double quotes. Simple typed text stays local to the focused field. The command does not press Return. For a webpage field recognized through macOS, OpenSkydive sends text once and checks that the field settles on the expected value. If the site reformats it or hides the result, check what was entered before retrying.
+- Click into an editable field, open the microphone and say **Type Hello, world!**. To preserve ambiguous wording, enclose the text in double quotes. Simple typed text stays local to the focused field. The command does not press Return. For a webpage field recognized through macOS, OpenSkydive sends text once and checks that the field settles on the expected value. If the site reformats it or hides the result, check what was entered before retrying.
 - Say **Type Blue sky into the Search field** to target a named field. For several steps, try **Click Search then type Blue sky**. When two controls have the same name, give a more specific instruction. For literal text that contains a command, use double quotes, such as **Type "wait then click Play"**.
 - Try **Next tab** or **Previous tab** in a browser. Say **Scroll down**, **Open a new tab** in a browser, or **Open TextEdit and make a new document and type Meeting notes**. If TextEdit presents a file dialog, finish opening the document before trying the typing step.
 - Try **Find privacy on this page** to invoke the active app’s Find command and fill its search field. For a web search, try **Search for jazz in Vivaldi**. **Click Play** uses the current window and may require confirmation. Password fields and some custom controls do not accept direct text entry.
@@ -105,7 +105,7 @@ For a specific window or an image question, use **Share Window**. Clicking and t
 
 ## See one window
 
-Choose **Share Window** from the menu bar or click the small window button beside the sliders. Pick a single window in the macOS picker. Inspect the thumbnail, the number of recognized text regions and the destination next to it. Remove it with × or type a question such as “Which controls are available here?” and submit.
+Choose **Share Window** from the menu bar. Pick a single window in the macOS picker. Inspect the thumbnail, the number of recognized text regions and the destination next to it. Remove it with × or click the microphone and ask “Which controls are available here?”
 
 This attaches a single read-only snapshot to the next request. Selecting a window does not send it. When you submit, Claude and Codex receive the image and recognized text. Other external providers receive recognized text. The On Device profile reads text locally. Protected windows may be blank. Keep passwords and personal information out of the selected window.
 

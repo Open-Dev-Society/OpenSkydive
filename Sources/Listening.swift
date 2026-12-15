@@ -31,10 +31,10 @@ extension Session {
   var rightControlName: String {
     if voiceRow { return "Cancel listening" }
     if active { return "Stop task" }
-    return expanded ? "Close input" : "Open input"
+    return expanded ? "Collapse notch" : "Show microphone"
   }
   func useRightControl() {
-    if active { stop() } else if expanded { hide() } else { showReply() }
+    if active { stop() } else if expanded { hide() } else { showVoice() }
   }
   func toggleMicrophone() {
     guard !finishingSpeech, review.isEmpty else { return }
@@ -49,7 +49,6 @@ extension Session {
     answer = ""
     listening = true
     expanded = false
-    resign()
     let id = recordingID
     listeningTask = Task { [weak self] in
       guard let self, self.recordingID == id, self.listening else { return }

@@ -24,7 +24,7 @@ import AppKit
     try await check(url, direct: false)
     try await check(url, direct: true)
   }
-  // Deliver both halves of the click through the real panel. A direct openInput()
+  // Deliver both halves of the click through the real panel. A direct openVoice()
   // call cannot catch the old hover-then-click toggle race.
   @MainActor static func clickHeader(_ panel: NotchPanel, screen: NSScreen, right: Bool) throws {
     let geometry = NotchGeometry(screen: screen)
@@ -54,21 +54,14 @@ import AppKit
     try await Task.sleep(for: .milliseconds(180))
     try clickHeader(panel, screen: screen, right: false)
     try await Task.sleep(for: .milliseconds(160))
-    guard panel.isKeyWindow, let editor = panel.firstResponder as? NSTextView else {
-      throw Problem(
-        "No keyboard focus after clicking the preview. Status: " + session.status + ", key: "
-          + String(panel.isKeyWindow))
+    guard session.expanded, !panel.isKeyWindow, fixture.isActive else {
+      throw Problem("The voice panel took focus or failed to open")
     }
-    editor.insertText(command, replacementRange: editor.selectedRange())
-    guard
-      let event = NSEvent.keyEvent(
-        with: .keyDown, location: .zero, modifierFlags: [],
-        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
-        context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false,
-        keyCode: 36)
-    else { throw Problem("Could not create Return") }
-    guard fixture.isActive else { throw Problem("Test form lost focus during " + command) }
-    panel.sendEvent(event)
+    // Supply the recognizer result without recording or injecting a key event.
+    session.listening = true
+    session.expanded = false
+    session.hear(command, final: true)
+    session.endListening()
     try await Task.sleep(for: .milliseconds(60))
     await session.work?.value
     guard session.lastRequest == command, !session.failed, !panel.isKeyWindow else {
@@ -84,6 +77,19 @@ import AppKit
     defer { panel.orderOut(nil) }
     let compact = NotchGeometry(screen: screen).frame
     let previous = NSWorkspace.shared.frontmostApplication
+    let feedback = Feedback()
+    feedback.attach(session)
+    defer { withExtendedLifetime(feedback) {} }
+    func pointerVisible() -> Bool {
+      NSApp.windows.contains {
+        $0.isVisible && $0.ignoresMouseEvents && $0.frame.size == NSSize(width: 48, height: 48)
+      }
+    }
+    guard !pointerVisible(),
+      panel.collectionBehavior.contains([.canJoinAllApplications, .fullScreenAuxiliary])
+    else {
+      throw Problem("Idle cursor or incorrect Space behavior")
+    }
     guard panel.isVisible, !panel.isKeyWindow, panel.frame == compact, !session.listening else {
       throw Problem("Idle notch")
     }
@@ -96,19 +102,21 @@ import AppKit
     try await Task.sleep(for: .milliseconds(340))
     guard panel.frame == compact else { throw Problem("Collapse") }
     session.hide = { [weak panel] in panel?.collapse() }
-    session.showReply = { [weak panel] in panel?.openInput() }
+    session.showVoice = { [weak panel] in panel?.openVoice() }
     panel.hover(true)
     try await Task.sleep(for: .milliseconds(200))
     try clickHeader(panel, screen: screen, right: false)
     try await Task.sleep(for: .milliseconds(240))
-    guard panel.isKeyWindow, panel.firstResponder is NSTextView, !session.listening else {
-      throw Problem("Keyboard focus: " + String(describing: panel.firstResponder))
+    guard !panel.isKeyWindow, session.expanded, !session.listening else {
+      throw Problem("Opening the voice controls should keep the other app focused")
     }
-    try clickHeader(panel, screen: screen, right: false)
-    guard session.compact else { throw Problem("Second click did not collapse input") }
+    try clickHeader(panel, screen: screen, right: true)
+    guard session.compact else { throw Problem("Second click did not collapse voice controls") }
     try clickHeader(panel, screen: screen, right: false)
     try await Task.sleep(for: .milliseconds(180))
-    guard panel.firstResponder is NSTextView else { throw Problem("Logo did not focus input") }
+    guard !panel.isKeyWindow, session.expanded else {
+      throw Problem("Logo did not show the microphone")
+    }
     panel.collapse()
     try await Task.sleep(for: .milliseconds(220))
     var errorObserved = false
@@ -122,18 +130,19 @@ import AppKit
     session.listening = true
     session.hear("Switch my tab", final: false)
     try await Task.sleep(for: .milliseconds(830))
-    guard session.lastRequest.isEmpty, panel.frame.height > compact.height, !panel.isKeyWindow
+    guard pointerVisible(), session.lastRequest.isEmpty, panel.frame.height > compact.height,
+      !panel.isKeyWindow
     else {
       throw Problem("Early submission")
     }
     session.endListening()
     session.hear("Stop", final: true)
     try await Task.sleep(for: .milliseconds(220))
-    guard !session.active, panel.frame == compact else {
+    guard !pointerVisible(), !session.active, panel.frame == compact else {
       throw Problem("Release did not stop dictation")
     }
     print(
-      "Verified idle notch, hover expansion, keyboard focus, delayed speech, release and collapse")
+      "Verified idle notch, hover expansion, foreground focus, speech pointer and idle dismissal")
   }
   @MainActor static func check(_ url: URL, direct: Bool) async throws {
     let c = NSWorkspace.OpenConfiguration()
@@ -172,7 +181,7 @@ import AppKit
       guard labels.count >= 2, labels.allSatisfy({ $0.ignoresMouseEvents }) else {
         throw Problem("Not enough click-through labels on the active form")
       }
-      print("Verified typed Annotate this screen through the notch:", labels.count, "arrows")
+      print("Verified simulated speech for Annotate this screen:", labels.count, "arrows")
       guard let index = session.cards.numbered.firstIndex(where: { $0.name == "next song" }) else {
         throw Problem("Expected a label for Next song")
       }

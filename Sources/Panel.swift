@@ -90,11 +90,10 @@ struct Orb: View {
 struct PanelView: View {
   @ObservedObject var s: Session
   let geometry: NotchGeometry
-  @FocusState private var focused: Bool
   @Environment(\.accessibilityReduceMotion) private var reduced
   var body: some View {
     let size = geometry.frame(bodyHeight: s.bodyHeight).size
-    let width = geometry.frame(bodyHeight: 1).width
+    let width = geometry.frame(bodyHeight: max(1, s.bodyHeight)).width
     VStack(spacing: 0) {
       Island(session: s, geometry: geometry)
       if !s.compact {
@@ -114,9 +113,6 @@ struct PanelView: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     .environment(\.colorScheme, .dark)
     .ignoresSafeArea()
-    .onChange(of: s.focus) { _, _ in focused = true }
-    .onChange(of: s.compact) { _, compact in if compact { focused = false } }
-    .onChange(of: s.voiceRow) { _, active in if active { focused = false } }
   }
   private var micTitle: String {
     s.finishingSpeech ? "Finishing" : s.listening ? "Finish speaking" : "Start listening"
@@ -145,65 +141,45 @@ struct PanelView: View {
       if s.screenSetup { ScreenCard(s: s) } else if s.accessNeeded { AccessCard(s: s) }
       if let shot = s.attachment { SharePreview(attachment: shot, session: s, profiles: s.models) }
       if s.review.isEmpty {
-        HStack(spacing: 8) {
-          if s.voiceRow {
+        Button {
+          s.toggleMicrophone()
+        } label: {
+          HStack(spacing: 12) {
             HStack(spacing: 2) {
               ForEach(0..<9, id: \.self) { i in
                 let gain = [0.23, 0.5, 0.8, 0.36, 1, 0.65, 0.43, 0.76, 0.28][i]
-                Capsule().fill(.cyan)
-                  .frame(width: 2.5, height: 3 + gain * (reduced ? 14 : max(4, s.level * 25)))
+                let power = s.voiceRow && !reduced ? max(5, s.level * 25) : 15
+                Capsule().fill(s.voiceRow ? Color.cyan : Color.white.opacity(0.46))
+                  .frame(width: 2.5, height: 3 + gain * power)
               }
             }
             .animation(reduced ? nil : .linear(duration: 0.085), value: s.level)
             .accessibilityHidden(true)
-            Text(verbatim: voiceText).font(.system(size: 14, weight: .medium))
+            Text(verbatim: s.voiceRow ? voiceText : "Click to speak")
+              .font(.system(size: 14, weight: .medium))
               .lineLimit(1).truncationMode(.head)
-              .foregroundStyle(.white.opacity(s.transcript.isEmpty ? 0.74 : 1))
+              .foregroundStyle(.white.opacity(s.voiceRow && s.transcript.isEmpty ? 0.75 : 1))
               .frame(maxWidth: .infinity, alignment: .leading)
-          } else {
-            Button {
-              s.settings()
-            } label: {
-              Image(systemName: "slider.horizontal.3").frame(width: 24, height: 32)
-            }.help("Personal AI").accessibilityLabel("Personal AI")
-            Button {
-              s.share()
-            } label: {
-              Image(systemName: "macwindow").frame(width: 24, height: 32)
-            }.help("Share Window").accessibilityLabel("Share Window")
-            Rectangle().fill(.white.opacity(0.14)).frame(width: 1, height: 16)
-            TextField("Ask OpenSkydive…", text: $s.draft)
-              .font(.system(size: 14)).foregroundStyle(.white).textFieldStyle(.plain)
-              .focused($focused).onSubmit { s.submit(s.draft) }
-            if !s.draft.isEmpty {
-              Button {
-                s.submit(s.draft)
-              } label: {
-                Image(systemName: "arrow.up.circle.fill").font(.system(size: 24)).foregroundStyle(
-                  .cyan)
-              }.help("Send").accessibilityLabel("Send")
-            }
-          }
-          Button {
-            s.toggleMicrophone()
-          } label: {
             Image(systemName: "mic.fill").font(.system(size: 15, weight: .semibold))
               .foregroundStyle(s.voiceRow ? Color.black : Color.white)
               .frame(width: 32, height: 32)
               .background(s.voiceRow ? Color.cyan : Color.white.opacity(0.10), in: Circle())
               .contentShape(Circle())
           }
-          .help(micTitle).accessibilityLabel(micTitle)
-          .disabled(s.finishingSpeech)
-        }.buttonStyle(.plain).foregroundStyle(.white.opacity(0.76))
-          .animation(reduced ? nil : .easeInOut(duration: 0.16), value: s.voiceRow)
-          .padding(.leading, 11).padding(.trailing, 5).frame(height: 42)
-          .background(.white.opacity(0.095), in: RoundedRectangle(cornerRadius: 14))
+          .padding(.leading, 14).padding(.trailing, 5).frame(height: 42)
+          .background(.white.opacity(0.095), in: Capsule())
           .overlay(
-            RoundedRectangle(cornerRadius: 14).strokeBorder(
-              (focused || s.voiceRow) ? Color.cyan.opacity(0.65) : Color.white.opacity(0.12))
+            Capsule().strokeBorder(
+              s.voiceRow ? Color.cyan.opacity(0.65) : Color.white.opacity(0.12))
           )
-          .frame(height: 48)
+          .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help(micTitle).accessibilityLabel(micTitle)
+        .accessibilityValue(s.voiceRow ? voiceText : "")
+        .disabled(s.finishingSpeech)
+        .animation(reduced ? nil : .easeInOut(duration: 0.16), value: s.voiceRow)
+        .frame(height: 48)
       }
     }
   }

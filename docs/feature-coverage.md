@@ -4,14 +4,14 @@ OpenSkydive is an independent macOS app. This comparison uses [OpenAI’s Mac gu
 
 | Capability | What to try in OpenSkydive | Current boundary |
 | --- | --- | --- |
-| Keyboard entry | Hover over the notch and click the logo or field. Switch the shortcut from the menu. | Hover previews the field and leaves the active app focused. |
+| Notch | Hover at the top center or press Control–Space. | The voice row opens without starting the microphone or taking keyboard focus. |
 | Voice input | Hover over the notch, click the mic, speak, then pause or click the mic again. | On-device recognition can prepare a window scan while you speak. Actions start after submission. |
 | See a window | Ask about open windows, then bring one forward and ask about its controls. | Active-window accessibility data, optional local text recognition, and optional screenshots for supported providers. No continuous desktop video. |
 | Identify controls | Ask **Annotate this screen**, then pick a number. | Up to four labels. Native controls can be rechecked and clicked. Text-only labels give directions. |
 | Explain and draw | Ask **Explain this page**, then **What does number two do?** Or request an arrow, highlight, clock or note. | Up to five model-guided explanations or twelve drawing instructions. Overlays are temporary and cannot edit the underlying document. |
 | Operate apps | Focus a field and ask to type, click a named control or scroll. Specify an app when searching. | Actions run automatically unless you opt into review. Success depends on app labels, focus, grants and the selected provider. |
 | Stop and steer | Press Escape twice, click the stop ring or take over with a click or keystroke. | Manual takeover cancels pending work. Give a new request to continue. |
-| Personalize | Set cursor speed, typing shortcut, provider and custom instructions. | Local preferences and recent conversation history. No synchronization with ChatGPT memory or its model speed settings. |
+| Personalize | Set cursor speed, notch shortcut, provider and custom instructions. | Local preferences and recent conversation history. No synchronization with ChatGPT memory or its model speed settings. |
 
 ## Reproduce the checks
 
@@ -19,7 +19,7 @@ Run the [installation steps](../README.md#install) first.
 
 - `npm test` checks routing, voice timing, parsing, permissions logic, action review, drawing validation, and local browser fixtures. Feed and media fixtures simulate page controls.
 - `npm run test:browser` checks an isolated connected Vivaldi session, including text entry, stale controls and click read-back. It does not check the user's existing tabs.
-- `npm run test:interaction` uses an unlocked Mac and a temporary native form. Leave the keyboard and pointer idle. It exercises the notch with synthetic events, enters **Annotate this screen**, checks the arrows and verifies a numbered click by reading the changed form. It also checks overlay shapes, Unicode text entry, search, scrolling and Play. The scripted planner makes the action sequence repeatable. This check does not capture live speech.
+- `npm run test:interaction` uses an unlocked Mac and a temporary native form. Leave the keyboard and pointer idle. It exercises the notch with synthetic events, simulates the voice request **Annotate this screen**, checks the arrows and verifies a numbered click by reading the changed form. It also checks overlay shapes, Unicode text entry, search, scrolling and Play. The scripted planner makes the action sequence repeatable. This check does not capture live speech.
 - `bash Tests/interaction.sh --web-typing` opens a local page in a disposable Vivaldi profile. It checks the native typing path, including repeated letters, appending text, Unicode and a site that changes the input after delivery. It fails if the app accepts the changed value or retries.
 - For a separate provider check, choose a model and ask for a three o’clock clock. Look for a round face, readable numerals, and hands pointing up and right. Clear the drawing and check that the underlying window is unchanged.
 

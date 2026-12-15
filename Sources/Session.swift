@@ -64,7 +64,6 @@ import SwiftUI
       work = nil
     }
   }
-  @Published var draft = ""
   @Published var answer = "" {
     didSet {
       if answer.isEmpty {
@@ -79,21 +78,31 @@ import SwiftUI
   @Published var status = "" {
     didSet {
       stage()
-      if status.isEmpty != oldValue.isEmpty { taskActivity(busy) }
+      if status.isEmpty != oldValue.isEmpty { taskActivity(busy || voiceRow) }
       if !status.isEmpty && status != "Review" && status != oldValue {
         present(.progress, status)
       }
     }
   }
-  @Published var listening = false { didSet { stage() } }
+  @Published var listening = false {
+    didSet {
+      stage()
+      taskActivity(busy || voiceRow)
+    }
+  }
   @Published var failed = false {
     didSet {
       if failed && !answer.isEmpty && !listening && !finishingSpeech { present(.error, answer) }
     }
   }
   @Published var blockedByAccess = false
-  var showReply: () -> Void = {}
-  @Published var finishingSpeech = false { didSet { stage() } }
+  var showVoice: () -> Void = {}
+  @Published var finishingSpeech = false {
+    didSet {
+      stage()
+      taskActivity(busy || voiceRow)
+    }
+  }
   var recordingID = UUID()
   var finalSpeech = false
   var releaseWait: Task<Void, Never>?
@@ -101,39 +110,31 @@ import SwiftUI
   var voiceRow: Bool { listening || finishingSpeech }
   @Published var microphoneReady = false
   var compact: Bool {
-    !voiceRow && !expanded && !previewingInput && review.isEmpty && !screenSetup && !accessNeeded
+    !voiceRow && !expanded && !previewingVoice && review.isEmpty && !screenSetup && !accessNeeded
   }
   @Published var transcript = ""
   @Published var level = 0.0
   @Published var review = "" { didSet { stage() } }
-  @Published var previewingInput = false { didSet { stage() } }
+  @Published var previewingVoice = false { didSet { stage() } }
   @Published var expanded = false {
     didSet {
-      if previewingInput { previewingInput = false }
+      if previewingVoice { previewingVoice = false }
       stage()
     }
   }
-  @Published var focus = UUID()
   @Published var accessNeeded = false { didSet { stage() } }
   @Published var permissions = AccessState.live
   var history: [String] = []
   var previous: Profile?
   var inFlight: [String] = []
   var hide: () -> Void = {}
-  var resign: () -> Void = {}
   var arrive: () async -> Void = {}
   var marker: (CGPoint?, String) -> Void = { _, _ in }
-  var settings: () -> Void = {}
   var work: Task<Void, Never>?
   var preferredBrowser: String?
   @Published var lastRequest = ""
   @Published var strictReview = UserDefaults.standard.bool(forKey: "strictReview") {
     didSet { UserDefaults.standard.set(strictReview, forKey: "strictReview") }
-  }
-  func editLast() {
-    stop()
-    draft = lastRequest
-    typeMode()
   }
   var authorization: CheckedContinuation<Bool, Never>?
   var busy: Bool { !status.isEmpty }
@@ -145,11 +146,6 @@ import SwiftUI
     if screenSetup { value += 166 } else if accessNeeded { value += 191 }
     if !review.isEmpty { value += 146 } else { value += 48 }
     return value
-  }
-  func typeMode() {
-    mute()
-    expanded = true
-    focus = UUID()
   }
   var pause: ListeningPause?
   var present: (DesktopMessage.Kind, String) -> Void = { _, _ in }
@@ -236,8 +232,7 @@ import SwiftUI
     }
     guard !QuickCommand.incomplete(command) else {
       preview.cancel()
-      draft = command
-      answer = "The request sounds unfinished. Click the microphone to retry or edit the draft."
+      answer = "The request sounds unfinished. Click the microphone and try again."
       failed = true
       return
     }
@@ -247,7 +242,6 @@ import SwiftUI
     review = ""
     authorization?.resume(returning: ok)
     authorization = nil
-    resign()
   }
   func takeOver() {
     guard busy, review.isEmpty, !listening, !finishingSpeech else { return }
@@ -312,7 +306,6 @@ import SwiftUI
     failed = false
     blockedByAccess = false
     screenSetup = false
-    if !dictated { draft = "" }
     answer = ""
     accessNeeded = false
     expanded = false

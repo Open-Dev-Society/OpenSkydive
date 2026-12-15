@@ -75,7 +75,10 @@ final class Voice {
     }
     guard
       let recognizer = options.first(where: { $0.isAvailable && $0.supportsOnDeviceRecognition })
-    else { throw Problem("On-device speech is unavailable. Enable Dictation or use typing.") }
+    else {
+      throw Problem(
+        "On-device speech is unavailable. Enable Dictation and download a supported language.")
+    }
     self.recognizer = recognizer
     let names = (try? FileManager.default.contentsOfDirectory(atPath: "/Applications")) ?? []
     hints = Array(

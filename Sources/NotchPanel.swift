@@ -8,17 +8,8 @@ final class NotchPanel: NSPanel {
   override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
     frameRect
   }
-  override var canBecomeKey: Bool { true }
+  override var canBecomeKey: Bool { false }
   override var canBecomeMain: Bool { false }
-  override func performKeyEquivalent(with event: NSEvent) -> Bool {
-    if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
-      let key = event.charactersIgnoringModifiers,
-      let action = ["a": "selectAll:", "c": "copy:", "v": "paste:", "x": "cut:", "z": "undo:"][key]
-    {
-      return NSApp.sendAction(NSSelectorFromString(action), to: nil, from: nil)
-    }
-    return super.performKeyEquivalent(with: event)
-  }
   private var geometry: NotchGeometry?
   private weak var session: Session?
   private var shrink: Task<Void, Never>?
@@ -38,20 +29,25 @@ final class NotchPanel: NSPanel {
     backgroundColor = .clear
     isOpaque = false
     hasShadow = false
-    level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
-    collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+    // Full-screen apps can reveal the system menu strip over ordinary status panels.
+    level = .popUpMenu
+    collectionBehavior = [
+      .canJoinAllSpaces, .canJoinAllApplications, .fullScreenAuxiliary,
+      .stationary, .ignoresCycle,
+    ]
     hidesOnDeactivate = false
     isReleasedWhenClosed = false
     isFloatingPanel = true
     session.stage = { [weak self] in self?.layoutNotch() }
-    session.resign = { [weak self] in self?.resignKey() }
     mount(screen)
+    NSWorkspace.shared.notificationCenter.addObserver(
+      self, selector: #selector(spaceChanged), name: NSWorkspace.activeSpaceDidChangeNotification,
+      object: nil)
     // Tracking areas sometimes miss the menu strip, especially after switching Spaces.
     // Observe position only. Hover must never activate the app or take keyboard focus.
-    let timer = Timer(timeInterval: 0.12, repeats: true) { [weak self] _ in
+    let timer = Timer(timeInterval: 0.075, repeats: true) { [weak self] _ in
       MainActor.assumeIsolated {
-        guard let self, self.isVisible else { return }
-        self.trackPointer()
+        self?.trackPointer()
       }
     }
     timer.tolerance = 0.025
@@ -78,7 +74,6 @@ final class NotchPanel: NSPanel {
   func layoutNotch() {
     guard let session, let geometry else { return }
     let next = geometry.frame(bodyHeight: session.bodyHeight)
-    if session.compact && isKeyWindow { resignKey() }
     if session.active { transition?.cancel() }
     shrink?.cancel()
     guard frame != next else { return }
@@ -96,9 +91,33 @@ final class NotchPanel: NSPanel {
     }
   }
 
+  @objc private func spaceChanged() {
+    pointerInside = false
+    dismissed = false
+    if session?.previewingVoice == true { session?.previewingVoice = false }
+    layoutNotch()
+    orderFrontRegardless()
+    trackPointer()
+  }
+
   private func trackPointer() {
+    let point = NSEvent.mouseLocation
+    if session?.compact == true, session?.active == false,
+      let screen = NSScreen.screens.first(where: {
+        abs($0.frame.maxY - point.y) <= 36 && point.x >= $0.frame.minX && point.x < $0.frame.maxX
+      })
+    {
+      let strip = NotchGeometry(screen: screen).frame
+      if strip != geometry?.frame, strip.insetBy(dx: -1, dy: -1).contains(point) {
+        pointerInside = false
+        mount(screen)
+      }
+    }
     let hitArea = session?.compact == true ? geometry?.frame ?? frame : frame
-    let inside = hitArea.contains(NSEvent.mouseLocation)
+    // maxY itself is excluded by CGRect.contains, but a pointer pushed to the
+    // top edge on a full-screen Space can have exactly that coordinate.
+    let inside = hitArea.insetBy(dx: -1, dy: -1).contains(point)
+    if inside && (!isVisible || !isOnActiveSpace) { orderFrontRegardless() }
     guard inside != pointerInside else { return }
     pointerInside = inside
     hover(inside)
@@ -128,11 +147,10 @@ final class NotchPanel: NSPanel {
         } else if session.voiceRow {
           session.stop()
         } else {
-          openInput()
+          openVoice()
         }
         return
       }
-      if session.previewingInput { session.expanded = true }
     }
     super.sendEvent(event)
   }
@@ -141,34 +159,27 @@ final class NotchPanel: NSPanel {
     transition?.cancel()
     if !entered { dismissed = false }
     transition = Task { [weak self] in
-      try? await Task.sleep(for: .milliseconds(entered ? 65 : 120))
+      try? await Task.sleep(for: .milliseconds(entered ? 50 : 120))
       guard !Task.isCancelled, let self, let session = self.session else { return }
       if entered {
         guard !self.dismissed, session.compact, !session.active else { return }
-        session.previewingInput = true
-      } else if !self.isKeyWindow && session.previewingInput {
-        session.previewingInput = false
+        self.orderFrontRegardless()
+        session.previewingVoice = true
+      } else if session.previewingVoice {
+        session.previewingVoice = false
       }
     }
   }
-  override func resignKey() {
-    super.resignKey()
-    if let session, session.expanded && !frame.contains(NSEvent.mouseLocation) {
-      session.expanded = false
-    }
-  }
-  func openInput() {
+  func openVoice() {
     guard let session, !session.listening && !session.finishingSpeech else { return }
     transition?.cancel()
     session.expanded = true
-    makeKeyAndOrderFront(nil)
-    session.focus = UUID()
+    orderFrontRegardless()
   }
   func collapse() {
     transition?.cancel()
     dismissed = frame.contains(NSEvent.mouseLocation)
     pointerInside = dismissed
-    resignKey()
     session?.expanded = false
   }
 }

@@ -48,7 +48,7 @@ import SwiftUI
     panel = NotchPanel(session: session, screen: notchScreen)
     session.present = { [weak self] kind, text in self?.message.show(kind, text: text) }
     session.dismissMessage = { [weak self] in self?.message.hide() }
-    session.showReply = { [weak self] in
+    session.showVoice = { [weak self] in
       guard let self else { return }
       self.show()
     }
@@ -56,7 +56,6 @@ import SwiftUI
     feedback.attach(session)
     session.arrive = { [weak self] in await self?.feedback.arrive() }
     session.marker = { [weak self] p, name in self?.feedback.mark(p, name) }
-    session.settings = { [weak self] in self?.settings() }
     item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     item.button?.image = NSImage(
       systemSymbolName: "cursorarrow.rays", accessibilityDescription: "OpenSkydive")
@@ -170,13 +169,13 @@ import SwiftUI
       return row
     }
     _ = add(
-      (session.compact ? "Type a request    " : "Collapse notch    ") + shortcut, #selector(toggle))
+      (session.compact ? "Show microphone    " : "Collapse notch    ") + shortcut, #selector(toggle)
+    )
     _ = add(session.listening ? "Finish speaking" : "Start listening", #selector(microphone))
     if !session.answer.isEmpty {
       _ = add("Show last answer", #selector(showLast))
       _ = add("Read aloud", #selector(speakLast))
     }
-    if !session.lastRequest.isEmpty { _ = add("Edit last request", #selector(editRequest)) }
     if session.cards.displayed > 0 { _ = add("Clear annotations", #selector(clearMarks)) }
     let keyMenu = NSMenu()
     for (title, _, _) in inputShortcuts {
@@ -185,7 +184,7 @@ import SwiftUI
       row.target = self
       row.state = title == shortcut ? .on : .off
     }
-    menu.addItem(withTitle: "Typing shortcut", action: nil, keyEquivalent: "").submenu = keyMenu
+    menu.addItem(withTitle: "Notch shortcut", action: nil, keyEquivalent: "").submenu = keyMenu
     if session.active { _ = add("Stop    Esc Esc", #selector(stop)) }
     let replyMenu = NSMenu()
     for mode in SpeechMode.allCases {
@@ -203,7 +202,6 @@ import SwiftUI
       row.state = CursorSpeed.current == option ? .on : .off
     }
     menu.addItem(withTitle: "Cursor speed", action: nil, keyEquivalent: "").submenu = pace
-    _ = add("Reset cursor position", #selector(resetCursor))
     _ = add("New conversation", #selector(clear))
     _ = add("Share Window…", #selector(share))
     _ = add("Open connected Vivaldi window", #selector(webOpen))
@@ -285,7 +283,6 @@ import SwiftUI
     session.lastRequest = ""
     session.stop()
     session.history = []
-    session.draft = ""
     show()
   }
   @objc func settings() {
@@ -308,13 +305,11 @@ import SwiftUI
   @objc func prefsClosed() { NSApp.deactivate() }
   @objc func layout() {
     panel.mount(notchScreen)
-    feedback.reposition()
   }
-  @objc func resetCursor() { feedback.reposition(reset: true) }
-  func show() { panel.openInput() }
+  func show() { panel.openVoice() }
   func hide() { panel.collapse() }
   @objc func toggle() {
-    if session.compact || !panel.isKeyWindow { show() } else { hide() }
+    if session.expanded { hide() } else { show() }
   }
   @objc func stop() {
     session.stop()
@@ -323,10 +318,6 @@ import SwiftUI
   @objc func microphone() { session.toggleMicrophone() }
   @objc func showLast() { message.show(session.failed ? .error : .answer, text: session.answer) }
   @objc func speakLast() { session.readReply() }
-  @objc func editRequest() {
-    session.editLast()
-    show()
-  }
   @objc func clearMarks() {
     session.cards.clear()
     message.hide()
@@ -372,7 +363,7 @@ import SwiftUI
       UserDefaults.standard.set(shortcut, forKey: "inputShortcut")
     } else {
       session.answer =
-        "That shortcut is already in use. Choose another typing shortcut in the menu."
+        "That shortcut is already in use. Choose another notch shortcut in the menu."
       session.failed = true
     }
   }
@@ -403,7 +394,7 @@ import SwiftUI
     }
     NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
       guard let self,
-        self.session.active || self.panel.isKeyWindow || self.message.visible
+        self.session.active || !self.session.compact || self.message.visible
           || self.session.cards.displayed > 0
       else { return e }
       if e.keyCode == 53 {
@@ -416,7 +407,8 @@ import SwiftUI
       if e.keyCode == 53 {
         DispatchQueue.main.async {
           if let self,
-            self.session.active || self.message.visible || self.session.cards.displayed > 0
+            self.session.active || !self.session.compact || self.message.visible
+              || self.session.cards.displayed > 0
           {
             self.handleEsc(e)
           }

@@ -44,11 +44,7 @@ import SwiftUI
     }
     snapshot("idle")
     s.expanded = true
-    snapshot("typing")
-    s.answer = "I found the Play button in the first result."
-    s.lastRequest = "Show me Play in the first row"
-    snapshot("answer")
-    s.answer = ""
+    snapshot("voice")
     s.expanded = false
     s.listening = true
     s.microphoneReady = true

@@ -42,7 +42,8 @@ final class WindowShare: NSObject, SCContentSharingPickerObserver {
         session.attachment = Attachment(image: image, name: name, lines: lines)
         session.answer = ""
         session.accessNeeded = false
-        session.typeMode()
+        session.mute()
+        session.showVoice()
       } catch { session.answer = "Window capture failed. " + error.localizedDescription }
     }
   }
