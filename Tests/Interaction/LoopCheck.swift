@@ -9,6 +9,10 @@ import AppKit
   }
   @MainActor static func run() async throws {
     _ = NSApplication.shared
+    if CommandLine.arguments.contains("--web-typing") {
+      try await checkWebTyping()
+      return
+    }
     if CommandLine.arguments.contains("--notch-only") {
       try await checkListening()
       return
@@ -20,6 +24,58 @@ import AppKit
     try await check(url, direct: false)
     try await check(url, direct: true)
   }
+  // Deliver both halves of the click through the real panel. A direct openInput()
+  // call cannot catch the old hover-then-click toggle race.
+  @MainActor static func clickHeader(_ panel: NotchPanel, screen: NSScreen, right: Bool) throws {
+    let geometry = NotchGeometry(screen: screen)
+    let dx = (geometry.frame.width - geometry.wing) / 2
+    let point = CGPoint(
+      x: panel.frame.width / 2 + (right ? dx : -dx),
+      y: panel.frame.height - geometry.frame.height / 2)
+    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+      guard
+        let event = NSEvent.mouseEvent(
+          with: type, location: point, modifierFlags: [],
+          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
+          context: nil, eventNumber: 1, clickCount: 1, pressure: 1)
+      else { throw Problem("Could not create panel click") }
+      panel.sendEvent(event)
+    }
+  }
+
+  @MainActor static func enter(
+    _ command: String, panel: NotchPanel, session: Session,
+    screen: NSScreen
+  ) async throws {
+    guard let fixture = NSWorkspace.shared.frontmostApplication,
+      fixture.bundleIdentifier == "org.opendevsociety.interaction-test"
+    else { throw Problem("Test form lost focus before " + command) }
+    panel.hover(true)
+    try await Task.sleep(for: .milliseconds(180))
+    try clickHeader(panel, screen: screen, right: true)
+    try await Task.sleep(for: .milliseconds(160))
+    guard panel.isKeyWindow, let editor = panel.firstResponder as? NSTextView else {
+      throw Problem(
+        "No keyboard focus after clicking the preview. Status: " + session.status + ", key: "
+          + String(panel.isKeyWindow))
+    }
+    editor.insertText(command, replacementRange: editor.selectedRange())
+    guard
+      let event = NSEvent.keyEvent(
+        with: .keyDown, location: .zero, modifierFlags: [],
+        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
+        context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false,
+        keyCode: 36)
+    else { throw Problem("Could not create Return") }
+    guard fixture.isActive else { throw Problem("Test form lost focus during " + command) }
+    panel.sendEvent(event)
+    try await Task.sleep(for: .milliseconds(60))
+    await session.work?.value
+    guard session.lastRequest == command, !session.failed, !panel.isKeyWindow else {
+      throw Problem("Panel submission failed for " + command + ": " + session.answer)
+    }
+  }
+
   // Exercise the actual utility windows without recording audio or typing into another app.
   @MainActor static func checkListening() async throws {
     let session = Session()
@@ -39,12 +95,26 @@ import AppKit
     panel.hover(false)
     try await Task.sleep(for: .milliseconds(340))
     guard panel.frame == compact else { throw Problem("Collapse") }
-    panel.openInput()
+    session.hide = { [weak panel] in panel?.collapse() }
+    session.showReply = { [weak panel] in panel?.openInput() }
+    panel.hover(true)
+    try await Task.sleep(for: .milliseconds(200))
+    try clickHeader(panel, screen: screen, right: true)
     try await Task.sleep(for: .milliseconds(240))
     guard panel.isKeyWindow, panel.firstResponder is NSTextView, !session.listening else {
       throw Problem("Keyboard focus: " + String(describing: panel.firstResponder))
     }
+    try clickHeader(panel, screen: screen, right: true)
+    guard session.compact else { throw Problem("Second click did not collapse input") }
+    try clickHeader(panel, screen: screen, right: false)
+    try await Task.sleep(for: .milliseconds(180))
+    guard panel.firstResponder is NSTextView else { throw Problem("Logo did not focus input") }
     panel.collapse()
+    session.speechError("Example failure")
+    guard !session.compact, !panel.isKeyWindow, panel.frame.height > compact.height else {
+      throw Problem("Failure hidden or took keyboard focus")
+    }
+    session.stop()
     session.listening = true
     session.hear("Switch my tab", final: false)
     try await Task.sleep(for: .milliseconds(830))
@@ -88,6 +158,42 @@ import AppKit
     }
     guard p.isActive else { throw Problem("Test interrupted before input.") }
     if direct {
+      try await enter("Annotate this screen", panel: panel, session: session, screen: screen)
+      try await Task.sleep(for: .milliseconds(400))
+      let labels = NSApp.windows.filter { $0.isVisible && $0.contentView is GuideMark }
+      guard p.isActive else { throw Problem("The temporary form lost focus after annotation") }
+      guard labels.count >= 2, labels.allSatisfy({ $0.ignoresMouseEvents }) else {
+        throw Problem("Not enough click-through labels on the active form")
+      }
+      print("Verified typed Annotate this screen through the notch:", labels.count, "arrows")
+      guard let index = session.cards.numbered.firstIndex(where: { $0.name == "next song" }) else {
+        throw Problem("Expected a label for Next song")
+      }
+      try await enter(
+        "Click number " + String(index + 1), panel: panel, session: session, screen: screen)
+      let advanced = try await Native.tree(p.processIdentifier)
+      guard advanced.contains(where: { $0.label.contains("Track advanced") }) else {
+        throw Problem("The numbered control didn’t respond")
+      }
+      markers.removeAll()
+      for command in [
+        "Circle the Play button in red", "Draw a blue arrow to the Play button",
+        "Write Start here at the top left in yellow on black",
+      ] {
+        try await enter(command, panel: panel, session: session, screen: screen)
+        guard p.isActive,
+          NSApp.windows.contains(where: {
+            $0.isVisible && $0.ignoresMouseEvents && $0.contentView is InkView
+          })
+        else { throw Problem("No ink for " + command) }
+      }
+      print("Verified numbered click by readback, circle, arrow and positioned text")
+      try await enter("Clear annotations", panel: panel, session: session, screen: screen)
+      guard session.cards.displayed == 0 else { throw Problem("Annotations stayed on screen") }
+      try await enter(
+        "Put a note on screen saying Review this later", panel: panel,
+        session: session, screen: screen)
+      guard session.cards.displayed == 1 && p.isActive else { throw Problem("Note missing") }
       _ = try await session.run("Label the Play button with Start here", profile: profile)
       guard session.cards.displayed == 2, p.isActive else {
         throw Problem("Card or highlight missing, or focus stolen")
@@ -102,10 +208,16 @@ import AppKit
         "Verified nonactivating card, highlight, dismissal and two model cards in live application")
     }
     let start = ProcessInfo.processInfo.systemUptime
-    let result = try await session.run(
-      direct
-        ? "Type Input check 25 then click on the Play button"
-        : "Enter Input check 25 in Search and click Play", profile: profile)
+    let result: String
+    if direct {
+      try await enter(
+        "Type Input check 25 then click on the Play button", panel: panel,
+        session: session, screen: screen)
+      result = session.answer
+    } else {
+      result = try await session.run(
+        "Enter Input check 25 in Search and click Play", profile: profile)
+    }
     let elapsed = Int((ProcessInfo.processInfo.systemUptime - start) * 1000)
     let actual = panel.frame
     guard actual == NotchGeometry(screen: screen).frame else {
@@ -163,7 +275,7 @@ import AppKit
       }
       print("Verified Unicode keyboard fallback with read-back")
       guard p.isActive else { throw Problem("Test interrupted before scrolling.") }
-      _ = try await session.run("Scroll", profile: profile)
+      try await enter("Scroll", panel: panel, session: session, screen: screen)
       session.status = ""
       try await Task.sleep(for: .milliseconds(150))
       let scrolled = try await Native.tree(p.processIdentifier)

@@ -1,5 +1,21 @@
 import SwiftUI
 
+enum CursorSpeed: String, CaseIterable {
+  case slow = "Slow"
+  case normal = "Normal"
+  case fast = "Fast"
+  static var current: Self {
+    Self(rawValue: UserDefaults.standard.string(forKey: "cursorSpeed") ?? "") ?? .normal
+  }
+  var factor: Double {
+    switch self {
+    case .slow: return 2.2
+    case .normal: return 1
+    case .fast: return 0.35
+    }
+  }
+}
+
 enum Motion {
   static func arc(from: CGPoint, to: CGPoint, fraction: Double) -> CGPoint {
     let t = min(1, max(0, fraction))
@@ -99,7 +115,7 @@ struct Island: View {
       Button {
         if session.active {
           session.stop()
-        } else if session.compact {
+        } else if session.compact || session.previewingInput {
           session.showReply()
         } else {
           session.hide()
@@ -107,9 +123,12 @@ struct Island: View {
       } label: {
         Group {
           if !session.active {
-            Image(systemName: session.compact ? "chevron.down" : "chevron.up")
-              .font(.system(size: 11, weight: .semibold)).foregroundStyle(
-                .white.opacity(hovering ? 1 : 0.66))
+            Image(
+              systemName: (session.compact || session.previewingInput)
+                ? "chevron.down" : "chevron.up"
+            )
+            .font(.system(size: 11, weight: .semibold)).foregroundStyle(
+              .white.opacity(hovering ? 1 : 0.66))
           } else if session.listening && !hovering {
             HStack(spacing: 2) {
               ForEach(0..<5, id: \.self) { column in
@@ -139,7 +158,9 @@ struct Island: View {
         }
         .offset(x: -2).frame(width: geometry.wing, height: height).contentShape(Rectangle())
       }.buttonStyle(.plain).accessibilityLabel(
-        session.active ? "Stop task" : session.compact ? "Expand input" : "Collapse input"
+        session.active
+          ? "Stop task"
+          : (session.compact || session.previewingInput) ? "Expand input" : "Collapse input"
       )
       .onHover { hovering = $0 }
     }.frame(width: geometry.frame.width, height: height)
@@ -237,7 +258,8 @@ private final class OverlayPanel: NSPanel {
     ).frame
     let start = tip ?? CGPoint(x: origin.midX, y: base - origin.minY)
     let length = hypot(point.x - start.x, point.y - start.y)
-    let duration = reduced || length < 3 ? 0 : min(0.22, 0.095 + length / 8800)
+    let duration =
+      reduced || length < 3 ? 0 : min(0.22, 0.095 + length / 8800) * CursorSpeed.current.factor
     let host = NSHostingView(rootView: PointView(name: label, flip: flip, up: up))
     host.sizingOptions = []
     cursor.contentView = host

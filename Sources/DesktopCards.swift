@@ -2,16 +2,27 @@ import SwiftUI
 
 enum CardRequest {
   case clear
+  case guide
+  case ink(InkRequest, String)
   case note(String)
   case label(String, String)
   case explain(String)
   init?(_ query: String) {
     let text = Intent.clean(query)
     if Intent.group(
-      text, #"^(?:clear|hide|dismiss|remove) (?:the |all )?(?:cards|annotations|overlays|labels)$"#)
+      text,
+      #"^(?:clear|hide|dismiss|remove) (?:the |all )?(?:cards|annotations|overlays|labels|arrows|guide|drawings|marks|ink|notes)$"#
+    )
       != nil
     {
       self = .clear
+    } else if Intent.group(
+      text,
+      #"^(?:annotate|label|mark up|walk me through|show me around) (?:this|the|my) (?:screen|window|interface|page|app)(?: with (?:numbered )?(?:arrows|labels))?$"#
+    ) != nil {
+      self = .guide
+    } else if let ink = InkRequest(query) {
+      self = .ink(ink, text)
     } else if let args = Intent.group(
       query,
       #"^(?:please )?(?:write|put|show|add|place) (?:a )?(?:note|card)(?: on (?:my |the )?(?:screen|desktop))?(?: saying| that says| reading|:)\s+(.+)$"#
@@ -36,6 +47,7 @@ enum CardRequest {
 struct CardContent {
   let anchor: Control?
   let text: String
+  var ink: ScreenInk? = nil
 
   static func decode(_ step: Step, items: [Control]) throws -> [Self] {
     guard step.kind == .answer else {
@@ -79,12 +91,49 @@ private struct CardView: View {
 @MainActor final class DesktopCards {
   private var panels = [NSPanel]()
   private var timer: Task<Void, Never>?
+  private(set) var numbered = [Control]()
+  private(set) var guideWindow: AXUIElement?
+  private var closePanel: NSPanel?
   var displayed: Int { panels.filter(\.isVisible).count }
   func clear() {
     timer?.cancel()
     timer = nil
     panels.forEach { $0.orderOut(nil) }
     panels.removeAll()
+    numbered.removeAll()
+    guideWindow = nil
+    closePanel?.orderOut(nil)
+    closePanel = nil
+  }
+
+  // Only the small close target intercepts input. The actual drawing stays click-through.
+  private func updateCloseButton() {
+    let pointer = NSEvent.mouseLocation
+    if let closePanel, closePanel.isVisible,
+      closePanel.frame.insetBy(dx: -4, dy: -4).contains(pointer)
+    {
+      return
+    }
+    guard let panel = panels.last(where: { $0.frame.contains(pointer) }) else {
+      closePanel?.orderOut(nil)
+      return
+    }
+    let close = closePanel ?? Feedback.overlay(interactive: true)
+    if closePanel == nil {
+      let view = NSHostingView(
+        rootView: Button { [weak self] in
+          self?.clear()
+        } label: {
+          Image(systemName: "xmark.circle.fill").font(.system(size: 20))
+            .symbolRenderingMode(.palette).foregroundStyle(.white, .black)
+        }.buttonStyle(.plain).accessibilityLabel("Clear annotations"))
+      view.sizingOptions = []
+      close.contentView = view
+      closePanel = close
+    }
+    let r = (panel.contentView as? GuideMark)?.labelRect ?? panel.frame
+    close.setFrame(CGRect(x: r.minX - 5, y: r.maxY - 20, width: 24, height: 24), display: true)
+    close.orderFrontRegardless()
   }
 
   // AX and Quartz count y downwards from the top of the primary display.
@@ -118,7 +167,11 @@ private struct CardView: View {
     return nil
   }
 
-  func show(_ notes: [CardContent], app: NSRunningApplication, window: AXUIElement?) throws {
+  @discardableResult
+  func show(
+    _ notes: [CardContent], app: NSRunningApplication, window: AXUIElement?,
+    guide: Bool = false
+  ) throws -> Int {
     clear()
     guard let primary = NSScreen.screens.first else { throw Problem("No display available.") }
     let pid = app.processIdentifier
@@ -126,6 +179,12 @@ private struct CardView: View {
     let initial = window.flatMap { Native.frame($0) }
     var frames = [CGRect]()
     var anchors = [(AXUIElement, CGRect)]()
+    let occupied =
+      guide
+      ? notes.compactMap { note -> CGRect? in
+        guard let p = note.anchor?.point else { return nil }
+        return CGRect(x: p.x - 16, y: top - p.y - 12, width: 32, height: 24)
+      } : []
     for note in notes {
       let c = note.anchor
       let point = c?.point.map { CGRect(x: $0.x - 6, y: $0.y - 6, width: 12, height: 12) }
@@ -140,6 +199,32 @@ private struct CardView: View {
         rect
         ?? CGRect(
           x: min(owner.maxX, area.maxX) - 1, y: min(owner.maxY, area.maxY) - 1, width: 1, height: 1)
+      if let ink = note.ink {
+        guard let mark = InkView(ink, target: rect, owner: owner, area: area) else { continue }
+        let panel = Feedback.overlay()
+        panel.setFrame(mark.region, display: true)
+        panel.contentView = mark
+        panels.append(panel)
+        frames.append(mark.region)
+        if let el = c?.native, let bounds = c?.bounds { anchors.append((el, bounds)) }
+        continue
+      }
+      if guide, let rect, let c {
+        guard
+          let mark = GuideMark(
+            note.text, number: frames.count + 1,
+            target: rect.intersection(screen.frame), area: area, avoiding: frames + occupied)
+        else { continue }
+        let panel = Feedback.overlay()
+        panel.setFrame(mark.region, display: true)
+        panel.contentView = mark
+        panels.append(panel)
+        frames.append(mark.labelRect)
+        numbered.append(c)
+        guideWindow = window
+        if let el = c.native, let bounds = c.bounds { anchors.append((el, bounds)) }
+        continue
+      }
       let title = c.map { String($0.label.prefix(60)) } ?? app.localizedName ?? "Note"
       let view = NSHostingView(
         rootView: CardView(heading: "OpenSkydive · " + title, message: note.text))
@@ -164,17 +249,26 @@ private struct CardView: View {
       panel.setFrame(frame, display: true)
       panels.append(panel)
     }
-    guard !panels.isEmpty, app.isActive, window == nil || Native.window(pid) == window,
+    guard !panels.isEmpty else {
+      throw Problem("I couldn’t place labels on visible controls in this window.")
+    }
+    guard app.isActive, window == nil || Native.window(pid) == window,
       anchors.allSatisfy({ Native.frame($0.0) == $0.1 })
     else {
       clear()
       throw Problem("The window changed before I could place the cards.")
     }
+    // Render captions last so paths cannot cover their text.
+    panels =
+      panels.filter { ($0.contentView as? InkView)?.ink.tool != .text }
+      + panels.filter { ($0.contentView as? InkView)?.ink.tool == .text }
     panels.forEach { $0.orderFrontRegardless() }
     timer = Task { [weak self] in
-      for _ in 0..<100 {
-        try? await Task.sleep(for: .milliseconds(300))
+      for tick in 0..<300 {
+        try? await Task.sleep(for: .milliseconds(100))
         guard !Task.isCancelled else { return }
+        self?.updateCloseButton()
+        if tick % 3 != 0 { continue }
         if !app.isActive || (window != nil && Native.window(pid) != window)
           || window.flatMap({ Native.frame($0) }) != initial
           || !anchors.allSatisfy({ Native.frame($0.0) == $0.1 })
@@ -184,6 +278,7 @@ private struct CardView: View {
       }
       self?.clear()
     }
+    return frames.count
   }
 }
 
@@ -197,19 +292,70 @@ extension Session {
     let pid = app.processIdentifier
     let window = AXIsProcessTrusted() ? Native.window(pid) : nil
     let notes: [CardContent]
-    if case .note(let text) = request {
+    var guide = false
+    if case .ink(.literal(let mark), _) = request {
+      notes = [CardContent(anchor: nil, text: mark.text, ink: mark)]
+    } else if case .note(let text) = request {
       notes = [CardContent(anchor: nil, text: String(text.prefix(320)))]
     } else {
-      var items = window == nil ? [] : try await Native.tree(pid)
-      if readWindowText && CGPreflightScreenCaptureAccess()
-        && !WindowInput.usable(items, app: app.localizedName ?? "")
-      {
-        items += try await Desktop.windowText(pid: pid)
+      let priorStatus = status
+      defer { if !Task.isCancelled { status = priorStatus } }
+      status = "Reading " + (app.localizedName ?? "window")
+      var items = [Control]()
+      if let window {
+        if let prepared = await preview.take(window), !prepared.isEmpty {
+          items = prepared
+        } else {
+          items = try await Native.tree(pid)
+        }
+      }
+      var needsText = !WindowInput.usable(items, app: app.localizedName ?? "")
+      switch request {
+      case .guide:
+        guide = true
+        needsText = ScreenGuide.targets(items).count < 2
+      case .label(let name, _), .ink(.anchored(_, let name, _), _):
+        needsText = !items.contains { $0.visible != false && $0.name == name.lowercased() }
+      default: break
+      }
+      if needsText && readWindowText && CGPreflightScreenCaptureAccess() {
+        do {
+          let text = try await Desktop.windowText(pid: pid, matching: window.flatMap(Native.frame))
+          items += text
+        } catch {
+          try Task.checkCancellation()
+          if items.isEmpty { throw error }
+        }
       }
       guard app.isActive, window == nil || Native.window(pid) == window else {
         throw Problem("The window changed.")
       }
       switch request {
+      case .guide:
+        notes = ScreenGuide.targets(items)
+        guard !notes.isEmpty else {
+          let hint =
+            readWindowText && CGPreflightScreenCaptureAccess()
+            ? "Bring a window with visible text or controls to the front."
+            : "Check Read active window text and Screen Recording in the OpenSkydive menu."
+          throw Problem(
+            "I found no visible labels in " + (app.localizedName ?? "this app") + ". " + hint)
+        }
+      case .ink(let command, let query):
+        items.removeAll { $0.visible == false }
+        if case .anchored(let tool, let name, let color) = command,
+          let step = try RowRequest("show me " + name)?.resolve(items)
+            ?? QuickCommand.match("show me " + name, in: items),
+          let item = try? step.control(in: items), item.point != nil
+        {
+          notes = [CardContent(anchor: item, text: "", ink: ScreenInk(tool: tool, color: color))]
+        } else {
+          status = "Planning drawing"
+          let step = try await Planner.next(
+            query: query, history: [], app: app.localizedName ?? "",
+            controls: items, profile: profile, drawing: true)
+          notes = try ScreenInk.decode(step, items: items)
+        }
       case .label(let name, let message):
         guard
           let step = try RowRequest("show me " + name)?.resolve(items)
@@ -227,7 +373,9 @@ extension Session {
       }
     }
     try Task.checkCancellation()
-    try cards.show(notes, app: app, window: window)
-    return "Showing " + (notes.count == 1 ? "a card." : "\(notes.count) cards.")
+    let count = try cards.show(notes, app: app, window: window, guide: guide)
+    if case .ink = request { return "Drawing displayed." }
+    if guide { return count == 1 ? "Marked one item." : "Marked \(count) items." }
+    return "Showing " + (count == 1 ? "a card." : "\(count) cards.")
   }
 }

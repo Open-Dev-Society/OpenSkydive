@@ -10,7 +10,11 @@ import SwiftUI
   var hotKey: EventHotKeyRef?
   var pushKey: EventHotKeyRef?
   var held = false
-  var shortcut = "⌃Space"
+  var shortcut = ""
+  let inputShortcuts: [(String, Int, Int)] = [
+    ("⌃Space", kVK_Space, controlKey), ("⌃⌥Space", kVK_Space, controlKey | optionKey),
+    ("⌃⌥S", kVK_ANSI_S, controlKey | optionKey),
+  ]
   var lastEsc: TimeInterval = 0
   var notchScreen: NSScreen {
     NSScreen.screens.first { $0.auxiliaryTopLeftArea != nil && $0.auxiliaryTopRightArea != nil }
@@ -44,11 +48,8 @@ import SwiftUI
     }
     panel = NotchPanel(session: session, screen: notchScreen)
     session.showReply = { [weak self] in
-      guard let self, !self.session.busy else { return }
+      guard let self else { return }
       self.show()
-      if self.session.blockedByAccess && !self.session.permissions.ready {
-        self.session.openAccess()
-      }
     }
     session.hide = { [weak self] in self?.hide() }
     session.arrive = { [weak self] in await self?.feedback.arrive() }
@@ -61,6 +62,20 @@ import SwiftUI
     menu.delegate = self
     item.menu = menu
     setupKeys()
+    // Observe only the event kind and source. Never collect keys or pointer paths.
+    NSEvent.addGlobalMonitorForEvents(matching: [
+      .keyDown, .leftMouseDown, .rightMouseDown, .leftMouseDragged,
+    ]) { [weak self] event in
+      if event.type == .keyDown, event.modifierFlags.contains(.control),
+        [UInt16(kVK_Space), UInt16(kVK_ANSI_D), UInt16(kVK_ANSI_S)].contains(event.keyCode)
+      {
+        return
+      }
+      guard let source = event.cgEvent?.getIntegerValueField(.eventSourceUnixProcessID),
+        source != Int64(getpid()), event.type != .keyDown || event.keyCode != 53
+      else { return }
+      Task { @MainActor in self?.session.takeOver() }
+    }
     Task(priority: .utility) { await InteractionModel.shared.warmUp() }
     refreshAccess()
     session.checkHelper()
@@ -158,6 +173,14 @@ import SwiftUI
       withTitle: session.dictationKey.isEmpty
         ? "Dictation shortcut unavailable" : "Hold " + session.dictationKey + " to dictate",
       action: nil, keyEquivalent: "")
+    let keyMenu = NSMenu()
+    for (title, _, _) in inputShortcuts {
+      let row = keyMenu.addItem(
+        withTitle: title, action: #selector(changeInputShortcut(_:)), keyEquivalent: "")
+      row.target = self
+      row.state = title == shortcut ? .on : .off
+    }
+    menu.addItem(withTitle: "Typing shortcut", action: nil, keyEquivalent: "").submenu = keyMenu
     if session.active { _ = add("Stop    Esc Esc", #selector(stop)) }
     let replyMenu = NSMenu()
     for mode in SpeechMode.allCases {
@@ -167,6 +190,14 @@ import SwiftUI
       row.state = session.speechMode == mode ? .on : .off
     }
     menu.addItem(withTitle: "Spoken replies", action: nil, keyEquivalent: "").submenu = replyMenu
+    let pace = NSMenu()
+    for option in CursorSpeed.allCases {
+      let row = pace.addItem(
+        withTitle: option.rawValue, action: #selector(setPace(_:)), keyEquivalent: "")
+      row.target = self
+      row.state = CursorSpeed.current == option ? .on : .off
+    }
+    menu.addItem(withTitle: "Cursor speed", action: nil, keyEquivalent: "").submenu = pace
     _ = add("New conversation", #selector(clear))
     _ = add("Share Window…", #selector(share))
     _ = add("Open connected Vivaldi window", #selector(webOpen))
@@ -190,6 +221,11 @@ import SwiftUI
     _ = add("Show in Finder", #selector(reveal))
     menu.addItem(.separator())
     _ = add("Quit OpenSkydive", #selector(quit))
+  }
+  @objc func setPace(_ sender: NSMenuItem) {
+    if let pace = CursorSpeed(rawValue: sender.title) {
+      UserDefaults.standard.set(pace.rawValue, forKey: "cursorSpeed")
+    }
   }
   @objc func changeSpeech(_ sender: NSMenuItem) {
     if let mode = SpeechMode(rawValue: sender.title) { session.speechMode = mode }
@@ -297,6 +333,31 @@ import SwiftUI
       hide()
     }
   }
+  private func registerInput(_ title: String) -> Bool {
+    guard let (_, code, flags) = inputShortcuts.first(where: { $0.0 == title }) else {
+      return false
+    }
+    var newRef: EventHotKeyRef?
+    let id = EventHotKeyID(signature: 0x534B_5944, id: 1)
+    guard
+      RegisterEventHotKey(UInt32(code), UInt32(flags), id, GetApplicationEventTarget(), 0, &newRef)
+        == noErr
+    else { return false }
+    if let hotKey { UnregisterEventHotKey(hotKey) }
+    hotKey = newRef
+    shortcut = title
+    return true
+  }
+  @objc func changeInputShortcut(_ item: NSMenuItem) {
+    guard item.title != shortcut else { return }
+    if registerInput(item.title) {
+      UserDefaults.standard.set(shortcut, forKey: "inputShortcut")
+    } else {
+      session.answer =
+        "That shortcut is already in use. Choose another typing shortcut in the menu."
+      session.failed = true
+    }
+  }
   func setupKeys() {
     var events = [kEventHotKeyPressed, kEventHotKeyReleased].map {
       EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32($0))
@@ -316,16 +377,10 @@ import SwiftUI
         DispatchQueue.main.async { (NSApp.delegate as? App)?.handleHotKey(id, down: down) }
         return noErr
       }, 2, &events, nil, nil)
-    let id = EventHotKeyID(signature: 0x534B_5944, id: 1)
-    if RegisterEventHotKey(
-      UInt32(kVK_Space), UInt32(controlKey), id, GetApplicationEventTarget(), 0, &hotKey) != noErr
-    {
-      shortcut = "⌃⌥Space"
-      if RegisterEventHotKey(
-        UInt32(kVK_Space), UInt32(controlKey | optionKey), id, GetApplicationEventTarget(), 0,
-        &hotKey) != noErr
-      {
-        shortcut = ""
+    let chosen = UserDefaults.standard.string(forKey: "inputShortcut") ?? ""
+    if !registerInput(chosen) {
+      for (title, _, _) in inputShortcuts where title != chosen {
+        if registerInput(title) { break }
       }
     }
     let voiceID = EventHotKeyID(signature: 0x534B_5944, id: 2)

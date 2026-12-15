@@ -179,6 +179,43 @@ import SwiftUI
     precondition(cards.count == 2 && cards[0].anchor?.ref == "@sidebar" && cards[1].anchor == nil)
     precondition((try? CardContent.decode(step, items: items)) == nil)
     precondition(CardRequest("Summarize this window in cards") != nil)
+    guard case .guide = CardRequest("Annotate this screen"),
+      case .guide = CardRequest("Could you annotate my window?"),
+      case .clear = CardRequest("Clear annotations")
+    else { throw Problem("Guide command routing failed") }
+    let guide = ScreenGuide.targets([
+      Control(ref: "@hidden", label: "Button Hidden", point: .zero, visible: false),
+      Control(ref: "@field", label: "TextField private value", point: .zero, focused: true),
+      Control(ref: "@same", label: "Button Duplicate", point: CGPoint(x: 2, y: 2)),
+      Control(ref: "ocr", label: "VisibleText Explore", point: CGPoint(x: 120, y: 90)),
+      Control(ref: "@gone", label: "Button Missing", point: nil),
+    ])
+    precondition(guide.map(\.text) == ["Type here", "Explore"])
+    guard let mark = ScreenGuide.place(size, target: anchor, area: area, avoiding: []),
+      let secondMark = ScreenGuide.place(size, target: anchor, area: area, avoiding: [mark.label]),
+      area.contains(mark.label), !mark.label.intersects(secondMark.label),
+      !mark.label.intersects(anchor), mark.region.contains(mark.tip)
+    else { throw Problem("Arrow layout failed on a left-hand display") }
+    guard
+      case .literal(let ink) = InkRequest("Write Start here at the top left in yellow on black"),
+      ink.text == "Start here", ink.color == "yellow", ink.background == "black",
+      ink.points == [CGPoint(x: 120, y: 120)],
+      case .anchored(.circle, "Play button", "red") = InkRequest("Circle the Play button in red")
+    else { throw Problem("Local ink parsing failed") }
+    let plan = Step(
+      kind: .answer, target: 0,
+      value:
+        "circle|red|#1|\nline|cyan|0,0 999,0|\ntext|white|900,200|Hello\nclick|cyan|#3|\nbox|red|0,0 1100,100|"
+    )
+    let inkNotes = try ScreenInk.decode(plan, items: items)
+    precondition(inkNotes.count == 3 && inkNotes.first?.anchor?.ref == "@sidebar")
+    precondition((try? ScreenInk.decode(step, items: items)) == nil)
+    let takingOver = Session()
+    takingOver.status = "Working"
+    takingOver.takeOver()
+    precondition(!takingOver.busy && takingOver.expanded && !takingOver.answer.isEmpty)
+    print("Verified drawing parser, action rejection and takeover")
+    print("Verified local guide routing, private field captions, OCR positions and arrow layout")
     print(
       "Verified section and row identity, prompt budget, disabled and hidden controls, overlay geometry and read-only plans"
     )
@@ -270,6 +307,10 @@ import SwiftUI
     } catch let e as Problem {
       guard e.message.hasPrefix("No readable controls") else { throw e }
     }
+    precondition(Native.afterInsertion("coffee", in: "", range: nil) == "coffee")
+    precondition(Native.afterInsertion("book", in: "📘 draft!", range: CFRange(location: 3, length: 5)) == "📘 book!")
+    precondition(Native.afterInsertion("no", in: "📘", range: CFRange(location: 1, length: 0)) == nil)
+    precondition(Native.afterInsertion("no", in: "old", range: CFRange(location: 0, length: 8)) == nil)
     precondition(LocalRequest.parse("type Hello, world!") == .type("Hello, world!"))
     precondition(LocalRequest.parse("type hello and press return") == nil)
     precondition(LocalRequest.parse("type play music with me") == (.type("play music with me")))

@@ -146,6 +146,7 @@ extension Session {
   func run(_ query: String, profile: Profile) async throws -> String {
     defer { if !Task.isCancelled { preview.cancel() } }
     if let request = CardRequest(query) { return try await showCards(request, profile: profile) }
+    if let result = try await followGuide(query) { return result }
     cards.clear()
     if let plan = PostTask.parse(query) {
       refreshPermissions()

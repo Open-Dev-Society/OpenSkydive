@@ -58,7 +58,8 @@ final class Voice {
     let names = (try? FileManager.default.contentsOfDirectory(atPath: "/Applications")) ?? []
     request.contextualStrings = Array(
       ([
-        "Spotify", "Search in Spotify", "List open windows", "Here open", "Open X dot com",
+        "Annotate this screen", "Clear annotations", "Spotify", "Search in Spotify",
+        "List open windows", "Here open", "Open X dot com",
         "Open X dot com here", "In this tab",
         "Vivaldi", "Open Vivaldi", "Vivaldi browser", "OpenSkydive", "YouTube", "GitHub", "ChatGPT",
       ] + names.filter { $0.hasSuffix(".app") }.map { String($0.dropLast(4)) }).prefix(90))

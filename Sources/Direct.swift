@@ -121,7 +121,7 @@ extension Session {
     await arrive()
     try ensureFront()
     guard focused() == field else { throw Problem("The text field changed. Typing stopped.") }
-    try Native.act(Step(kind: .type, target: 1, value: text), element: field, pid: pid)
+    try await Native.insert(text, into: field, pid: pid)
     return finding ? "Entered the search in " + name + "." : "Typed in " + name + "."
   }
 }

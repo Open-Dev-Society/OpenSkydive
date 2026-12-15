@@ -31,5 +31,5 @@ class Mock(BaseHTTPRequestHandler):
 with HTTPServer(("127.0.0.1",0),Mock) as server:
  server.index=0
  threading.Thread(target=server.serve_forever,daemon=True).start()
- subprocess.run([root/'LoopCheck',root/'InteractionCheck.app',f'http://127.0.0.1:{server.server_port}/v1'],timeout=14,check=True)
+ subprocess.run([root/'LoopCheck',root/'InteractionCheck.app',f'http://127.0.0.1:{server.server_port}/v1'],timeout=25,check=True)
  assert server.index==5

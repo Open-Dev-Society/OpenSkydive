@@ -16,6 +16,7 @@
   <a href="#first-run">First run</a> ·
   <a href="#choose-your-ai">AI providers</a> ·
   <a href="docs/guide.md">User guide</a> ·
+  <a href="docs/feature-coverage.md">Feature coverage</a> ·
   <a href="CONTRIBUTING.md">Contribute</a>
 </p>
 
@@ -39,7 +40,7 @@ OpenSkydive can open the browser and point to a uniquely labeled button locally.
   <img src="docs/images/notch.png" width="100%" alt="The compact notch, hover input and microphone level while the dictation shortcut is held." />
 </p>
 
-The notch stays at the top of the display. Hover to reveal the input and your last reply. Click the field to type or hold **Control–Shift–Space** to speak. A level meter responds to speech. A ring shows that a task is running. Click the ring to stop. On screens without a camera cutout the same controls stay at the top center.
+The notch stays at the top of the display. Hover to preview the input and your last reply. Click the logo, chevron or field to focus the input. Errors expand in place without taking keyboard focus. Type a command or hold **Control–Shift–Space** to speak. A level meter responds to speech. A ring shows that a task is running. Click the ring to stop. On screens without a camera cutout the same controls stay at the top center.
 
 ## Install
 
@@ -86,6 +87,11 @@ Recording stops on release. Each follow-up needs a new press. Spoken replies are
 | **Play the first song** | Looks for Play inside the first visible result. Checks for Pause on the same result before reporting playback. |
 | **Click Preview next to Report.pdf** | Matches a named row and its button, even if other rows also have Preview buttons. |
 | **Label the Search field with Start here** | Draws a click-through note and outline beside the field. |
+| **Annotate this screen** | Draws up to four numbered arrows beside visible controls or text in the front window. This runs locally. Say **Clear annotations** to remove them. |
+| **Click number two** | Rechecks the numbered control in the same window before clicking. Text recognized from pixels is for orientation only. |
+| **Circle the Play button in red** | Draws over a matching control. Try **Draw a blue arrow to the Play button** too. |
+| **Write Start here at the top left in yellow on black** | Places temporary text over the window. Use **Type** to enter text in an editable field. |
+| **Draw a clock showing three o’clock in the center of my screen** | Asks the selected model for a temporary drawing. The renderer only accepts shape and text instructions. |
 | **Summarize this window in cards** | Asks the selected AI for up to three read-only annotations. Say **Clear cards** to dismiss them. |
 | **Scroll** or **Next reel** | Moves the indicator to the window center and scrolls smoothly. A reel gets a longer scroll. |
 | **Click the Explore button** | Finds a visible Explore control. Also recognizes “expore”. |
@@ -171,7 +177,7 @@ The main suite covers command routing, permission handling, text recognition, pr
 
 With Vivaldi installed, `npm run test:browser` checks typing, stale references and clicking against a local page in an isolated headless session.
 
-For an optional desktop integration check, run `npm run test:interaction` on an unlocked Mac. It brings up a temporary form, types a test string, clicks **Play**, and reads back the result twice. One run uses a scripted planner and one uses local commands. The test also checks Unicode keyboard input and the live indicator frame. The runner needs Accessibility permission.
+For an optional desktop integration check, run `npm run test:interaction` on an unlocked Mac. It brings up a temporary form, types a test string, clicks **Play**, and reads back the result twice. One run uses a scripted planner and one uses local commands. The test also sends click and Return events through the notch, checks that annotations appear and clear, and verifies Unicode input and scroll delivery. The runner needs Accessibility permission.
 
 [Contributing](CONTRIBUTING.md) · [Report a bug](https://github.com/Open-Dev-Society/OpenSkydive/issues/new/choose) · [Report a vulnerability privately](https://github.com/Open-Dev-Society/OpenSkydive/security/advisories/new)
 

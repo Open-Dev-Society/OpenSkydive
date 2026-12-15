@@ -6,7 +6,7 @@
 
 Open **build/OpenSkydive.app**. Look for the small logo beside the camera cutout and the cursor icon in the menu bar.
 
-- Hover over the notch to reveal the input. Click the field to type or press **Control–Space** to focus it directly. Press Escape to collapse it. Hover alone leaves the active app focused.
+- Hover over the notch to reveal the input. Click the logo, chevron or field to type, or press **Control–Space** to focus it directly. Press Escape to collapse it. Hover alone leaves the active app focused.
 - Try **Open Vivaldi**. The app resolves the name locally, checks the launched bundle and keeps that browser for follow-up web requests. **Open YouTube**, **Search GitHub for SwiftUI** and **Open github.com in Vivaldi** use the browser directly. Naming another browser switches the conversation. New conversation clears the selection. Without a selection, the active supported browser or your system default is used. Your macOS default is left alone.
 - **Open Downloads**, **please open calc for me** and **open Vivaldi and search for mac shortcuts** also run locally. A web search opens its results in your browser and sends your search terms to that site. Web searches without a named service use Google.
 - Click the pencil under a reply to edit and resubmit the request. Voice recognition uses installed app names as hints.
@@ -25,9 +25,23 @@ Speech is transcribed on your Mac. OpenSkydive acts on a request in steps, readi
 
 ## Follow the cursor
 
-A mint dot on the logo indicates a reply. An orange dot indicates an error. Hover to read it. The processing ring on the right is also a stop button. During dictation the ring changes to an audio meter. On external displays without a camera cutout the interface uses the top center if no notched display is connected.
+A mint dot on the logo indicates a reply. An error opens the notch without taking focus. If you collapse it, hover over the orange dot to read the error again. The processing ring on the right is also a stop button. During dictation the ring changes to an audio meter. On external displays without a camera cutout the interface uses the top center if no notched display is connected.
 
 The colored cursor shows the target for a click or text entry when the app provides coordinates. It leaves the physical pointing device available to you. Keyboard shortcuts and app launches can proceed without a visible target. Moving to a different app can interrupt the next step.
+
+Choose **Cursor speed** in the menu bar to adjust the animation. **Typing shortcut** lets you switch away from Control–Space if macOS already uses it. In **Personal AI → Custom instructions**, you can save up to 1,500 characters of preferences. Your selected AI receives them for planning and drawing. Keep secrets out of these instructions.
+
+Typing, clicking or dragging in another app while OpenSkydive is working can stop pending actions. Give a new instruction to continue. During a review, use the review controls. Actions already sent cannot be undone by stopping.
+
+## Annotate a window
+
+1. Bring a window with labeled controls to the front. Ask **Annotate this screen**. The app places up to four numbered arrows around controls in that window. This command runs locally. If fewer than two targets are available, **Read active window text** can add labels from visible text when Screen Recording is enabled.
+2. Look at the numbers before asking **Click number two**. OpenSkydive checks that the same window and control are still there. It can act on enabled native controls. For text recognized from pixels or a reaction button, name the control and the action explicitly. A moved control needs a new guide.
+3. Try **Circle the Play button in red**, **Draw a blue arrow to the Play button**, or **Write Start here at the top left in yellow on black**. The text is temporary. To edit a document, focus its text field and use **Type**.
+4. Try **Draw a clock showing three o’clock in the center of my screen**. Complex drawings and unresolved shape requests go to your chosen model. It can propose up to 12 drawing instructions. The renderer ignores computer actions and cannot change the document underneath.
+5. Say **Clear annotations** or use the close control that appears on hover. The marks also expire after about 30 seconds.
+
+See [feature coverage and checks](feature-coverage.md) for the limits of voice input, screen reading and drawing.
 
 ## Work with results and cards
 
@@ -49,7 +63,7 @@ Spoken replies are off by default. You can still use the microphone for input. I
 - **Open browser** uses your default HTTPS handler. **Open Vivaldi** chooses Vivaldi explicitly. Both work without screen and device access.
 - **Open x.com here**, **Here, open x.com** and **In this tab, open x.com** ask Vivaldi to reuse the current tab. The app also recognizes “hear” or “hair” as a spoken “here” in website commands. The app checks the window, address bar and exact typed URL before pressing Return. If it cannot verify the address bar, it hands the URL to macOS, which may open a new tab. **Open browser and open x.com there** and **Open x.com in a new tab** route directly to the browser. These requests skip model planning. Return in an ordinary web form still requires review.
 
-- Click into an editable field, press **Control–Space** if needed and enter **Type Hello, world!**. To preserve ambiguous wording, enclose the text in double quotes. Simple typed text stays local to the focused field. The command does not press Return.
+- Click into an editable field, press **Control–Space** if needed and enter **Type Hello, world!**. To preserve ambiguous wording, enclose the text in double quotes. Simple typed text stays local to the focused field. The command does not press Return. For a webpage field recognized through macOS, OpenSkydive sends text once and checks that the field settles on the expected value. If the site reformats it or hides the result, check what was entered before retrying.
 - Say **Type Blue sky into the Search field** to target a named field. For several steps, try **Click Search then type Blue sky**. When two controls have the same name, give a more specific instruction. For literal text that contains a command, use double quotes, such as **Type "wait then click Play"**.
 - Try **Next tab** or **Previous tab** in a browser. Say **Scroll down**, **Open a new tab** in a browser, or **Open TextEdit and make a new document and type Meeting notes**. If TextEdit presents a file dialog, finish opening the document before trying the typing step.
 - Try **Find privacy on this page** to invoke the active app’s Find command and fill its search field. For a web search, try **Search for jazz in Vivaldi**. **Click Play** uses the current window and may require confirmation. Password fields and some custom controls do not accept direct text entry.
@@ -145,3 +159,5 @@ build/OpenSkydive.app/Contents/MacOS/OpenSkydive --smoke "$PWD/build/settings.pn
 Run `bash Tests/interaction.sh` on an unlocked Mac for an optional test that brings a temporary form to the foreground. It uses a scripted local planner and verifies the actual field contents, button press, and resulting status. The test runner needs its own Accessibility access. Keep the temporary form in front until the test finishes. This check does not exercise microphone input or an external model.
 
 Use `npm run test:browser` with Vivaldi installed for an optional local browser check. It runs a headless temporary profile against a local HTTP page and checks that a stale control cannot be clicked after typing.
+
+For the normal macOS typing path in Vivaldi, run `bash Tests/interaction.sh --web-typing`. The test uses a local file and a fresh profile. It inserts Unicode text and checks that a site-modified value stops the action without a retry.

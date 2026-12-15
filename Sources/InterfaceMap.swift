@@ -248,15 +248,22 @@ extension Native {
   private var task: Task<[Control]?, Never>?
   private var window: AXUIElement?
   private var started = Date.distantPast
+  private var owner: pid_t?
   func cancel() {
     task?.cancel()
     task = nil
+    owner = nil
     window = nil
   }
   func prepare(_ pid: pid_t) {
+    // Partial speech often arrives faster than one scan. Coalesce the bursts
+    // instead of cancelling every scan just before it starts.
+    if task != nil && owner == pid && Date().timeIntervalSince(started) < 0.45 { return }
     cancel()
+    owner = pid
+    started = Date()
     task = Task {
-      try? await Task.sleep(for: .milliseconds(210))
+      try? await Task.sleep(for: .milliseconds(75))
       guard !Task.isCancelled, NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
         let current = Native.window(pid)
       else { return nil }

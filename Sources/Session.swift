@@ -62,12 +62,17 @@ import SwiftUI
       work = nil
     }
   }
+  private var revealResult = false
   @Published var draft = ""
   @Published var answer = "" { didSet { stage() } }
   var stage: () -> Void = {}
   @Published var status = "" { didSet { stage() } }
   @Published var listening = false { didSet { stage() } }
-  @Published var failed = false
+  @Published var failed = false {
+    didSet {
+      if failed && !answer.isEmpty && !listening && !finishingSpeech { expanded = true }
+    }
+  }
   @Published var blockedByAccess = false
   var showReply: () -> Void = {}
   @Published var dictationKey = "⌃⇧Space"
@@ -76,11 +81,19 @@ import SwiftUI
   var finalSpeech = false
   var releaseWait: Task<Void, Never>?
   var recordingLimit: Task<Void, Never>?
-  var compact: Bool { !expanded && review.isEmpty && !screenSetup && !accessNeeded }
+  var compact: Bool {
+    !expanded && !previewingInput && review.isEmpty && !screenSetup && !accessNeeded
+  }
   @Published var transcript = ""
   @Published var level = 0.0
   @Published var review = "" { didSet { stage() } }
-  @Published var expanded = false { didSet { stage() } }
+  @Published var previewingInput = false { didSet { stage() } }
+  @Published var expanded = false {
+    didSet {
+      if previewingInput { previewingInput = false }
+      stage()
+    }
+  }
   @Published var focus = UUID()
   @Published var accessNeeded = false { didSet { stage() } }
   @Published var permissions = AccessState.live
@@ -124,6 +137,7 @@ import SwiftUI
   // leaving the recognizer a short window to finalize already buffered audio.
   func beginDictation() {
     guard !listening else { return }
+    if busy && review.isEmpty { interrupt() }
     mute()
     let id = recordingID
     expanded = false
@@ -209,6 +223,8 @@ import SwiftUI
     let cleaned = Intent.clean(command).lowercased()
     guard !cleaned.isEmpty else {
       preview.cancel()
+      answer = "I didn’t hear a request. Hold the shortcut while speaking, or type below."
+      failed = true
       return
     }
     if ["stop", "cancel", "stop now", "stop skydive"].contains(cleaned) {
@@ -239,6 +255,12 @@ import SwiftUI
     authorization?.resume(returning: ok)
     authorization = nil
     resign()
+  }
+  func takeOver() {
+    guard busy, review.isEmpty, !listening, !finishingSpeech else { return }
+    interrupt()
+    answer = "Stopped for your input. Tell me how to continue."
+    expanded = true
   }
   func interrupt() {
     silence()
@@ -276,6 +298,7 @@ import SwiftUI
     answer = ""
     accessNeeded = false
     expanded = false
+    revealResult = attachment != nil
     let profile = models.current
     let snapshot = attachment
     attachment = nil
@@ -319,6 +342,7 @@ import SwiftUI
         }
         history = Array(history.suffix(12))
         answer = result
+        if revealResult && !listening && !finishingSpeech { expanded = true }
       } catch {
         guard !Task.isCancelled else { return }
         answer = error.localizedDescription
@@ -687,6 +711,7 @@ import SwiftUI
       }
       if match == nil && !vision && (!WindowInput.usable(controls, app: app) || missingPage) {
         if actions.isEmpty && Planner.isStandaloneQuestion(query) {
+          revealResult = true
           return try await Planner.chat(query: query, profile: profile)
         }
         if !managed && !screenGranted && !trusted && WindowInput.observationOnly(plain) {
@@ -727,6 +752,7 @@ import SwiftUI
       }
       try Task.checkCancellation()
       if step.kind == .answer || step.kind == .finish {
+        if step.kind == .answer { revealResult = true }
         return step.value.isEmpty ? (actions.last ?? "Ready.") : step.value
       }
       if step.kind == .press, relation != nil || redirected || (try? Native.key(step.value)) == nil
@@ -881,6 +907,8 @@ import SwiftUI
           } else if [.doubleClick, .drag].contains(step.kind), let point {
             let dest = Int(step.value).flatMap { $0 > 0 ? controls[safe: $0 - 1]?.point : nil }
             try Native.pointer(step, at: point, pid: front.processIdentifier, destination: dest)
+          } else if step.kind == .type {
+            try await Native.insert(step.value, into: el, pid: front.processIdentifier)
           } else {
             try Native.act(step, element: el, pid: front.processIdentifier)
           }
@@ -888,6 +916,20 @@ import SwiftUI
           step.target == 0 || controls[safe: step.target - 1]?.ref == "ocr"
         {
           try Native.pointer(step, at: point, pid: front.processIdentifier)
+        } else if let front, nativeGranted, step.kind == .type, let point {
+          // A helper snapshot may describe a web editor without retaining its AX node.
+          // Bind the exact field before sending text instead of trusting a stale reference.
+          let pid = front.processIdentifier
+          try Native.verify(pid, point: point)
+          let candidates = try await Native.tree(pid).filter { item in
+            guard let node = item.native, let center = item.point,
+              item.visible != false, Native.isEditable(node) else { return false }
+            return hypot(center.x - point.x, center.y - point.y) < 4
+          }
+          guard candidates.count == 1, let field = candidates.first?.native,
+            Native.window(pid) == observedWindow, Native.unchanged(candidates[0])
+          else { throw Problem("I couldn’t confirm the field. Click in it and ask me to type.") }
+          try await Native.insert(step.value, into: field, pid: pid)
         } else {
           _ = try await Desktop.call(args, input: step.kind == .type ? step.value : nil)
         }

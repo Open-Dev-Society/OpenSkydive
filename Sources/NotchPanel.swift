@@ -1,5 +1,9 @@
 import SwiftUI
 
+private final class NotchHost: NSHostingView<PanelView> {
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
 final class NotchPanel: NSPanel {
   override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
     frameRect
@@ -19,6 +23,11 @@ final class NotchPanel: NSPanel {
   private weak var session: Session?
   private var transition: Task<Void, Never>?
   private var dismissed = false
+  private var pointerInside = false
+  private var pointerTimer: Timer?
+  private var consumedHeaderDown = false
+
+  deinit { pointerTimer?.invalidate() }
 
   convenience init(session: Session, screen: NSScreen) {
     self.init(
@@ -36,13 +45,24 @@ final class NotchPanel: NSPanel {
     session.stage = { [weak self] in self?.layoutNotch() }
     session.resign = { [weak self] in self?.resignKey() }
     mount(screen)
+    // Tracking areas sometimes miss the menu strip, especially after switching Spaces.
+    // Observe position only. Hover must never activate the app or take keyboard focus.
+    let timer = Timer(timeInterval: 0.12, repeats: true) { [weak self] _ in
+      MainActor.assumeIsolated {
+        guard let self, self.isVisible else { return }
+        self.trackPointer()
+      }
+    }
+    timer.tolerance = 0.025
+    RunLoop.main.add(timer, forMode: .common)
+    pointerTimer = timer
   }
 
   func mount(_ screen: NSScreen) {
     guard let session else { return }
     let shape = NotchGeometry(screen: screen)
     geometry = shape
-    let host = NSHostingView(rootView: PanelView(s: session, geometry: shape))
+    let host = NotchHost(rootView: PanelView(s: session, geometry: shape))
     host.sizingOptions = []
     host.safeAreaRegions = []
     contentView = host
@@ -62,10 +82,44 @@ final class NotchPanel: NSPanel {
     if frame != next { setFrame(next, display: true) }
   }
 
-  override func mouseEntered(with event: NSEvent) { hover(true) }
-  override func mouseExited(with event: NSEvent) {
-    if !frame.contains(NSEvent.mouseLocation) { hover(false) }
+  private func trackPointer() {
+    let inside = frame.contains(NSEvent.mouseLocation)
+    guard inside != pointerInside else { return }
+    pointerInside = inside
+    hover(inside)
   }
+
+  override func mouseEntered(with event: NSEvent) { trackPointer() }
+  override func mouseExited(with event: NSEvent) {
+    trackPointer()
+  }
+
+  // Resolve a click on mouse-down, before a hover resize can move the SwiftUI buttons.
+  override func sendEvent(_ event: NSEvent) {
+    if event.type == .leftMouseUp && consumedHeaderDown {
+      consumedHeaderDown = false
+      return
+    }
+    if event.type == .leftMouseDown, let geometry, let session {
+      consumedHeaderDown = false
+      let p = event.locationInWindow
+      if p.y >= frame.height - geometry.frame.height {
+        let right = p.x >= frame.width / 2 + geometry.gap / 2
+        consumedHeaderDown = true
+        if session.active {
+          if right { session.stop() } else if session.busy { openInput() }
+        } else if right && session.expanded {
+          collapse()
+        } else {
+          openInput()
+        }
+        return
+      }
+      if session.previewingInput { session.expanded = true }
+    }
+    super.sendEvent(event)
+  }
+
   func hover(_ entered: Bool) {
     transition?.cancel()
     if !entered { dismissed = false }
@@ -74,15 +128,17 @@ final class NotchPanel: NSPanel {
       guard !Task.isCancelled, let self, let session = self.session else { return }
       if entered {
         guard !self.dismissed, session.compact, !session.active else { return }
-        session.expanded = true
-      } else if !self.isKeyWindow {
-        session.expanded = false
+        session.previewingInput = true
+      } else if !self.isKeyWindow && session.previewingInput {
+        session.previewingInput = false
       }
     }
   }
   override func resignKey() {
     super.resignKey()
-    if !frame.contains(NSEvent.mouseLocation) { hover(false) }
+    if let session, session.expanded && !frame.contains(NSEvent.mouseLocation) {
+      session.expanded = false
+    }
   }
   func openInput() {
     guard let session, !session.listening && !session.finishingSpeech else { return }
@@ -94,6 +150,7 @@ final class NotchPanel: NSPanel {
   func collapse() {
     transition?.cancel()
     dismissed = frame.contains(NSEvent.mouseLocation)
+    pointerInside = dismissed
     resignKey()
     session?.expanded = false
   }

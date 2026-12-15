@@ -240,7 +240,7 @@ extension Session {
         guard let current: AXUIElement = Native.attr(root, kAXFocusedUIElementAttribute),
           current == element
         else { throw Problem("The field changed. I stopped.") }
-        try Native.act(Step(kind: .type, target: 1, value: terms), element: element, pid: pid)
+        try await Native.insert(terms, into: element, pid: pid)
         for _ in 0..<8 {
           try await Task.sleep(for: .milliseconds(50))
           try Native.verify(pid)

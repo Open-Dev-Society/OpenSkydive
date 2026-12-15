@@ -4,6 +4,8 @@ import SwiftUI
 struct Preferences: View {
   @ObservedObject var models: Profiles
   @State var editing: UUID?
+  @State private var instructionsOpen = false
+  @AppStorage("assistantPreferences") private var instructions = ""
   var body: some View {
     HStack(spacing: 0) {
       VStack(alignment: .leading, spacing: 4) {
@@ -28,6 +30,30 @@ struct Preferences: View {
             }
           }
         }
+        Button {
+          instructionsOpen = true
+        } label: {
+          Label("Custom instructions", systemImage: "text.bubble")
+        }.buttonStyle(.plain).padding(.leading, 10)
+          .popover(isPresented: $instructionsOpen) {
+            VStack(alignment: .leading, spacing: 10) {
+              Text("Custom instructions").font(.headline)
+              Text("Sent to your selected AI for planning and drawing. Leave out secrets.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(
+                  horizontal: false, vertical: true)
+              TextEditor(text: $instructions).frame(height: 120).accessibilityLabel(
+                "Custom instructions"
+              )
+              .onChange(of: instructions) { _, value in
+                if value.count > 1500 { instructions = String(value.prefix(1500)) }
+              }
+              HStack {
+                Text("\(instructions.count) / 1500").font(.caption)
+                Spacer()
+                Button("Done") { instructionsOpen = false }.keyboardShortcut(.defaultAction)
+              }
+            }.padding(16).frame(width: 330)
+          }
         Menu {
           ForEach(Provider.allCases.filter { $0 != .device }, id: \.self) { kind in
             Button(kind.rawValue) {

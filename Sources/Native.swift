@@ -160,22 +160,6 @@ enum Native {
       guard AXUIElementPerformAction(element, kAXPressAction as CFString) == .success else {
         throw Problem("That control didn’t accept a press.")
       }
-    case .type:
-      let alreadyFocused: Bool = attr(element, kAXFocusedAttribute) ?? false
-      guard isEditable(element),
-        alreadyFocused
-          || AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
-            == .success
-      else { throw Problem("The selected field didn’t accept focus.") }
-      if supportsInsertion(element) {
-        guard
-          AXUIElementSetAttributeValue(
-            element, kAXSelectedTextAttribute as CFString,
-            step.value as CFString) == .success
-        else { throw Problem("The selected field didn’t accept text.") }
-      } else {
-        try sendText(step.value, to: element, pid: pid)
-      }
     case .rightClick:
       guard AXUIElementPerformAction(element, kAXShowMenuAction as CFString) == .success else {
         throw Problem("No menu available.")

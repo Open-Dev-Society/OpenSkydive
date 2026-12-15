@@ -260,14 +260,22 @@ enum Desktop {
     config.showsCursor = false
     return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
   }
-  @MainActor static func windowText(pid: pid_t) async throws -> [Control] {
+  @MainActor static func windowText(pid: pid_t, matching bounds: CGRect? = nil) async throws
+    -> [Control]
+  {
     guard CGPreflightScreenCaptureAccess() else { throw Problem("Screen Recording access is off.") }
     let content = try await SCShareableContent.excludingDesktopWindows(
       true, onScreenWindowsOnly: true)
     guard
-      let window = content.windows.first(where: {
-        $0.owningApplication?.processID == pid && $0.windowLayer == 0 && $0.frame.width > 90
-          && $0.frame.height > 50
+      let window = content.windows.first(where: { candidate in
+        let frame = candidate.frame
+        guard
+          candidate.owningApplication?.processID == pid && candidate.windowLayer == 0
+            && frame.width > 90 && frame.height > 50
+        else { return false }
+        guard let bounds else { return true }
+        return abs(bounds.midX - frame.midX) < 4 && abs(bounds.midY - frame.midY) < 4
+          && abs(bounds.width - frame.width) < 4 && abs(bounds.height - frame.height) < 4
       })
     else { throw Problem("No visible window. Choose Share Window to select one.") }
     let config = SCStreamConfiguration()
