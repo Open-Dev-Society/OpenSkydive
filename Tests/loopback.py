@@ -13,6 +13,14 @@ class Completions(BaseHTTPRequestHandler):
         <h2>Waiting</h2>
         <div style="position:absolute;top:112vh;height:120vh">
         <button>Like</button><button>Play video Hidden</button></div>"""
+        if self.path == "/v1/table":
+            page = b"""<!doctype html><title>Local results</title>
+            <button onclick="this.textContent='Wrong player'">Play</button>
+            <table aria-label="My library"><tr><td>Collection</td><td><button>Play</button></td></tr></table>
+            <main><table aria-label="Search results">
+            <tr><td>Taare</td><td><button onclick="this.textContent='Pause'">Play</button></td></tr>
+            <tr><td>Second</td><td><button onclick="this.textContent='Wrong row'">Play</button></td></tr>
+            </table></main>"""
         if self.path == "/v1/likes":
             page = b"""<!doctype html><title>Local likes</title>
             <button onclick="this.textContent='Explored'">Explore</button>

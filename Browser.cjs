@@ -51,7 +51,7 @@ async function snapshot(posts = false) {
   const p = await current();
   const tree = await p.locator('body').ariaSnapshot({mode:'ai',boxes:true,timeout:5000});
   const [width, height] = await p.evaluate(() => [innerWidth, innerHeight]);
-  const controls = [];
+  const controls = [], parents = [], rows = new Map();
   refs.clear();
   generation++;
   lastPage = p;
@@ -62,6 +62,20 @@ async function snapshot(posts = false) {
     const match = line.match(/^\s*-\s+(.+?)\s+\[ref=((?:f\d+)?e\d+)\](.*)$/);
     if (!match) continue;
     const [,head,id,tail] = match;
+    const depth = line.search(/\S/);
+    while (parents.length && parents.at(-1).depth >= depth) parents.pop();
+    const parent = parents.at(-1) ?? {};
+    const node = {depth, section:parent.section ?? '', row:parent.row};
+    if (/^(main|navigation|table|grid|list|toolbar)\b/.test(head))
+      node.section = (node.section + ' / ' + head.replaceAll('"','')).slice(-100).replace(/^ \/ /,'');
+    if (/^(row|listitem)\b/.test(head)) {
+      node.row = id;
+      rows.set(id, head.match(/"([^"]+)"/)?.[1] ?? '');
+    }
+    parents.push(node);
+    if (/^(cell|gridcell|heading|link)\b/.test(head) && node.row && !rows.get(node.row)
+        && !/password|passcode|credit card|security code/i.test(head))
+      rows.set(node.row,head.match(/"([^"]+)"/)?.[1] ?? '');
     if (!/^(button|link|tab|radio|checkbox|switch|combobox|option|textbox|searchbox|menuitem|heading|spinbutton|slider|treeitem)\b/.test(head)) continue;
     if (/password|passcode|credit card|security code/i.test(head)) continue;
     const ref = '@web'+generation+':'+id;
@@ -70,9 +84,13 @@ async function snapshot(posts = false) {
     const [x,y,w,h] = box ?? [0,0,0,0];
     const visible = w>0 && h>0 && x+w/2>=0 && x+w/2<width && y+h/2>=0 && y+h/2<height;
     const label = head.replace(/ \[(active|pressed|checked|selected)\]/g, '').replaceAll('"','');
-    controls.push({ref,visible:String(visible),selected:String(/\[(pressed|selected|checked)\]/.test(head)),
+    controls.push({ref,section:node.section,row:node.row,enabled:String(!(head+tail).includes('[disabled]')),
+      focused:String(head.includes('[active]')),visible:String(visible),selected:String(/\[(pressed|selected|checked)\]/.test(head)),
       label:(label+((head+tail).includes('[disabled]')?' disabled':'')).slice(0,170)});
     if (controls.length >= 400) break;
+  }
+  for (const c of controls) {
+    if (c.row) c.rowTitle = rows.get(c.row).slice(0,120);
   }
   if (posts) {
     const reactions = controls.filter(c => /^(?:button|checkbox) .*\b(?:un)?like\b/i.test(c.label));
@@ -137,15 +155,24 @@ async function scrollPage(p, direction, reel) {
   return {};
 }
 
-async function act({ref,kind,value='',like=false,post=''}) {
+async function act({ref,kind,value='',like=false,post='',row='',rowTitle='',label=''}) {
   const p = await current();
   if (lastPage!==p || lastURL!==p.url() || !refs.has(ref))
     throw Error('The page changed. Ask again to use its current controls.');
   const el = p.locator('aria-ref='+refs.get(ref));
+  const original = refs.get(ref);
   refs.clear();
   if (['click','doubleClick','rightClick','type','point'].includes(kind)) {
     await indicate(el);
     if (lastPage!==await current() || lastURL!==p.url()) throw Error('Page changed during action.');
+  }
+  if (row) {
+    const fresh = await snapshot();
+    const target = fresh.controls.find(c => refs.get(c.ref) === original);
+    refs.clear();
+    if (!target || target.row !== row || target.rowTitle !== rowTitle || target.label !== label ||
+        target.visible !== 'true' || target.enabled !== 'true' || lastPage !== p)
+      throw Error('That row changed. No action taken.');
   }
   if (like) {
     if (post && await el.evaluate(postText) !== post) throw Error('The post changed. No action taken.');

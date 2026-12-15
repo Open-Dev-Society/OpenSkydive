@@ -7,8 +7,14 @@ class Mock(BaseHTTPRequestHandler):
   data=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
   ui=data['messages'][0]['content'].split("Window data (numbered controls):")[-1].split('Previous conversation')[0]
   assert 'Temporary input check' in ui
-  if self.server.index==0: kind,name,value="type","TextField Search","Input check 25"
-  elif self.server.index==1: kind,name,value="click","Button Play",""
+  if self.server.index==0: kind,name,value="press",None,"invented-shortcut"
+  elif self.server.index==1:
+   assert "No keys were sent" in data["messages"][0]["content"]
+   kind,name,value="type","TextField Search","Input check 25"
+  elif self.server.index==2: kind,name,value="click","Button Play",""
+  elif self.server.index==4:
+   kind,name,value="answer",None,""
+   value="\n".join(re.search(r"(?im)^(\d+) (?:AX)?"+target,ui)[1]+"|"+body for target,body in [("TextField Search","Start here"),("Button Play","Run the check")])
   else:
    assert 'Input verified' in ui
    kind,name,value="finish",None,"Verified"
@@ -26,4 +32,4 @@ with HTTPServer(("127.0.0.1",0),Mock) as server:
  server.index=0
  threading.Thread(target=server.serve_forever,daemon=True).start()
  subprocess.run([root/'LoopCheck',root/'InteractionCheck.app',f'http://127.0.0.1:{server.server_port}/v1'],timeout=14,check=True)
- assert server.index==3
+ assert server.index==5

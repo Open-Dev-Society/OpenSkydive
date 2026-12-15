@@ -29,6 +29,17 @@ While listening, the notch shows a rotating logo on the left and an audio meter 
 
 The colored cursor shows the target for a click or text entry when the app provides coordinates. It leaves the physical pointing device available to you. Keyboard shortcuts and app launches can proceed without a visible target. Moving to a different app can interrupt the next step.
 
+## Work with results and cards
+
+Try **Search Taare in Spotify**. With the results visible, say **Show me Play in the first row**. The assistant outlines the button without pressing it. Say **Play the first song** to press it. A change from Play to Pause on that result is evidence of the player state. The assistant cannot hear whether audio reached your speakers.
+
+The same approach works with other named lists and tables. Try **Click Preview in the second row** or **Click Preview next to Report.pdf**. Counting starts at the first visible row. Name a row if you have scrolled. The app checks the native window, button and row again before acting. Apps that draw a custom canvas or expose an incomplete control tree can still require a visual model or a more specific request.
+
+- **Put a note on screen saying Review Friday’s draft** creates a temporary note locally.
+- **Label the Search field with Start here** places your text near the field. The target needs a visible position.
+- **Summarize this window in cards** asks your selected model for up to three short notes. The model receives visible window information under your current provider and screenshot settings. The card renderer accepts text only. It cannot execute actions returned by the model.
+- **Clear cards** removes the notes. They also disappear after about 30 seconds, on the next command, when the foreground app changes or when a tracked native target moves. They let clicks pass through to the underlying app.
+
 ## Spoken replies
 
 Spoken replies are off by default. You can still use the microphone for input. In the menu bar choose **Spoken replies** and select **All replies** to include typed requests, or **Off** to keep replies silent. The speaker beside a reply plays or interrupts it. The microphone pauses during playback and resumes in voice mode. The app uses the Mac system voice and reads up to 1,600 characters aloud. Use headphones around other people if answers might be private.

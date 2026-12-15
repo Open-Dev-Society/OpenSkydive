@@ -98,7 +98,10 @@ final class BrowserPipe: @unchecked Sendable {
       return Control(
         ref: ref, label: label, point: nil, visible: row["visible"] == "true",
         selected: row["selected"] == "true", video: row["video"] == "true", post: row["post"],
-        pageURL: row["pageURL"].flatMap { URL(string: $0) })
+        pageURL: row["pageURL"].flatMap { URL(string: $0) }, enabled: row["enabled"] != "false",
+        section: row["section"] ?? "",
+        row: row["row"].map { InterfaceRow(id: $0, title: row["rowTitle"] ?? "") },
+        focused: row["focused"] == "true")
     }
     return (result["host"] as? String ?? "", controls)
   }
@@ -109,8 +112,11 @@ final class BrowserPipe: @unchecked Sendable {
   func perform(_ step: Step, _ controls: [Control], like: Bool = false) async throws {
     guard let pipe else { throw Problem("No connected browser.") }
     let ref = step.kind == .press ? "" : try step.control(in: controls).ref
+    let target = controls[safe: step.target - 1]
     _ = try await pipe.call([
       "op": step.kind == .press ? "press" : "act", "ref": ref, "kind": step.kind.rawValue,
+      "row": target?.row?.id ?? "", "rowTitle": target?.row?.title ?? "",
+      "label": target?.label ?? "",
       "value": step.value, "like": like, "post": controls[safe: step.target - 1]?.post ?? "",
     ])
   }

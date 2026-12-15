@@ -18,6 +18,10 @@ enum Native {
     return center(pos, size)
   }
   static func center(_ pos: AnyObject, _ size: AnyObject) -> CGPoint? {
+    rect(pos, size).map { CGPoint(x: $0.midX, y: $0.midY) }
+  }
+
+  static func rect(_ pos: AnyObject, _ size: AnyObject) -> CGRect? {
     var p = CGPoint.zero
     var s = CGSize.zero
     guard CFGetTypeID(pos) == AXValueGetTypeID(), CFGetTypeID(size) == AXValueGetTypeID(),
@@ -25,7 +29,7 @@ enum Native {
       AXValueGetValue(size as! AXValue, .cgSize, &s),
       s.width > 0, s.height > 0
     else { return nil }
-    return CGPoint(x: p.x + s.width / 2, y: p.y + s.height / 2)
+    return CGRect(origin: p, size: s)
   }
 
   static func frame(_ window: AXUIElement) -> CGRect? {
@@ -47,18 +51,27 @@ enum Native {
       let window: AXUIElement = attr(root, kAXFocusedWindowAttribute)
         ?? attr(root, kAXMainWindowAttribute)
     else { return [] }
+    // Chromium can initially expose only the native title bar. Request its content tree.
+    if let bundle = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier,
+      !bundle.hasPrefix("com.apple.")
+    {
+      _ = AXUIElementSetAttributeValue(root, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+      _ = AXUIElementSetAttributeValue(root, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+    }
     let attributes =
       [
         kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute,
         kAXValueAttribute, kAXPositionAttribute, kAXSizeAttribute, kAXChildrenAttribute,
         kAXURLAttribute, kAXSelectedAttribute, kAXPlaceholderValueAttribute,
-        kAXRoleDescriptionAttribute,
+        kAXRoleDescriptionAttribute, kAXEnabledAttribute, kAXFocusedAttribute,
       ] as CFArray
     let frame = Native.frame(window)
     var list = [Control]()
     var count = 0
     let until = Date().addingTimeInterval(3)
-    func walk(_ node: AXUIElement, depth: Int, page: URL? = nil) {
+    func walk(
+      _ node: AXUIElement, depth: Int, page: URL? = nil, section: String = "", clip: CGRect?
+    ) {
       if Task.isCancelled || depth > 56 || count > 1800 || list.count > 480 || Date() > until {
         return
       }
@@ -66,7 +79,7 @@ enum Native {
       // One AX round trip per node, including bounds and children.
       var values: CFArray?
       guard AXUIElementCopyMultipleAttributeValues(node, attributes, [], &values) == .success,
-        let fields = values as? [AnyObject], fields.count == 12
+        let fields = values as? [AnyObject], fields.count == 14
       else { return }
       let role = fields[0] as? String ?? ""
       let sub = fields[1] as? String ?? ""
@@ -75,19 +88,22 @@ enum Native {
       }
       let document = posts && role == "AXWebArea" ? fields[8] as? URL : page
       let start = list.count
+      // Tables also expose all cells a second time under their column children.
+      if role == "AXColumn" { return }
+      let bounds = rect(fields[5], fields[6])
+      let name =
+        [fields[2], fields[3], fields[10], fields[4]].compactMap { $0 as? String }.first(where: {
+          !$0.isEmpty
+        }) ?? ""
       if !["AXGroup", "AXSplitGroup", "AXLayoutArea", "AXUnknown"].contains(role) {
-        let name =
-          [fields[2], fields[3], fields[10], fields[4]].compactMap { $0 as? String }.first(where: {
-            !$0.isEmpty
-          }) ?? ""
         if !name.isEmpty
           || ["AXTextField", "AXTextArea", "AXComboBox", "AXScrollArea"].contains(role)
         {
-          let point = center(fields[5], fields[6])
+          let point = bounds.map { CGPoint(x: $0.midX, y: $0.midY) }
           list.append(
             Control(
               ref: "@native:\(count)", label: "\(role.dropFirst(2)) \(name.prefix(200))",
-              point: point, native: node, visible: point.flatMap { frame?.contains($0) },
+              point: point, native: node, visible: point.flatMap { clip?.contains($0) },
               selected: (fields[9] as? Bool == true || (fields[4] as? NSNumber)?.boolValue == true),
               video: (fields[8] as? URL).map { FeedAction.videoLink($0.absoluteString) } ?? false,
               pageURL: document,
@@ -97,11 +113,22 @@ enum Native {
                   return hint.range(
                     of: #"^(?:search|find|filter)\b"#,
                     options: [.regularExpression, .caseInsensitive]) != nil
-                }))
+                }, bounds: bounds, enabled: fields[12] as? Bool != false, section: section,
+              focused: fields[13] as? Bool == true))
         }
       }
       if let children = fields[7] as? [AXUIElement] {
-        for child in children { walk(child, depth: depth + 1, page: document) }
+        let context = InterfaceMap.section(role: role, name: name, parent: section, subrole: sub)
+        var viewport = clip
+        if ["AXScrollArea", "AXWebArea"].contains(role), let bounds {
+          viewport = clip?.intersection(bounds) ?? bounds
+        }
+        for child in children {
+          walk(child, depth: depth + 1, page: document, section: context, clip: viewport)
+        }
+      }
+      if InterfaceMap.isRow(role) || InterfaceMap.isRow(sub) {
+        InterfaceMap.group(&list, from: start, title: name, element: node)
       }
       if posts
         && [role, sub, fields[11] as? String ?? ""].contains(where: {
@@ -111,7 +138,7 @@ enum Native {
         Control.attachPost(to: &list, from: start)
       }
     }
-    walk(window, depth: 0)
+    walk(window, depth: 0, clip: frame)
     try Task.checkCancellation()
     return list
   }

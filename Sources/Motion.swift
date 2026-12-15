@@ -161,7 +161,7 @@ private final class OverlayPanel: NSPanel {
 
 // The notch animates independently. Targeted input waits only for the cursor to arrive.
 @MainActor final class Feedback {
-  private static func overlay(interactive: Bool = false) -> NSPanel {
+  static func overlay(interactive: Bool = false) -> NSPanel {
     let panel = OverlayPanel(
       contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
       backing: .buffered, defer: false)

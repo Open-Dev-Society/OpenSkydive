@@ -86,6 +86,20 @@ import AppKit
       feedback.mark(point, label)
     }
     guard p.isActive else { throw Problem("Test interrupted before input.") }
+    if direct {
+      _ = try await session.run("Label the Play button with Start here", profile: profile)
+      guard session.cards.displayed == 2, p.isActive else {
+        throw Problem("Card or highlight missing, or focus stolen")
+      }
+      _ = try await session.run("Clear cards", profile: profile)
+      guard session.cards.displayed == 0 else { throw Problem("Cards still visible") }
+      _ = try await session.run("Summarize this window in cards", profile: profile)
+      guard session.cards.displayed == 4, p.isActive else {
+        throw Problem("Missing model annotation")
+      }
+      print(
+        "Verified nonactivating card, highlight, dismissal and two model cards in live application")
+    }
     let start = ProcessInfo.processInfo.systemUptime
     let result = try await session.run(
       direct

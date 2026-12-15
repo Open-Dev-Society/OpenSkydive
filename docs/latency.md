@@ -10,6 +10,12 @@ OpenAI describes [Skydive](https://openai.com/index/meet-skydive/) as a voice an
 4. **Showing progress.** The [notch animation](../Sources/Motion.swift) takes 320 ms and runs alongside the task. A desktop target with coordinates gets a cursor path of up to 330 ms before input. The cursor is separate from the hardware pointer. The connected browser uses its own page-relative indicator. Reduce Motion skips the travel.
 5. **Checking progress.** The planner loop waits 70 ms after desktop input or 120 ms in the connected browser before the next observation. App activation and document creation have their own readiness checks. Slow pages may need more time. The provider can dominate latency for open-ended work because each new decision can require another model request.
 
+## How the interface map reduces waiting
+
+During a pause in an active voice command, OpenSkydive can start reading the foreground Accessibility tree after 210 ms. A first decision can reuse that work if the window still matches and the read started less than 650 ms ago. Further steps read the app again. The preview keeps no images and ends with the command. A browser or embedded web view that initially reports only its title can need additional reads after 100, 230 and 390 ms.
+
+A long sidebar can otherwise push the actual results outside a model’s input budget. OpenSkydive ranks the visible controls, preserves the original numbers, and includes section and row names. Direct row actions skip model inference when the match is unique. Native row clicks pay for a second observation after cursor travel to catch reordered results. A playback check waits 180 ms before sampling the control state. A late UI update can leave the click unconfirmed.
+
 ## Measurements before the smoother cursor update
 
 On one Mac, the [interaction check](../Tests/Interaction/LoopCheck.swift) opened a disposable AppKit form, entered “Input check 25”, pressed Play and checked the resulting status. The test used an isolated local HTTP server for the model path. Each of the three scripted decisions required a fresh observation.

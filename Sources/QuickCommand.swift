@@ -139,7 +139,7 @@ enum QuickCommand {
     guard let target = target(query) else { return nil }
     var indices = controls.indices.filter { i in
       let item = controls[i]
-      return item.visible != false
+      return item.visible != false && (item.enabled || target.kind == .point)
         && (item.name == target.label
           || (target.label == "explore"
             && ["explore tab", "explore button", "explore page"].contains(item.name)))
@@ -169,6 +169,9 @@ enum QuickCommand {
 
 extension Session {
   func run(_ query: String, profile: Profile) async throws -> String {
+    defer { if !Task.isCancelled { preview.cancel() } }
+    if let request = CardRequest(query) { return try await showCards(request, profile: profile) }
+    cards.clear()
     if let plan = PostTask.parse(query) {
       refreshPermissions()
       return try await postTask(plan)

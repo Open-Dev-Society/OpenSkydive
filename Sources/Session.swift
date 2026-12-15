@@ -24,6 +24,8 @@ import SwiftUI
     }
   }
   let web = WebWindow()
+  let preview = SpeechObservation()
+  let cards = DesktopCards()
   var speechTask: Task<Void, Never>?
   @Published var speaking = false
   @Published var speechMode =
@@ -160,6 +162,7 @@ import SwiftUI
     expanded = true
   }
   func mute() {
+    preview.cancel()
     silence()
     quiet?.cancel()
     spokenLaunch = nil
@@ -210,6 +213,11 @@ import SwiftUI
       }
       return
     }
+    if !final, !busy, attachment == nil, permissions.read, !web.active,
+      let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier, pid != getpid()
+    {
+      preview.prepare(pid)
+    }
     quiet = Task {
       if !final {
         let delay = QuickCommand.pause(after: text)
@@ -248,6 +256,7 @@ import SwiftUI
     status = ""
   }
   func stop() {
+    cards.clear()
     inFlight = []
     screenSetup = false
     attachment = nil
@@ -474,6 +483,7 @@ import SwiftUI
       Intent.clean(query).lowercased(), #"\s+in (?:the )?connected (?:window|vivaldi)$"#)
     let targetQuery = Intent.strip(query, #"\s+in (?:the )?connected (?:window|vivaldi)[.!?]?$"#)
     let feed = FeedAction.parse(targetQuery)
+    let relation = feed == nil ? RowRequest(targetQuery) : nil
     let requestedLike = feed?.likeTarget ?? LikeTarget.finalAction(in: targetQuery)
     if case .prompt(let text) = feed {
       if text.isEmpty { return "What should I enter? Say “Add prompt” followed by your text." }
@@ -520,7 +530,7 @@ import SwiftUI
       }
       return "Done in \(app)."
     }
-    if localOnly && feed == nil && QuickCommand.target(plain) == nil {
+    if localOnly && feed == nil && relation == nil && QuickCommand.target(plain) == nil {
       throw Problem("That shortcut isn’t available in the current app.")
     }
     var actions = [String]()
@@ -529,7 +539,8 @@ import SwiftUI
     if connectedTarget { profile.vision = false }
     let vision = profile.sendsDisplay
     var expectedPID = scopedPID ?? NSWorkspace.shared.frontmostApplication?.processIdentifier
-    for _ in 0..<15 {
+    var redirected = false
+    for attempt in 0..<15 {
       try Task.checkCancellation()
       status = "Looking"
       let front = NSWorkspace.shared.frontmostApplication
@@ -538,7 +549,7 @@ import SwiftUI
         managed || !permissions.read
         ? nil
         : front.flatMap {
-          Native.attr(AXUIElementCreateApplication($0.processIdentifier), kAXFocusedWindowAttribute)
+          Native.window($0.processIdentifier)
         }
       guard managed || front?.processIdentifier == expectedPID else {
         throw Problem("The active app changed. Stopped before inspecting another window.")
@@ -562,11 +573,36 @@ import SwiftUI
         }
       } else if trusted, let front {
         if nativeGranted {
-          controls = try await Native.tree(front.processIdentifier, posts: requestedLike != nil)
+          if attempt == 0, afterSearch == nil, requestedLike == nil,
+            let early = await preview.take(observedWindow)
+          {
+            controls = early
+          } else {
+            controls = try await Native.tree(front.processIdentifier, posts: requestedLike != nil)
+          }
+          // Embedded web views can take a moment to materialize their accessibility tree.
+          if attempt == 0
+            && (!WindowInput.usable(controls, app: app)
+              || relation != nil && relation?.resolve(controls) == nil)
+          {
+            for delay in [100, 230, 390] {
+              try await Task.sleep(for: .milliseconds(delay))
+              guard front.isActive, Native.window(front.processIdentifier) == observedWindow else {
+                throw Problem("The active window changed.")
+              }
+              controls = try await Native.tree(front.processIdentifier, posts: requestedLike != nil)
+              if WindowInput.usable(controls, app: app)
+                && (relation == nil || relation?.resolve(controls) != nil)
+              {
+                break
+              }
+            }
+          }
         }
         let browser = Intent.browser(app) != nil
         let missingLinks = browser && !controls.contains { $0.label.hasPrefix("Link ") }
-        if try (feed != nil || QuickCommand.match(targetQuery, in: controls) == nil),
+        if try
+          (relation != nil || feed != nil || QuickCommand.match(targetQuery, in: controls) == nil),
           feed?.candidates(controls).isEmpty != false,
           !WindowInput.usable(controls, app: app) || missingLinks || controls.count < 4
         {
@@ -589,9 +625,11 @@ import SwiftUI
         issue = Native.access
       }
       try Task.checkCancellation()
-      let named = actions.isEmpty && feed == nil ? QuickCommand.target(targetQuery) : nil
+      let named =
+        actions.isEmpty && feed == nil && relation == nil ? QuickCommand.target(targetQuery) : nil
       let resolved =
-        (named != nil && (try? QuickCommand.match(targetQuery, in: controls)) != nil)
+        relation?.resolve(controls) != nil
+        || (named != nil && (try? QuickCommand.match(targetQuery, in: controls)) != nil)
         || feed?.candidates(controls).isEmpty == false
       if !resolved && profile.provider == .device && profile.vision {
         let words = try await Desktop.readDisplay()
@@ -635,6 +673,12 @@ import SwiftUI
         throw Problem("The active app changed. Stopped before planning another action.")
       }
       var match = named == nil ? nil : try QuickCommand.match(targetQuery, in: controls)
+      if let relation {
+        match = relation.resolve(controls)
+        if match == nil && controls.contains(where: { $0.row != nil }) {
+          throw Problem("I couldn’t identify one enabled control in that row. Try naming the item.")
+        }
+      }
       if let feed, actions.isEmpty {
         if case .play = feed { status = "Choosing a video" }
         match = try await feed.choose(controls, app: app, profile: profile)
@@ -671,13 +715,41 @@ import SwiftUI
           ? "Isolated connected browser"
           : WorkspaceContext.live().summary(for: query, local: profile.provider == .device)
         step = try await Planner.next(
-          query: query, history: history + (afterSearch.map { [$0.result] } ?? []) + actions,
+          query: query,
+          history: history + (afterSearch.map { [$0.result] } ?? []) + actions
+            + (redirected
+              ? [
+                "The proposed key was invalid. Use a numbered visible control or answer with what is missing. No keys were sent."
+              ] : []),
           app: app,
           controls: controls, profile: profile, context: context)
       }
       try Task.checkCancellation()
       if step.kind == .answer || step.kind == .finish {
         return step.value.isEmpty ? (actions.last ?? "Ready.") : step.value
+      }
+      if step.kind == .press, relation != nil || redirected || (try? Native.key(step.value)) == nil
+      {
+        if redirected {
+          throw Problem("I couldn’t identify a control for that action. No keys were sent.")
+        }
+        redirected = true
+        continue
+      }
+      if let relation, match == nil {
+        // Flat interfaces may still expose a named link or a visible media button.
+        // Never substitute the global playback toggle for a particular result.
+        let item = controls[safe: step.target - 1]
+        let specific =
+          item.map {
+            $0.visible != false && $0.enabled && !$0.name.isEmpty && $0.name != relation.action
+              && ($0.interactive || $0.ref == "ocr")
+          } ?? false
+        guard step.kind == (relation.point ? .point : .click),
+          specific || (vision && step.target == 0)
+        else {
+          throw Problem("I couldn’t locate that result. Try the item’s name.")
+        }
       }
       if !trusted && step.kind != .launch && step.kind != .point { throw Problem(Native.access) }
       if step.kind == .launch {
@@ -699,6 +771,12 @@ import SwiftUI
       if step.kind == .point {
         guard let point else {
           throw Problem("I found the control, but it has no screen position.")
+        }
+        if let front, let item = controls[safe: step.target - 1], let observedWindow {
+          let message = step.value.isEmpty ? (item.row?.title ?? item.label) : step.value
+          try cards.show(
+            [CardContent(anchor: item, text: String(message.prefix(320)))], app: front,
+            window: observedWindow)
         }
         marker(point, String(description.prefix(40)))
         return step.value.isEmpty || step.target == 0 ? description : step.value
@@ -749,6 +827,26 @@ import SwiftUI
         ? "Typing in " + app : String(description.split(separator: "\n").first ?? "Working")
       if point != nil { await arrive() }
       try Task.checkCancellation()
+      if !managed, step.kind != .launch, let front, let observedWindow {
+        guard Native.window(front.processIdentifier) == observedWindow else {
+          throw Problem("The target window changed before input.")
+        }
+        if let relation, match != nil, let target = controls[safe: step.target - 1],
+          let element = target.native
+        {
+          let fresh = try await Native.tree(front.processIdentifier)
+          guard let result = relation.resolve(fresh), let current = try? result.control(in: fresh),
+            current.native == element, current.row?.title == target.row?.title,
+            current.label == target.label,
+            front.isActive, Native.window(front.processIdentifier) == observedWindow
+          else { throw Problem("The requested row changed before input. No action taken.") }
+        }
+        if let target = controls[safe: step.target - 1], step.kind != .press, step.kind != .scroll,
+          !Native.unchanged(target)
+        {
+          throw Problem("That control changed before input. No action taken.")
+        }
+      }
       if step.kind == .launch {
         expectedPID = try await Desktop.launch(step.value)
       } else {
@@ -796,6 +894,33 @@ import SwiftUI
       try Task.checkCancellation()
       inFlight.append("Completed: " + description)
       actions.append(description)
+      if relation != nil, match == nil { return description }
+      if let relation, let item = controls[safe: step.target - 1], let row = item.row {
+        let title = row.title.components(separatedBy: " · ").first ?? ""
+        let target = title.isEmpty ? "the requested row" : title
+        if relation.action == "play" {
+          try await Task.sleep(for: .milliseconds(180))
+          var fresh = [Control]()
+          if managed {
+            fresh = (try? await web.snapshot().1) ?? []
+          } else if let front, front.isActive,
+            Native.window(front.processIdentifier) == observedWindow
+          {
+            fresh = (try? await Native.tree(front.processIdentifier)) ?? []
+          }
+          try Task.checkCancellation()
+          if !title.isEmpty
+            && fresh.contains(where: {
+              $0.section == item.section && $0.row?.title == row.title && $0.role == "button"
+                && ($0.name == "pause" || $0.name.hasPrefix("pause "))
+            })
+          {
+            return "Playing " + target + "."
+          }
+        }
+        return "Clicked " + String(item.label.drop(while: { $0 != " " }).dropFirst()) + " in "
+          + target + "."
+      }
       if match?.kind == .type { return "Typed in " + app + "." }
       if let like {
         let original = try step.control(in: controls)

@@ -81,6 +81,10 @@ Voice mode keeps listening for follow-ups. Spoken replies are off by default. Sa
 | **Type Blue sky into the Search field** | Locates a uniquely labeled field. Leaves Return to you. |
 | **Type jazz then click Play** | Types into the focused field, reads the window again and looks for a unique Play control. |
 | **Open TextEdit and make a new document and type Hello** | Waits for a new document in TextEdit before typing. A system dialog can interrupt this sequence. |
+| **Play the first song** | Looks for Play inside the first visible result. Checks for Pause on the same result before reporting playback. |
+| **Click Preview next to Report.pdf** | Matches a named row and its button, even if other rows also have Preview buttons. |
+| **Label the Search field with Start here** | Draws a click-through note and outline beside the field. |
+| **Summarize this window in cards** | Asks the selected AI for up to three read-only annotations. Say **Clear cards** to dismiss them. |
 | **Scroll** or **Next reel** | Moves the indicator to the window center and scrolls smoothly. A reel gets a longer scroll. |
 | **Click the Explore button** | Finds a visible Explore control. Also recognizes “expore”. |
 | **Add a prompt saying Blue sky** | Enters a draft into a recognized prompt field without submitting it. |
@@ -137,8 +141,9 @@ CLI profiles use the tool’s active login. For Ollama, the default endpoint is 
 1. [Voice](Sources/Voice.swift) transcribes on the Mac. Typed and spoken requests enter the same [session](Sources/Session.swift).
 2. The [intent router](Sources/Intent.swift), [local sequences](Sources/QuickCommand.swift) and [direct commands](Sources/Direct.swift) handle common tasks such as opening a site or typing a literal phrase.
 3. For other requests, the assistant reads native [Accessibility controls](Sources/Native.swift) first. [Vercel’s agent-desktop](https://github.com/vercel-labs/agent-desktop) can fill gaps. The connected browser has its own [page adapter](Browser.cjs).
-4. The [planner](Sources/Planner.swift) asks for one structured action. The app checks the target, evaluates review rules, and checks the foreground process before desktop input.
-5. After an action, the session can inspect the updated window and plan again. It pauses on repeated steps and stops after 15 iterations.
+4. The [interface map](Sources/InterfaceMap.swift) keeps the section, row, bounds, focus and state of controls together. It ranks controls before limiting the model input and preserves their original IDs. [Desktop cards](Sources/DesktopCards.swift) use the same positions to draw explanations beside a control.
+5. The [planner](Sources/Planner.swift) asks for one structured action. The app checks the target, evaluates review rules, and checks the foreground process before desktop input.
+6. After an action, the session can inspect the updated window and plan again. It pauses on repeated steps and stops after 15 iterations.
 
 See [timing measurements and design references](docs/latency.md) for details on the local and model-driven paths.
 

@@ -150,9 +150,69 @@ import SwiftUI
     print("Verified planned and direct Likes on a counted checkbox without repeated review")
     print("Scrolled to a matching article and verified Like without toggling it again")
     print("Local feed verified Explore, draft, Like, visible video ranking and reel scrolling")
+    _ = try await pipe.call(["op": "open", "url": endpoint + "/table", "current": true])
+    let playback = try await test.run("Play the first song in connected window", profile: profile)
+    let updated = try await test.web.snapshot().1
+    guard playback == "Playing Taare.", updated.filter({ $0.name == "play" }).count == 3,
+      updated.first(where: { $0.name == "pause" })?.row?.title == "Taare"
+    else { throw Problem("Wrong row: " + playback) }
+    print("Verified playback on the first result with three competing Play controls")
   }
 
+  static func testInterfaceMap() throws {
+    let table: Object = [
+      "role": "AXTable", "name": "Search results",
+      "children": ["Taare", "Second"].map { name -> Object in
+        [
+          "role": "AXRow", "name": name,
+          "children": [
+            ["role": "AXButton", "name": "Play", "ref": "@" + name],
+            ["role": "AXButton", "name": "Preview", "ref": "@preview" + name],
+          ],
+        ]
+      },
+    ]
+    var items = Array(
+      repeating: Control(ref: "@sidebar", label: "Button Play", point: .zero, visible: true),
+      count: 180)
+    items += Control.flatten(table).map { item in
+      var copy = item
+      copy.visible = true
+      return copy
+    }
+    let play = RowRequest("Play the first song")!
+    guard let step = play.resolve(items), try step.control(in: items).ref == "@Taare",
+      let preview = RowRequest("click Preview in the second row")?.resolve(items),
+      try preview.control(in: items).ref == "@previewSecond"
+    else { throw Problem("Row lookup failed") }
+    let named = RowRequest("click Preview next to Second")
+    precondition(named?.resolve(items)?.target == preview.target)
+    let prompt = InterfaceMap.describe(items, query: "Play the first song", budget: 750)
+    precondition(
+      prompt.contains("\(step.target) AXButton Play | Search results") && prompt.contains("Taare"))
+    items[step.target - 1].enabled = false
+    precondition(play.resolve(items) == nil)
+    items[step.target - 1].enabled = true
+    items[step.target - 1].visible = false
+    precondition(play.resolve(items) == nil)
+    precondition(play.resolve(Array(items.prefix(180))) == nil)
+    let area = CGRect(x: -1440, y: 0, width: 1440, height: 900)
+    let anchor = CGRect(x: -180, y: 300, width: 80, height: 34)
+    let size = CGSize(width: 280, height: 146)
+    let first = DesktopCards.place(size, by: anchor, in: area, avoiding: [])!
+    let second = DesktopCards.place(size, by: anchor, in: area, avoiding: [first])!
+    precondition(!first.intersects(anchor) && !first.intersects(second) && area.contains(second))
+    let cards = try CardContent.decode(
+      Step(kind: .answer, target: 0, value: "1|One\n0|Two\n999|Invalid"), items: items)
+    precondition(cards.count == 2 && cards[0].anchor?.ref == "@sidebar" && cards[1].anchor == nil)
+    precondition((try? CardContent.decode(step, items: items)) == nil)
+    precondition(CardRequest("Summarize this window in cards") != nil)
+    print(
+      "Verified section and row identity, prompt budget, disabled and hidden controls, overlay geometry and read-only plans"
+    )
+  }
   static func run() async throws {
+    try testInterfaceMap()
     for (q, title) in [
       ("open Wi-Fi settings", "Wi-Fi"),
       ("show me Privacy & Security", "Privacy & Security"),

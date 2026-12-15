@@ -88,6 +88,11 @@ struct Control {
   var post: String? = nil
   var pageURL: URL? = nil
   var searchField = false
+  var bounds: CGRect?
+  var enabled = true
+  var section = ""
+  var row: InterfaceRow?
+  var focused = false
 
   static func attachPost(to items: inout [Control], from start: Int) {
     let range = start..<items.count
@@ -103,7 +108,7 @@ struct Control {
 
   static func flatten(_ tree: Object) -> [Control] {
     var items = [Control]()
-    func visit(_ node: Object) {
+    func visit(_ node: Object, section: String = "") {
       guard items.count < 500 else { return }
       let role = node["role"] as? String ?? ""
       if role.lowercased().contains("secure") || role.lowercased().contains("password") { return }
@@ -112,7 +117,9 @@ struct Control {
         node[$0] as? String
       }.filter { !$0.isEmpty }
       var point: CGPoint?
+      var bounds: CGRect?
       if let b = node["bounds"] as? [String: Double], let x = b["x"], let y = b["y"] {
+        bounds = CGRect(x: x, y: y, width: b["width"] ?? 0, height: b["height"] ?? 0)
         point = CGPoint(x: x + (b["width"] ?? 0) / 2, y: y + (b["height"] ?? 0) / 2)
       }
       let start = items.count
@@ -121,9 +128,15 @@ struct Control {
         items.append(
           Control(
             ref: ref, label: "\(role) \(name)", point: point,
-            selected: node["pressed"] as? Bool == true || node["selected"] as? Bool == true))
+            selected: node["pressed"] as? Bool == true || node["selected"] as? Bool == true,
+            bounds: bounds, enabled: node["enabled"] as? Bool != false, section: section,
+            focused: node["focused"] as? Bool == true))
       }
-      for child in node["children"] as? [Object] ?? [] { visit(child) }
+      let context = InterfaceMap.section(role: role, name: words.first ?? "", parent: section)
+      for child in node["children"] as? [Object] ?? [] { visit(child, section: context) }
+      if InterfaceMap.isRow(role) {
+        InterfaceMap.group(&items, from: start, title: words.first ?? "")
+      }
       if [role, node["role_description"] as? String, node["subrole"] as? String].contains(where: {
         ["article", "axarticle", "axdocumentarticle"].contains($0?.lowercased() ?? "")
       }) {
