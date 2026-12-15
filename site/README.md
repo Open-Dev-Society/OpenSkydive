@@ -13,3 +13,5 @@ Use Wrangler with the Open Dev Society account. Check `npx wrangler whoami` befo
 ## Assets
 
 The parachute and sky were drawn for this project. The app icon comes from the Mac build. Inter and Instrument Serif are bundled with their licenses. The Apple and GitHub marks come from [Simple Icons](https://simpleicons.org/) and identify the platform and repository host.
+
+The demo, keyboard illustration, album art, and two mountain landscapes are original artwork for this site. The AI provider icons in [public/providers](public/providers) come from [Lobe Icons](https://github.com/lobehub/lobe-icons) under the [MIT license](public/providers/lobe-license.txt). Brand names and logos identify compatible providers. The provider picker changes the explanation on this page only.
