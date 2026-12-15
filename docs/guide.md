@@ -6,26 +6,26 @@
 
 Open **build/OpenSkydive.app**. Look for the small logo beside the camera cutout and the cursor icon in the menu bar.
 
-- Hover over the notch to reveal the input. Click the logo, chevron or field to type, or press **Control–Space** to focus it directly. Press Escape to collapse it. Hover alone leaves the active app focused.
+- Hover over the notch to reveal the input. Click the logo or field to type, or press **Control–Space** to focus it directly. Press Escape to collapse it. Hover alone leaves the active app focused.
 - Try **Open Vivaldi**. The app resolves the name locally, checks the launched bundle and keeps that browser for follow-up web requests. **Open YouTube**, **Search GitHub for SwiftUI** and **Open github.com in Vivaldi** use the browser directly. Naming another browser switches the conversation. New conversation clears the selection. Without a selection, the active supported browser or your system default is used. Your macOS default is left alone.
 - **Open Downloads**, **please open calc for me** and **open Vivaldi and search for mac shortcuts** also run locally. A web search opens its results in your browser and sends your search terms to that site. Web searches without a named service use Google.
-- Click the pencil under a reply to edit and resubmit the request. Voice recognition uses installed app names as hints.
-- Hold **Control–Shift–Space** anywhere to dictate one request. Release to stop recording and submit. If a shortcut is taken, the menu shows the registered fallback. The default fallback for dictation is **Control–Option–D**.
+- Choose **Edit last request** in the menu bar to correct a request. Voice recognition uses installed app names as hints.
+- Click the microphone beside the notch. Pause to send, click the waveform to finish early, or click the logo to cancel listening.
 - With device access enabled, try **Point to Clear** in Calculator, then **Click Clear**. Labels depend on the current app and language.
-- Routine navigation, scrolling, single-line typing into recognized editable fields and common browser shortcuts run automatically by default. OpenSkydive checks action types and accessible labels to decide when to ask. Review the target before allowing sensitive or ambiguous actions. The checks are heuristic and can miss unfamiliar labels. Choose **Review every step** from the menu bar to review all model-planned input. Explicit local app, folder and website commands still open directly.
-- For a pending review, choose **Allow once** or hold the dictation shortcut and say “Allow once”. Keep other audio sources quiet.
+- **Actions run immediately by default.** A click or keystroke can send a message, delete a file or change an account. Enable **Review every step** in the menu bar to check planned input. Explicit local app, folder and website commands still open directly.
+- In review mode, click **Allow once** or **Cancel**. Voice input stays off during review.
 - Click **Stop** or say “Stop” while listening. Press **Esc** twice within one second while working. Global Escape detection requires macOS permission. Stop cancels future steps. It cannot undo an action already sent.
 - Choose **New conversation** from the menu to clear in-memory history. You can also type **clear**.
 
 ## Give a voice instruction
 
-Hold **Control–Shift–Space** and say “Open Vivaldi and search for jazz on YouTube.” Release the keys. Hold again for “Click the first video and turn on captions.” If permission prompts interrupt the first attempt, release and hold again after granting access. The app stops recording after one minute. If a request sounds unfinished, hover over the notch to edit it.
+Click the microphone and say “Open Vivaldi and search for jazz on YouTube.” Keep speaking to extend the request. A pause of about 1.6 seconds submits it. The app waits longer for an unfinished phrase. After about eight seconds without recognized words it stops without submitting. Click again for “Click the first video and turn on captions.” If the app flags an incomplete request, hover over the notch to edit the draft.
 
 Speech is transcribed on your Mac. OpenSkydive acts on a request in steps, reading the active app again between actions. For pages where labels are incomplete, the **Personal AI** settings for Claude and Codex have an optional **Include a primary display screenshot with every step** switch. Enabling it shares the primary screen, including other visible windows, with that provider. Text recognition works separately. Keep sensitive information out of view.
 
 ## Follow the cursor
 
-A mint dot on the logo indicates a reply. An error opens the notch without taking focus. If you collapse it, hover over the orange dot to read the error again. The processing ring on the right is also a stop button. During dictation the ring changes to an audio meter. On external displays without a camera cutout the interface uses the top center if no notched display is connected.
+The transcript, progress, errors and answers appear on the desktop. Use **Show last answer** in the menu bar after the answer fades. The waveform on the right of the notch becomes a stop ring during work. On displays without a camera cutout, the controls appear at the top center.
 
 The colored cursor shows the target for a click or text entry when the app provides coordinates. It leaves the physical pointing device available to you. Keyboard shortcuts and app launches can proceed without a visible target. Moving to a different app can interrupt the next step.
 
@@ -39,24 +39,26 @@ Typing, clicking or dragging in another app while OpenSkydive is working can sto
 2. Look at the numbers before asking **Click number two**. OpenSkydive checks that the same window and control are still there. It can act on enabled native controls. For text recognized from pixels or a reaction button, name the control and the action explicitly. A moved control needs a new guide.
 3. Try **Circle the Play button in red**, **Draw a blue arrow to the Play button**, or **Write Start here at the top left in yellow on black**. The text is temporary. To edit a document, focus its text field and use **Type**.
 4. Try **Draw a clock showing three o’clock in the center of my screen**. Complex drawings and unresolved shape requests go to your chosen model. It can propose up to 12 drawing instructions. The renderer ignores computer actions and cannot change the document underneath.
-5. Say **Clear annotations** or use the close control that appears on hover. The marks also expire after about 30 seconds.
+5. Say **Clear annotations**, press Escape while idle or use the close control that appears on hover. The marks also expire after about 30 seconds.
+
+For more detail, ask **Explain this page** or **Show me how to change the layout**. Your model can place up to five numbered explanations beside visible controls. While a guide is visible, ask **What does number two do?** OpenSkydive compares the marks with a new observation of the same window. **Click it** works with one marked, enabled native control.
 
 See [feature coverage and checks](feature-coverage.md) for the limits of voice input, screen reading and drawing.
 
 ## Work with results and cards
 
-Try **Search Taare in Spotify**. With the results visible, say **Show me Play in the first row**. The assistant outlines the button without pressing it. Say **Play the first song** to press it. A change from Play to Pause on that result is evidence of the player state. The assistant cannot hear whether audio reached your speakers.
+Try **Search Taare in Spotify**. With the results visible, say **Show me Play in the first row**. The assistant points to the button without pressing it. Say **Play the first song** to press it. A change from Play to Pause on that result is evidence of the player state. The assistant cannot hear whether audio reached your speakers.
 
 The same approach works with other named lists and tables. Try **Click Preview in the second row** or **Click Preview next to Report.pdf**. Counting starts at the first visible row. Name a row if you have scrolled. The app checks the native window, button and row again before acting. Apps that draw a custom canvas or expose an incomplete control tree can still require a visual model or a more specific request.
 
 - **Put a note on screen saying Review Friday’s draft** creates a temporary note locally.
 - **Label the Search field with Start here** places your text near the field. The target needs a visible position.
-- **Summarize this window in cards** asks your selected model for up to three short notes. The model receives visible window information under your current provider and screenshot settings. The card renderer accepts text only. It cannot execute actions returned by the model.
+- **Summarize this window in cards** asks your selected model for up to five short notes. The model receives visible window information under your current provider and screenshot settings. The card renderer accepts text only. It cannot execute actions returned by the model.
 - **Clear cards** removes the notes. They also disappear after about 30 seconds, on the next command, when the foreground app changes or when a tracked native target moves. They let clicks pass through to the underlying app.
 
 ## Spoken replies
 
-Spoken replies are off by default. You can still use the microphone for input. In the menu bar choose **Spoken replies** and select **All replies** to include typed requests, or **Off** to keep replies silent. The speaker beside a reply plays or interrupts it. Playback never turns the microphone on. The app uses the Mac system voice and reads up to 1,600 characters aloud. Use headphones around other people if answers might be private.
+Spoken replies are off by default. You can still use the microphone for input. In the menu bar choose **Spoken replies** and select **All replies** to include typed requests, or **Off** to keep replies silent. Choose **Read aloud** from the menu to play the last answer. Playback never turns the microphone on. The app uses the Mac system voice and reads up to 1,600 characters aloud. Use headphones around other people if answers might be private.
 
 ## App and browser control
 
@@ -137,7 +139,7 @@ CLI profiles share each tool’s active login. Changing a profile name does not 
 
 For nonlocal providers, requests, recent actions and accessible text from the active window may leave the Mac. Claude or Codex can additionally receive an image of the entire primary display if you explicitly enable it. Check what is visible. Avoid private windows and secrets. Third-party CLIs can use their own configuration, tools, billing, caches and retention rules. Only use trusted installations. The Vercel helper may store snapshot data under `~/Library/Application Support/OpenSkydive/Desktop`.
 
-The app plans one step at a time, up to 15 steps. It can open installed apps, point, click, double-click, right-click, drag between controls, scroll, type into accessible controls and send supported shortcuts. Accuracy and speed depend on the app, permissions and selected model. Some custom controls, protected content, dialogs, browser pages and additional displays may not be accessible. The active-window text option uses one window from the foreground app. With several windows open, use Share Window to pick the exact one. The optional full-display modes use the primary display only. The app checks the foreground process before input. Inspect the action and its destination before allowing it.
+The app plans one step at a time, up to 15 steps. It can open installed apps, point, click, double-click, right-click, drag between controls, scroll, type into accessible controls and send supported shortcuts. Accuracy and speed depend on the app, permissions and selected model. Some custom controls, protected content, dialogs, browser pages and additional displays may not be accessible. The active-window text option uses one window from the foreground app. With several windows open, use Share Window to pick the exact one. The optional full-display modes use the primary display only. The app checks the foreground process before input. For a chance to check planned input before it runs, enable **Review every step**.
 
 ## Build and verify
 

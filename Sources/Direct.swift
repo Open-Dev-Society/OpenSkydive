@@ -67,12 +67,7 @@ extension Session {
     AXUIElementSetMessagingTimeout(root, 0.65)
     func focused() -> AXUIElement? { Native.attr(root, kAXFocusedUIElementAttribute) }
     let old = focused()
-    if strictReview
-      || [
-        "com.apple.Terminal", "com.googlecode.iterm2", "com.apple.systempreferences",
-        "com.apple.Passwords", "com.apple.dt.Xcode",
-      ].contains(front.bundleIdentifier ?? "")
-    {
+    if strictReview {
       let window: AXUIElement? = Native.attr(root, kAXFocusedWindowAttribute)
       status = "Review"
       review = (finding ? "Find in " : "Type in ") + name + "\n" + text

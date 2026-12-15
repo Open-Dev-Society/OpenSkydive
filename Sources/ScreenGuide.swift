@@ -1,5 +1,11 @@
 import AppKit
 
+extension Control {
+  var guideField: Bool {
+    ["textfield", "textarea", "textbox", "combobox", "searchbox", "searchfield"].contains(role)
+  }
+}
+
 /// Read-only visual orientation. No planner, provider, or generated input events.
 enum ScreenGuide {
   static func targets(_ items: [Control]) -> [CardContent] {
@@ -9,8 +15,7 @@ enum ScreenGuide {
         point.x.isFinite, point.y.isFinite,
         item.interactive || ["heading", "visibletext", "statictext"].contains(item.role)
       else { continue }
-      let field = ["textfield", "textarea", "textbox", "combobox", "searchbox", "searchfield"]
-        .contains(item.role)
+      let field = item.guideField
       let title =
         item.label.split(separator: " ", maxSplits: 1).dropFirst().first
         .map { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") } ?? ""
@@ -103,7 +108,10 @@ final class GuideMark: NSView {
       attributes: [
         .font: NSFont.systemFont(ofSize: 13, weight: .semibold), .foregroundColor: NSColor.white,
       ])
-    let size = CGSize(width: ceil(string.size().width) + 26, height: 32)
+    let bounds = string.boundingRect(
+      with: NSSize(width: min(244, max(60, area.width - 30)), height: .greatestFiniteMagnitude),
+      options: [.usesLineFragmentOrigin, .usesFontLeading])
+    let size = CGSize(width: ceil(bounds.width) + 26, height: max(32, ceil(bounds.height) + 16))
     guard let mark = ScreenGuide.place(size, target: target, area: area, avoiding: avoiding)
     else { return nil }
     title = string
@@ -141,7 +149,8 @@ final class GuideMark: NSView {
     pill.fill()
     NSColor.cyan.withAlphaComponent(0.8).setStroke()
     pill.stroke()
-    title.draw(at: NSPoint(x: r.minX + 13, y: r.midY - title.size().height / 2))
+    title.draw(
+      with: r.insetBy(dx: 12, dy: 7), options: [.usesLineFragmentOrigin, .usesFontLeading])
   }
 }
 
@@ -152,11 +161,21 @@ extension Session {
     guard
       let parts = Intent.group(
         Intent.clean(request),
-        #"^(?:click|tap|press|choose|select) (?:on )?(?:the )?(?:(?:label|arrow|item|number) )?#?(one|two|three|four|[1-4])$"#
+        #"^(?:click|tap|press|choose|select) (?:on )?(?:the )?(?:(?:label|arrow|item|number) )?#?(one|two|three|four|five|[1-5]|it|that)$"#
       )
     else { return nil }
     let spoken = parts[0].lowercased()
-    let number = Int(spoken) ?? ["one": 1, "two": 2, "three": 3, "four": 4][spoken]!
+    let number: Int
+    if spoken == "it" || spoken == "that" {
+      if cards.numbered.isEmpty { return nil }
+      guard cards.numbered.count == 1 else { throw Problem("Which numbered item?") }
+      number = 1
+    } else {
+      guard
+        let index = Int(spoken) ?? ["one": 1, "two": 2, "three": 3, "four": 4, "five": 5][spoken]
+      else { return nil }
+      number = index
+    }
     if cards.numbered.isEmpty {
       if request.range(of: #"(?i)(label|arrow|number|#)"#, options: .regularExpression) == nil {
         return nil
@@ -180,7 +199,7 @@ extension Session {
       }
     }
     try verifyTarget()
-    if step.needsReview(in: [target], app: name, strict: strictReview) {
+    if strictReview {
       status = "Review"
       review = "Click " + target.label + " in " + name
       let allowed = await withCheckedContinuation { authorization = $0 }
@@ -192,6 +211,7 @@ extension Session {
     marker(point, status)
     defer { marker(nil, "done") }
     await arrive()
+    try Task.checkCancellation()
     try verifyTarget()
     try Native.act(step, element: node, pid: pid)
     return "Clicked " + target.label + "."

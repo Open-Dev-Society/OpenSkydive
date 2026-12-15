@@ -1,7 +1,27 @@
 import AVFoundation
 import Speech
 
+// Keep a single audio tap while the recognizer hands off between utterances.
+// The audio thread only needs a strong reference to the current request.
+private final class SpeechInput: @unchecked Sendable {
+  private let lock = NSLock()
+  private var current: SFSpeechAudioBufferRecognitionRequest?
+  func select(_ request: SFSpeechAudioBufferRecognitionRequest?) {
+    lock.withLock { current = request }
+  }
+  func append(_ buffer: AVAudioPCMBuffer) {
+    lock.withLock { current }?.append(buffer)
+  }
+}
+
 final class Voice {
+  private var generation = UUID()
+  private var input = SpeechInput()
+  private var rotation: Task<Void, Never>?
+  private var carried = ""
+  private var partial = ""
+  private var hints = [String]()
+
   private var engine: AVAudioEngine?
   private var task: SFSpeechRecognitionTask?
   private var request: SFSpeechAudioBufferRecognitionRequest?
@@ -9,6 +29,9 @@ final class Voice {
   private var recognizer: SFSpeechRecognizer?
   func endCapture() {
     if engine == nil { token = UUID() }
+    rotation?.cancel()
+    rotation = nil
+    input.select(nil)
     engine?.stop()
     engine?.inputNode.removeTap(onBus: 0)
     engine = nil
@@ -17,6 +40,9 @@ final class Voice {
   }
   func stop() {
     token = UUID()
+    generation = UUID()
+    carried = ""
+    partial = ""
     endCapture()
     task?.cancel()
     task = nil
@@ -51,40 +77,64 @@ final class Voice {
       let recognizer = options.first(where: { $0.isAvailable && $0.supportsOnDeviceRecognition })
     else { throw Problem("On-device speech is unavailable. Enable Dictation or use typing.") }
     self.recognizer = recognizer
-    let request = SFSpeechAudioBufferRecognitionRequest()
-    request.requiresOnDeviceRecognition = true
-    request.shouldReportPartialResults = true
-    request.taskHint = .dictation
     let names = (try? FileManager.default.contentsOfDirectory(atPath: "/Applications")) ?? []
-    request.contextualStrings = Array(
+    hints = Array(
       ([
         "Annotate this screen", "Clear annotations", "Spotify", "Search in Spotify",
         "List open windows", "Here open", "Open X dot com",
         "Open X dot com here", "In this tab",
         "Vivaldi", "Open Vivaldi", "Vivaldi browser", "OpenSkydive", "YouTube", "GitHub", "ChatGPT",
       ] + names.filter { $0.hasSuffix(".app") }.map { String($0.dropLast(4)) }).prefix(90))
-    self.request = request
     let engine = AVAudioEngine()
     let mic = engine.inputNode
     let format = mic.outputFormat(forBus: 0)
     guard format.sampleRate > 0, format.channelCount > 0 else {
       throw Problem("Choose an available microphone in Sound settings.")
     }
+    let input = SpeechInput()
+    self.input = input
     mic.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
-      request.append(buffer)
+      input.append(buffer)
       if let samples = buffer.floatChannelData?[0] {
-        var peak: Float = 0
+        var energy: Float = 0
         for i in stride(from: 0, to: Int(buffer.frameLength), by: 8) {
-          peak = max(peak, abs(samples[i]))
+          energy += samples[i] * samples[i]
         }
-        let volume = min(1, Double(peak) * 6)
+        let volume = min(1, sqrt(Double(energy) / Double(max(1, buffer.frameLength / 8))) * 12)
         DispatchQueue.main.async { if self?.token == id { level(volume) } }
       }
     }
     self.engine = engine
+    startSegment(receive: receive, failed: failed)
+    engine.prepare()
+    try engine.start()
+  }
+
+  @MainActor private func startSegment(
+    receive: @escaping (String, Bool) -> Void, failed: @escaping (String) -> Void
+  ) {
+    guard let recognizer, engine != nil else { return }
+    rotation?.cancel()
+    generation = UUID()
+    let id = generation
+    let request = SFSpeechAudioBufferRecognitionRequest()
+    request.requiresOnDeviceRecognition = true
+    request.shouldReportPartialResults = true
+    request.taskHint = .unspecified
+    request.contextualStrings = hints
+    input.select(request)
+    self.request?.endAudio()
+    task?.cancel()
+    self.request = request
+    carried = partial
+    rotation = Task { [weak self] in
+      try? await Task.sleep(for: .seconds(54))
+      guard !Task.isCancelled, let self, self.generation == id else { return }
+      self.startSegment(receive: receive, failed: failed)
+    }
     task = recognizer.recognitionTask(with: request) { [weak self] result, error in
       DispatchQueue.main.async {
-        guard self?.token == id else { return }
+        guard let self, self.generation == id else { return }
         if let result {
           let best = result.bestTranscription.formattedString
           var command = best
@@ -96,13 +146,18 @@ final class Voice {
           {
             command = match
           }
-          receive(command, result.isFinal)
+          if !command.isEmpty {
+            self.partial = self.carried.isEmpty ? command : self.carried + " " + command
+          }
+          let keepListening = self.engine != nil
+          receive(self.partial, result.isFinal && !keepListening)
+          if result.isFinal && keepListening && self.generation == id {
+            self.startSegment(receive: receive, failed: failed)
+          }
         } else if let error {
           failed(error.localizedDescription)
         }
       }
     }
-    engine.prepare()
-    try engine.start()
   }
 }

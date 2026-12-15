@@ -106,10 +106,12 @@ final class NotchPanel: NSPanel {
       if p.y >= frame.height - geometry.frame.height {
         let right = p.x >= frame.width / 2 + geometry.gap / 2
         consumedHeaderDown = true
-        if session.active {
-          if right { session.stop() } else if session.busy { openInput() }
-        } else if right && session.expanded {
+        if right {
+          session.useRightControl()
+        } else if session.expanded {
           collapse()
+        } else if session.listening {
+          session.stop()
         } else {
           openInput()
         }

@@ -258,7 +258,7 @@ extension Native {
   func prepare(_ pid: pid_t) {
     // Partial speech often arrives faster than one scan. Coalesce the bursts
     // instead of cancelling every scan just before it starts.
-    if task != nil && owner == pid && Date().timeIntervalSince(started) < 0.45 { return }
+    if task != nil && owner == pid && Date().timeIntervalSince(started) < 0.55 { return }
     cancel()
     owner = pid
     started = Date()

@@ -8,8 +8,7 @@ import SwiftUI
   var prefs: NSWindow?
   var item: NSStatusItem!
   var hotKey: EventHotKeyRef?
-  var pushKey: EventHotKeyRef?
-  var held = false
+  let message = DesktopMessage()
   var shortcut = ""
   let inputShortcuts: [(String, Int, Int)] = [
     ("⌃Space", kVK_Space, controlKey), ("⌃⌥Space", kVK_Space, controlKey | optionKey),
@@ -47,6 +46,8 @@ import SwiftUI
       return
     }
     panel = NotchPanel(session: session, screen: notchScreen)
+    session.present = { [weak self] kind, text in self?.message.show(kind, text: text) }
+    session.dismissMessage = { [weak self] in self?.message.hide() }
     session.showReply = { [weak self] in
       guard let self else { return }
       self.show()
@@ -93,10 +94,10 @@ import SwiftUI
       self, selector: #selector(layout), name: NSApplication.didChangeScreenParametersNotification,
       object: nil)
     NSWorkspace.shared.notificationCenter.addObserver(
-      self, selector: #selector(cancelDictation), name: NSWorkspace.willSleepNotification,
+      self, selector: #selector(cancelMicrophone), name: NSWorkspace.willSleepNotification,
       object: nil)
     NSWorkspace.shared.notificationCenter.addObserver(
-      self, selector: #selector(cancelDictation),
+      self, selector: #selector(cancelMicrophone),
       name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
     if args.contains("--request-control") && !session.permissions.ready {
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) { self.session.openAccess() }
@@ -169,10 +170,13 @@ import SwiftUI
     }
     _ = add(
       (session.compact ? "Type a request    " : "Collapse notch    ") + shortcut, #selector(toggle))
-    menu.addItem(
-      withTitle: session.dictationKey.isEmpty
-        ? "Dictation shortcut unavailable" : "Hold " + session.dictationKey + " to dictate",
-      action: nil, keyEquivalent: "")
+    _ = add(session.listening ? "Finish speaking" : "Start listening", #selector(microphone))
+    if !session.answer.isEmpty {
+      _ = add("Show last answer", #selector(showLast))
+      _ = add("Read aloud", #selector(speakLast))
+    }
+    if !session.lastRequest.isEmpty { _ = add("Edit last request", #selector(editRequest)) }
+    if session.cards.displayed > 0 { _ = add("Clear annotations", #selector(clearMarks)) }
     let keyMenu = NSMenu()
     for (title, _, _) in inputShortcuts {
       let row = keyMenu.addItem(
@@ -310,18 +314,24 @@ import SwiftUI
     session.stop()
     panel.collapse()
   }
-  @objc func cancelDictation() {
-    held = false
+  @objc func microphone() { session.toggleMicrophone() }
+  @objc func showLast() { message.show(session.failed ? .error : .answer, text: session.answer) }
+  @objc func speakLast() { session.readReply() }
+  @objc func editRequest() {
+    session.editLast()
+    show()
+  }
+  @objc func clearMarks() {
+    session.cards.clear()
+    message.hide()
+  }
+  @objc func cancelMicrophone() {
     if session.listening || session.finishingSpeech { session.mute() }
+    message.hide()
+    session.cards.clear()
   }
   func handleHotKey(_ id: UInt32, down: Bool) {
-    if id == 1 {
-      if down { toggle() }
-      return
-    }
-    guard id == 2, down != held else { return }
-    held = down
-    if down { session.beginDictation() } else { session.endDictation() }
+    if id == 1 && down { toggle() }
   }
   func handleEsc(_ event: NSEvent) {
     if session.active {
@@ -331,6 +341,8 @@ import SwiftUI
       session.screenSetup = false
       session.accessNeeded = false
       hide()
+    } else {
+      clearMarks()
     }
   }
   private func registerInput(_ title: String) -> Bool {
@@ -383,21 +395,11 @@ import SwiftUI
         if registerInput(title) { break }
       }
     }
-    let voiceID = EventHotKeyID(signature: 0x534B_5944, id: 2)
-    session.dictationKey = ""
-    for (code, flags, hint) in [
-      (kVK_Space, controlKey | shiftKey, "⌃⇧Space"), (kVK_ANSI_D, controlKey | optionKey, "⌃⌥D"),
-    ] {
-      if RegisterEventHotKey(
-        UInt32(code), UInt32(flags), voiceID, GetApplicationEventTarget(), 0, &pushKey) == noErr
-      {
-        session.dictationKey = hint
-        break
-      }
-    }
-    UserDefaults.standard.set(session.dictationKey, forKey: "dictationShortcut")
     NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
-      guard let self, self.session.active || self.panel.isKeyWindow else { return e }
+      guard let self,
+        self.session.active || self.panel.isKeyWindow || self.message.visible
+          || self.session.cards.displayed > 0
+      else { return e }
       if e.keyCode == 53 {
         self.handleEsc(e)
         return nil
@@ -406,7 +408,13 @@ import SwiftUI
     }
     NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] e in
       if e.keyCode == 53 {
-        DispatchQueue.main.async { if self?.session.active == true { self?.handleEsc(e) } }
+        DispatchQueue.main.async {
+          if let self,
+            self.session.active || self.message.visible || self.session.cards.displayed > 0
+          {
+            self.handleEsc(e)
+          }
+        }
       }
     }
   }

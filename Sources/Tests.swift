@@ -181,6 +181,8 @@ import SwiftUI
     precondition(CardRequest("Summarize this window in cards") != nil)
     guard case .guide = CardRequest("Annotate this screen"),
       case .guide = CardRequest("Could you annotate my window?"),
+      case .explain = CardRequest("What does number two do?"),
+      case .explain = CardRequest("Explain this page"),
       case .clear = CardRequest("Clear annotations")
     else { throw Problem("Guide command routing failed") }
     let guide = ScreenGuide.targets([
@@ -213,7 +215,7 @@ import SwiftUI
     let takingOver = Session()
     takingOver.status = "Working"
     takingOver.takeOver()
-    precondition(!takingOver.busy && takingOver.expanded && !takingOver.answer.isEmpty)
+    precondition(!takingOver.busy && takingOver.compact && !takingOver.answer.isEmpty)
     print("Verified drawing parser, action rejection and takeover")
     print("Verified local guide routing, private field captions, OCR positions and arrow layout")
     print(
@@ -327,6 +329,16 @@ import SwiftUI
       QuickCommand.parts("click Search and type Blue sky") == ["click Search", "type Blue sky"])
     precondition(QuickCommand.parts("Type \"hello then click Play\"").count == 1)
     precondition(QuickCommand.parts("search for eat and then click stories").count == 1)
+    var pause = ListeningPause(now: 0)
+    precondition(pause.shouldFinish(now: 8, unfinished: false))
+    pause.words("Show me", now: 1)
+    pause.words("Show me!", now: 2)
+    precondition(pause.shouldFinish(now: 2.7, unfinished: false))
+    precondition(!pause.shouldFinish(now: 2.7, unfinished: true))
+    pause.words("Show me how", now: 2.8)
+    pause.sound(0.4, now: 4.3)
+    precondition(!pause.shouldFinish(now: 4.5, unfinished: false))
+    precondition(pause.shouldFinish(now: 5, unfinished: false))
     let voicePanel = Session()
     voicePanel.hear("Ignored", final: true)
     precondition(voicePanel.transcript.isEmpty && voicePanel.compact)
@@ -335,14 +347,14 @@ import SwiftUI
     precondition(voicePanel.work == nil && voicePanel.lastRequest.isEmpty)
     voicePanel.hear("Put a note saying Test", final: true)
     precondition(voicePanel.lastRequest.isEmpty)
-    voicePanel.endDictation()
+    voicePanel.endListening()
     precondition(
       !voicePanel.listening && !voicePanel.finishingSpeech
         && voicePanel.lastRequest == "Put a note saying Test")
     voicePanel.stop()
     voicePanel.listening = true
     voicePanel.hear("Switch my", final: false)
-    voicePanel.endDictation()
+    voicePanel.endListening()
     precondition(!voicePanel.listening && voicePanel.finishingSpeech)
     voicePanel.hear("Switch my tab", final: true)
     precondition(voicePanel.lastRequest == "Switch my tab" && !voicePanel.listening)

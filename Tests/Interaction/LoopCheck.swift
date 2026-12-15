@@ -52,7 +52,7 @@ import AppKit
     else { throw Problem("Test form lost focus before " + command) }
     panel.hover(true)
     try await Task.sleep(for: .milliseconds(180))
-    try clickHeader(panel, screen: screen, right: true)
+    try clickHeader(panel, screen: screen, right: false)
     try await Task.sleep(for: .milliseconds(160))
     guard panel.isKeyWindow, let editor = panel.firstResponder as? NSTextView else {
       throw Problem(
@@ -99,19 +99,22 @@ import AppKit
     session.showReply = { [weak panel] in panel?.openInput() }
     panel.hover(true)
     try await Task.sleep(for: .milliseconds(200))
-    try clickHeader(panel, screen: screen, right: true)
+    try clickHeader(panel, screen: screen, right: false)
     try await Task.sleep(for: .milliseconds(240))
     guard panel.isKeyWindow, panel.firstResponder is NSTextView, !session.listening else {
       throw Problem("Keyboard focus: " + String(describing: panel.firstResponder))
     }
-    try clickHeader(panel, screen: screen, right: true)
+    try clickHeader(panel, screen: screen, right: false)
     guard session.compact else { throw Problem("Second click did not collapse input") }
     try clickHeader(panel, screen: screen, right: false)
     try await Task.sleep(for: .milliseconds(180))
     guard panel.firstResponder is NSTextView else { throw Problem("Logo did not focus input") }
     panel.collapse()
+    var errorObserved = false
+    session.present = { kind, text in errorObserved = kind == .error && text == "Example failure" }
     session.speechError("Example failure")
-    guard !session.compact, !panel.isKeyWindow, panel.frame.height > compact.height else {
+    guard errorObserved, session.compact, !panel.isKeyWindow, panel.frame.height == compact.height
+    else {
       throw Problem("Failure hidden or took keyboard focus")
     }
     session.stop()
@@ -121,7 +124,7 @@ import AppKit
     guard session.lastRequest.isEmpty, panel.frame == compact else {
       throw Problem("Early submission")
     }
-    session.endDictation()
+    session.endListening()
     session.hear("Stop", final: true)
     guard !session.active, panel.frame == compact else {
       throw Problem("Release did not stop dictation")

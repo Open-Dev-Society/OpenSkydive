@@ -7,6 +7,12 @@ enum CardRequest {
   case note(String)
   case label(String, String)
   case explain(String)
+  var isLocalOnly: Bool {
+    switch self {
+    case .explain, .ink(.compose, _): return false
+    default: return true
+    }
+  }
   init?(_ query: String) {
     let text = Intent.clean(query)
     if Intent.group(
@@ -21,6 +27,11 @@ enum CardRequest {
       #"^(?:annotate|label|mark up|walk me through|show me around) (?:this|the|my) (?:screen|window|interface|page|app)(?: with (?:numbered )?(?:arrows|labels))?$"#
     ) != nil {
       self = .guide
+    } else if Intent.group(
+      text,
+      #"^(?:what (?:am I looking at|does .+ do|is on (?:my|this|the) screen)|what.s on (?:my|this|the) screen|(?:describe|explain|walk me through) (?:this|the|my) (?:screen|page|window|app|interface|button|toolbar)|(?:where (?:do|can) I|show me how to|walk me through|how do I) .+)$"#
+    ) != nil {
+      self = .explain(text)
     } else if let ink = InkRequest(query) {
       self = .ink(ink, text)
     } else if let args = Intent.group(
@@ -54,7 +65,7 @@ struct CardContent {
       throw Problem("I didn’t get a text annotation. No action taken.")
     }
     var cards = [Self]()
-    for line in step.value.split(whereSeparator: \.isNewline).prefix(3) {
+    for line in step.value.split(whereSeparator: \.isNewline).prefix(5) {
       let pieces = line.split(separator: "|", maxSplits: 1)
       let id = pieces.count == 2 ? Int(pieces[0].trimmingCharacters(in: .whitespaces)) : 0
       guard let id, id >= 0, id <= items.count else { continue }
@@ -209,12 +220,11 @@ private struct CardView: View {
         if let el = c?.native, let bounds = c?.bounds { anchors.append((el, bounds)) }
         continue
       }
-      if guide, let rect, let c {
-        guard
-          let mark = GuideMark(
-            note.text, number: frames.count + 1,
-            target: rect.intersection(screen.frame), area: area, avoiding: frames + occupied)
-        else { continue }
+      if guide, let rect, let c,
+        let mark = GuideMark(
+          note.text, number: numbered.count + 1,
+          target: rect.intersection(screen.frame), area: area, avoiding: frames + occupied)
+      {
         let panel = Feedback.overlay()
         panel.setFrame(mark.region, display: true)
         panel.contentView = mark
@@ -352,8 +362,9 @@ extension Session {
         } else {
           status = "Planning drawing"
           let step = try await Planner.next(
-            query: query, history: [], app: app.localizedName ?? "",
-            controls: items, profile: profile, drawing: true)
+            query: query, history: history, app: app.localizedName ?? "",
+            controls: items, profile: profile,
+            context: planningContext(query, profile: profile, items: items), drawing: true)
           notes = try ScreenInk.decode(step, items: items)
         }
       case .label(let name, let message):
@@ -364,10 +375,13 @@ extension Session {
         else { throw Problem("I couldn’t locate “" + name + "” in this window.") }
         notes = [CardContent(anchor: item, text: String(message.prefix(320)))]
       case .explain(let query):
+        guide = !query.localizedCaseInsensitiveContains("card")
+        status = "Finding controls"
         items.removeAll { $0.visible == false }
         let step = try await Planner.next(
-          query: query, history: [], app: app.localizedName ?? "", controls: items,
-          profile: profile, annotation: true)
+          query: query, history: history, app: app.localizedName ?? "", controls: items,
+          profile: profile, context: planningContext(query, profile: profile, items: items),
+          annotation: true)
         notes = try CardContent.decode(step, items: items)
       default: return ""
       }
@@ -375,6 +389,7 @@ extension Session {
     try Task.checkCancellation()
     let count = try cards.show(notes, app: app, window: window, guide: guide)
     if case .ink = request { return "Drawing displayed." }
+    if case .explain = request { return notes.map(\.text).joined(separator: "\n") }
     if guide { return count == 1 ? "Marked one item." : "Marked \(count) items." }
     return "Showing " + (count == 1 ? "a card." : "\(count) cards.")
   }

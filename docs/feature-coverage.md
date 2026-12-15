@@ -4,13 +4,13 @@ OpenSkydive is an independent macOS app. This comparison uses [OpenAI’s Mac gu
 
 | Capability | What to try in OpenSkydive | Current boundary |
 | --- | --- | --- |
-| Keyboard entry | Hover over the notch and click the logo, chevron or field. Switch the shortcut from the menu. | Hover previews the field and leaves the active app focused. |
-| Dictation | Hold Control–Shift–Space, speak and release. | Local speech recognition can prepare a window scan while you speak. Actions start after release. OpenAI describes acting during live voice and video. |
+| Keyboard entry | Hover over the notch and click the logo or field. Switch the shortcut from the menu. | Hover previews the field and leaves the active app focused. |
+| Voice input | Click the microphone, speak, then pause or click the waveform. | On-device recognition can prepare a window scan while you speak. Actions start after submission. |
 | See a window | Ask about open windows, then bring one forward and ask about its controls. | Active-window accessibility data, optional local text recognition, and optional screenshots for supported providers. No continuous desktop video. |
 | Identify controls | Ask **Annotate this screen**, then pick a number. | Up to four labels. Native controls can be rechecked and clicked. Text-only labels give directions. |
-| Explain and draw | Ask for a note, colored arrow, highlight, clock, or summary in cards. | Temporary overlays. Complex drawings depend on the selected model. A drawing request cannot paint into a third-party canvas or save a document. |
-| Operate apps | Focus a field and ask to type, click a named control or scroll. Specify an app when searching. | Success depends on app labels, current focus, grants and the selected provider. Some actions require review. |
-| Stop and steer | Press Escape twice, use Stop, take over with a click or keystroke, or start a new dictation. | Manual takeover cancels pending work. Give a new request to continue. No automatic resumption. |
+| Explain and draw | Ask **Explain this page**, then **What does number two do?** Or request an arrow, highlight, clock or note. | Up to five model-guided explanations or twelve drawing instructions. Overlays are temporary and cannot edit the underlying document. |
+| Operate apps | Focus a field and ask to type, click a named control or scroll. Specify an app when searching. | Actions run automatically unless you opt into review. Success depends on app labels, focus, grants and the selected provider. |
+| Stop and steer | Press Escape twice, click the stop ring or take over with a click or keystroke. | Manual takeover cancels pending work. Give a new request to continue. |
 | Personalize | Set cursor speed, typing shortcut, provider and custom instructions. | Local preferences and recent conversation history. No synchronization with ChatGPT memory or its model speed settings. |
 
 ## Reproduce the checks

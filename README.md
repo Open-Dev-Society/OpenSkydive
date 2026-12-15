@@ -37,10 +37,12 @@ OpenSkydive can open the browser and point to a uniquely labeled button locally.
 ## Watch a task run
 
 <p align="center">
-  <img src="docs/images/notch.png" width="100%" alt="The compact notch, hover input and microphone level while the dictation shortcut is held." />
+  <img src="docs/images/notch.png" width="100%" alt="The compact notch with microphone, expanded typing field and live audio meter." />
 </p>
 
-The notch stays at the top of the display. Hover to preview the input and your last reply. Click the logo, chevron or field to focus the input. Errors expand in place without taking keyboard focus. Type a command or hold **Control–Shift–Space** to speak. A level meter responds to speech. A ring shows that a task is running. Click the ring to stop. On screens without a camera cutout the same controls stay at the top center.
+Click the **microphone** beside the camera cutout and speak. Pause to send, or click the waveform to finish early. Click the logo while listening to cancel. To type instead, hover and click the field or press **Control–Space**. On other screens, look at the top center.
+
+The transcript, progress and answers appear over the active desktop. Try **Explain this page** for instructions beside the controls, then **What does number two do?** Use **Show last answer** or **Edit last request** in the menu bar to revisit a response.
 
 ## Install
 
@@ -63,10 +65,10 @@ The first install needs internet access. The pinned `agent-desktop` package down
 1. Hover over the notch and click the field, or press **Control–Space** to focus it. The cursor icon in the menu bar lists the available shortcuts.
 2. Type **Open Downloads**. This checks basic routing without an AI account or permission to control other apps.
 3. Open an empty document in TextEdit, put the caret in it, then choose **Device Control and Data Access** in the OpenSkydive menu. Enable the running app in System Settings. Return to the document.
-4. Hold **Control–Shift–Space**. If macOS requests microphone or speech access, allow it, release the shortcut and hold it again. Say **“Type pick up the library books at four.”** Release to submit. Check the document. The direct typing command leaves Return to you.
+4. Click the microphone. Allow microphone and speech access if macOS asks. Say **“Type pick up the library books at four.”** Pause and check the document. The direct typing command leaves Return to you.
 5. For a task that needs reasoning, choose **Personal AI** in the menu, select a provider, and use **Save & use**.
 
-Recording stops on release. Each follow-up needs a new press. Spoken replies are off by default. Click the stop ring or press **Esc twice** within one second to cancel upcoming steps. Stopping cannot undo input already sent.
+Click the microphone again for each follow-up. Spoken replies are off by default. Click the stop ring or press **Esc twice** within one second to cancel upcoming steps. Stopping cannot undo input already sent.
 
 ## What to try
 
@@ -92,7 +94,7 @@ Recording stops on release. Each follow-up needs a new press. Spoken replies are
 | **Circle the Play button in red** | Draws over a matching control. Try **Draw a blue arrow to the Play button** too. |
 | **Write Start here at the top left in yellow on black** | Places temporary text over the window. Use **Type** to enter text in an editable field. |
 | **Draw a clock showing three o’clock in the center of my screen** | Asks the selected model for a temporary drawing. The renderer only accepts shape and text instructions. |
-| **Summarize this window in cards** | Asks the selected AI for up to three read-only annotations. Say **Clear cards** to dismiss them. |
+| **Summarize this window in cards** | Asks the selected AI for up to five read-only annotations. Say **Clear cards** to dismiss them. |
 | **Scroll** or **Next reel** | Moves the indicator to the window center and scrolls smoothly. A reel gets a longer scroll. |
 | **Click the Explore button** | Finds a visible Explore control. Also recognizes “expore”. |
 | **Add a prompt saying Blue sky** | Enters a draft into a recognized prompt field without submitting it. |
@@ -127,7 +129,7 @@ CLI profiles use the tool’s active login. For Ollama, the default endpoint is 
 
 ## What can it see and do?
 
-<img align="right" width="310" src="docs/images/review.jpg" alt="Example of the OpenSkydive review panel showing a proposed TextEdit action with Cancel and Allow once" />
+<img align="right" width="310" src="docs/images/review.jpg" alt="Optional Review every step mode showing a proposed TextEdit action" />
 
 **Device control** lets OpenSkydive read controls and send input. This is broad access. In some macOS versions the setting is named **Accessibility**. Use **Show in Finder** to identify the exact copy you launched.
 
@@ -140,7 +142,7 @@ CLI profiles use the tool’s active login. For Ollama, the default endpoint is 
 <br clear="right" />
 
 > [!IMPORTANT]
-> Keep passwords and sensitive documents out of view. An external provider can receive your request, recent actions, and window text even when screenshots are disabled. Choose **Review every step** for closer supervision. The default review rules rely on labels and action types and can miss a consequential action. A macOS permission grants a capability. **Allow once** approves a particular proposed action.
+> **Actions run immediately by default**, including clicks that could send, publish or delete something. Enable **Review every step** to check planned actions first. Direct navigation can still run immediately. macOS permissions are separate. Keep passwords and sensitive documents out of view. An external provider can receive your request, recent actions and window text even with screenshots off.
 
 [Privacy, permissions, and troubleshooting](docs/guide.md#mac-permissions) · [Security policy](SECURITY.md)
 

@@ -94,42 +94,31 @@ struct Island: View {
     let height = geometry.frame.height
     HStack(spacing: 0) {
       Button {
-        session.showReply()
+        if session.listening {
+          session.stop()
+        } else if session.expanded {
+          session.hide()
+        } else {
+          session.showReply()
+        }
       } label: {
         Orb(listening: session.listening, busy: session.busy, volume: session.level)
           .scaleEffect(height * 0.72 / 62).frame(width: geometry.wing, height: height)
           .offset(x: 2).contentShape(Rectangle())
-          .overlay(alignment: .bottomTrailing) {
-            if !session.busy && !session.answer.isEmpty {
-              Circle().fill(session.failed ? Color.orange : .mint)
-                .frame(width: 6, height: 6).padding(4)
-            }
-          }
       }.buttonStyle(.plain)
-        .help(
-          session.busy ? session.status : session.answer.isEmpty ? "Switch to typing" : "Show reply"
-        )
-        .accessibilityLabel(session.busy ? session.status : "Show OpenSkydive")
+        .help(session.listening ? "Cancel listening" : "Type a request")
+        .accessibilityLabel(session.listening ? "Cancel listening" : "OpenSkydive input")
       // The camera cutout occupies this entire span. Never put content beneath it.
       Color.clear.frame(width: geometry.gap, height: height).accessibilityHidden(true)
       Button {
-        if session.active {
-          session.stop()
-        } else if session.compact || session.previewingInput {
-          session.showReply()
-        } else {
-          session.hide()
-        }
+        session.useRightControl()
       } label: {
         Group {
           if !session.active {
-            Image(
-              systemName: (session.compact || session.previewingInput)
-                ? "chevron.down" : "chevron.up"
-            )
-            .font(.system(size: 11, weight: .semibold)).foregroundStyle(
-              .white.opacity(hovering ? 1 : 0.66))
-          } else if session.listening && !hovering {
+            Image(systemName: "mic.fill")
+              .font(.system(size: 15, weight: .medium)).foregroundStyle(
+                hovering ? Color.cyan : Color.white)
+          } else if session.listening {
             HStack(spacing: 2) {
               ForEach(0..<5, id: \.self) { column in
                 let weight = [0.35, 0.75, 1.0, 0.66, 0.4][column]
@@ -157,12 +146,10 @@ struct Island: View {
           }
         }
         .offset(x: -2).frame(width: geometry.wing, height: height).contentShape(Rectangle())
-      }.buttonStyle(.plain).accessibilityLabel(
-        session.active
-          ? "Stop task"
-          : (session.compact || session.previewingInput) ? "Expand input" : "Collapse input"
-      )
-      .onHover { hovering = $0 }
+      }.buttonStyle(.plain)
+        .accessibilityLabel(session.rightControlName)
+        .help(session.rightControlName)
+        .onHover { hovering = $0 }
     }.frame(width: geometry.frame.width, height: height)
       .ignoresSafeArea()
   }

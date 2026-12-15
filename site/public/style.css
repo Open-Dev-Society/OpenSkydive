@@ -167,10 +167,10 @@ h3{font-size:clamp(32px,3.3vw,48px);line-height:1.09;font-weight:560;letter-spac
 .shortcut{background:radial-gradient(ellipse 85% 64% at 24% 7%,#f7fcff,transparent),linear-gradient(162deg,#c2e2ff 12%,#afd2ff 62%,#e0f1ff)}
 .signal{width:102%;height:56%;position:absolute;z-index:-1;opacity:.86}
 .keys{gap:2.1cqw;transform:perspective(800px) rotateX(26deg) rotateZ(-11deg) rotateY(9deg);padding-bottom:4cqw}
-.keys kbd{background:linear-gradient(160deg,#fff,#f0f4fd);width:19cqw;height:19cqw;font:500 3cqw/1 Inter,sans-serif;letter-spacing:-.04em;border-radius:3.4cqw;border:.45cqw solid #ffffffc9;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;color:#495269;padding:2.63cqw 2.16cqw;box-shadow:inset -.2cqw -.3cqw .6cqw #50628414,0 .48cqw .22cqw #c4cce1,0 1.6cqw #eff1fa,0 2.1cqw .35cqw #b9c4d9,0 2.7cqw .1cqw #94a8c9,-1.7cqw 5.5cqw 3.5cqw -1.2cqw #204ca966,-3cqw 8cqw 7cqw -.5cqw #2352ae42;transition:transform .32s var(--ease)}
-.keys svg{width:4.39cqw;height:4.39cqw;align-self:end;stroke-width:2.2}
-.keys kbd:last-child{width:33cqw;justify-content:end;align-items:center}
-.shortcut:hover kbd{transform:translateY(1.45cqw)}
+.keys span{background:linear-gradient(160deg,#fff,#f0f4fd);width:26cqw;height:26cqw;border-radius:8cqw;border:.45cqw solid #ffffffc9;display:flex;justify-content:center;align-items:center;color:#224ca0;padding:2.63cqw 2.16cqw;box-shadow:inset -.2cqw -.3cqw .6cqw #50628414,0 .48cqw .22cqw #c4cce1,0 1.6cqw #eff1fa,0 2.1cqw .35cqw #b9c4d9,0 2.7cqw .1cqw #94a8c9,-1.7cqw 5.5cqw 3.5cqw -1.2cqw #204ca966,-3cqw 8cqw 7cqw -.5cqw #2352ae42;transition:transform .32s var(--ease)}
+.keys svg{width:13cqw;height:13cqw;stroke-width:1.75}
+
+.shortcut:hover .keys span{transform:translateY(1.45cqw)}
 .models{background:radial-gradient(ellipse 90% 78% at 30% 5%,#fff5eb 6%,transparent),radial-gradient(ellipse at 96% 90%,#ffccc9,transparent 80%),linear-gradient(150deg,#ffe0cf,#ffd59c)}
 .models:before,.models:after{content:"";position:absolute;z-index:-1;inset:0 -19%;background:linear-gradient(170deg,#fff7eacc,transparent 65%);border-radius:50% 50% 0 0/38% 32% 0 0;transform:rotate(-20deg) translateY(55%);box-shadow:0 -1px 1px #fff6}
 .models:after{transform:rotate(18deg) translateY(58%);background:linear-gradient(#fff6,transparent)}

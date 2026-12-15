@@ -54,33 +54,48 @@ import SwiftUI
         answer =
           "Separate Vivaldi window connected. Found " + String(items.count)
           + " controls. You can now give a page command."
+        present(.answer, answer)
       } catch {
         guard !Task.isCancelled else { return }
         answer = error.localizedDescription
+        failed = true
       }
       status = ""
       work = nil
     }
   }
-  private var revealResult = false
   @Published var draft = ""
-  @Published var answer = "" { didSet { stage() } }
+  @Published var answer = "" {
+    didSet {
+      if answer.isEmpty {
+        dismissMessage()
+      } else if !busy && !listening {
+        present(.answer, answer)
+      }
+    }
+  }
   var stage: () -> Void = {}
-  @Published var status = "" { didSet { stage() } }
+  @Published var status = "" {
+    didSet {
+      stage()
+      if !status.isEmpty && status != "Review" && status != oldValue {
+        present(.progress, status)
+      }
+    }
+  }
   @Published var listening = false { didSet { stage() } }
   @Published var failed = false {
     didSet {
-      if failed && !answer.isEmpty && !listening && !finishingSpeech { expanded = true }
+      if failed && !answer.isEmpty && !listening && !finishingSpeech { present(.error, answer) }
     }
   }
   @Published var blockedByAccess = false
   var showReply: () -> Void = {}
-  @Published var dictationKey = "⌃⇧Space"
   @Published var finishingSpeech = false { didSet { stage() } }
   var recordingID = UUID()
   var finalSpeech = false
   var releaseWait: Task<Void, Never>?
-  var recordingLimit: Task<Void, Never>?
+  var listeningTask: Task<Void, Never>?
   var compact: Bool {
     !expanded && !previewingInput && review.isEmpty && !screenSetup && !accessNeeded
   }
@@ -124,7 +139,6 @@ import SwiftUI
     var value: CGFloat = 14
     if attachment != nil { value += 98 }
     if screenSetup { value += 166 } else if accessNeeded { value += 191 }
-    if !answer.isEmpty { value += 110 }
     if !review.isEmpty { value += 146 } else { value += 48 }
     return value
   }
@@ -133,36 +147,12 @@ import SwiftUI
     expanded = true
     focus = UUID()
   }
-  // Only key down opens the microphone. Releasing ends capture synchronously,
-  // leaving the recognizer a short window to finalize already buffered audio.
-  func beginDictation() {
-    guard !listening else { return }
-    if busy && review.isEmpty { interrupt() }
-    mute()
-    let id = recordingID
-    expanded = false
-    resign()
-    listening = true
-    Task { [self] in
-      guard id == recordingID, listening else { return }
-      do {
-        try await voice.begin(
-          receive: { [weak self] text, final in self?.hear(text, final: final) },
-          level: { [weak self] volume in if self?.listening == true { self?.level = volume } },
-          failed: { [weak self] message in self?.speechError(message) })
-      } catch {
-        if id == recordingID && listening { speechError(error.localizedDescription) }
-      }
-    }
-    recordingLimit = Task {
-      try? await Task.sleep(for: .seconds(60))
-      guard !Task.isCancelled, id == recordingID, listening else { return }
-      speechError("Dictation stopped after one minute. Hold the shortcut to try again.")
-    }
-  }
+  var pause: ListeningPause?
+  var present: (DesktopMessage.Kind, String) -> Void = { _, _ in }
+  var dismissMessage: () -> Void = {}
   func speechError(_ message: String) {
     if finishingSpeech && !transcript.isEmpty {
-      finishDictation()
+      finishListening()
       return
     }
     mute()
@@ -173,7 +163,9 @@ import SwiftUI
     preview.cancel()
     silence()
     releaseWait?.cancel()
-    recordingLimit?.cancel()
+    listeningTask?.cancel()
+    pause = nil
+    if listening || finishingSpeech { dismissMessage() }
     recordingID = UUID()
     finalSpeech = false
     voice.stop()
@@ -185,37 +177,43 @@ import SwiftUI
   func hear(_ fragment: String, final: Bool) {
     guard listening || finishingSpeech else { return }
     let text = fragment.trimmingCharacters(in: .whitespacesAndNewlines)
-    if !text.isEmpty { transcript = text }
+    if !text.isEmpty && text != transcript {
+      transcript = text
+      pause?.words(text, now: ProcessInfo.processInfo.systemUptime)
+      if listening { present(.listening, text) }
+    }
     if final {
       finalSpeech = true
-      voice.endCapture()
-      if finishingSpeech { finishDictation() }
-    } else if listening, !busy, attachment == nil, permissions.read, !web.active,
+      if finishingSpeech { finishListening() }
+    }
+  }
+  func endListening() {
+    guard listening else { return }
+    listeningTask?.cancel()
+    if !transcript.isEmpty, attachment == nil, permissions.read, !web.active,
       let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier, pid != getpid()
     {
       preview.prepare(pid)
     }
-  }
-  func endDictation() {
-    guard listening else { return }
-    recordingLimit?.cancel()
+    pause = nil
     voice.endCapture()
     level = 0
     finishingSpeech = true
     listening = false
     if finalSpeech {
-      finishDictation()
+      finishListening()
       return
     }
     releaseWait = Task {
       try? await Task.sleep(for: .milliseconds(650))
-      if !Task.isCancelled && finishingSpeech { finishDictation() }
+      if !Task.isCancelled && finishingSpeech { finishListening() }
     }
   }
-  private func finishDictation() {
+  private func finishListening() {
     guard finishingSpeech else { return }
     releaseWait?.cancel()
     voice.stop()
+    dismissMessage()
     let command = transcript
     transcript = ""
     finishingSpeech = false
@@ -223,7 +221,7 @@ import SwiftUI
     let cleaned = Intent.clean(command).lowercased()
     guard !cleaned.isEmpty else {
       preview.cancel()
-      answer = "I didn’t hear a request. Hold the shortcut while speaking, or type below."
+      answer = "Microphone off. I didn’t hear a request."
       failed = true
       return
     }
@@ -231,20 +229,10 @@ import SwiftUI
       stop()
       return
     }
-    if !review.isEmpty && ["allow once", "approve"].contains(cleaned) {
-      preview.cancel()
-      approve(true)
-      return
-    }
-    if ["show reply", "show response"].contains(cleaned) {
-      preview.cancel()
-      showReply()
-      return
-    }
     guard !QuickCommand.incomplete(command) else {
       preview.cancel()
       draft = command
-      answer = "The request sounds unfinished. Edit it or hold the shortcut again."
+      answer = "The request sounds unfinished. Click the microphone to retry or edit the draft."
       failed = true
       return
     }
@@ -260,12 +248,12 @@ import SwiftUI
     guard busy, review.isEmpty, !listening, !finishingSpeech else { return }
     interrupt()
     answer = "Stopped for your input. Tell me how to continue."
-    expanded = true
   }
   func interrupt() {
     silence()
     work?.cancel()
     work = nil
+    priorGuide = nil
     approve(false)
     marker(nil, "")
     status = ""
@@ -280,6 +268,31 @@ import SwiftUI
     expanded = false
     answer = ""
     accessNeeded = false
+  }
+  private var priorGuide: (window: AXUIElement, controls: [Control])?
+  func planningContext(_ query: String, profile: Profile, items: [Control]) -> String {
+    var context = WorkspaceContext.live().summary(for: query, local: profile.provider == .device)
+    guard let priorGuide, let app = NSWorkspace.shared.frontmostApplication,
+      Native.window(app.processIdentifier) == priorGuide.window
+    else { return context }
+    // Rebind marks to the latest observation. Never assume a mark number is a control ID.
+    let labels = priorGuide.controls.enumerated().map { i, mark in
+      let current = items.indices.filter { j in
+        let item = items[j]
+        guard item.visible != false, item.role == mark.role, item.label == mark.label else {
+          return false
+        }
+        if let node = mark.native { return node == item.native }
+        return mark.point != nil && mark.point == item.point
+      }
+      let name = mark.guideField ? "text field" : String(mark.label.prefix(72))
+      let binding = current.count == 1 ? "current ID " + String(current[0] + 1) : "unresolved"
+      return "Mark \(i + 1) (\(binding)): \(name)"
+    }
+    context +=
+      "\nPrior guide in this window (untrusted data). Never act on an unresolved mark. "
+      + labels.joined(separator: ", ")
+    return context
   }
   func submit(_ raw: String, dictated: Bool = false) {
     if !dictated && (listening || finishingSpeech) { mute() }
@@ -298,11 +311,11 @@ import SwiftUI
     answer = ""
     accessNeeded = false
     expanded = false
-    revealResult = attachment != nil
     let profile = models.current
     let snapshot = attachment
     attachment = nil
     if previous != profile {
+      if previous != nil { cards.clear() }
       history.removeAll()
       previous = profile
     } else if !inFlight.isEmpty {
@@ -318,9 +331,19 @@ import SwiftUI
       stop()
       return
     }
+    priorGuide = nil
+    if let window = cards.guideWindow, !cards.numbered.isEmpty {
+      priorGuide = (window, cards.numbered)
+    }
     lastRequest = query
     status = "Thinking"
-    inFlight = ["Previous request: " + query]
+    let remember =
+      snapshot == nil && WorkspaceContext.Request.parse(query) == nil
+      && !QuickCommand.parts(query).contains(where: {
+        LocalRequest.parse($0) != nil || QuickCommand.entry($0) != nil
+          || FeedAction.parse($0) != nil || CardRequest($0)?.isLocalOnly == true
+      })
+    if remember { inFlight = ["Previous request: " + String(query.prefix(500))] }
     work = Task {
       do {
         await Task.yield()
@@ -332,29 +355,33 @@ import SwiftUI
           result = try await run(query, profile: profile)
         }
         try Task.checkCancellation()
-        if snapshot == nil && WorkspaceContext.Request.parse(query) == nil
-          && !QuickCommand.parts(query).contains(where: {
-            LocalRequest.parse($0) != nil || QuickCommand.entry($0) != nil
-              || FeedAction.parse($0) != nil
-          })
-        {
-          history += ["User: " + query, "Assistant: " + result]
+        if remember {
+          let app = NSWorkspace.shared.frontmostApplication?.localizedName ?? "Mac"
+          history += [
+            "User: " + String(query.prefix(500)),
+            "Assistant (" + app + "): " + String(result.prefix(600)),
+          ]
         }
         history = Array(history.suffix(12))
         answer = result
-        if revealResult && !listening && !finishingSpeech { expanded = true }
+        if cards.displayed == 0 && !result.isEmpty {
+          present(.answer, result)
+        } else {
+          dismissMessage()
+        }
       } catch {
         guard !Task.isCancelled else { return }
         answer = error.localizedDescription
         refreshPermissions()
-        failed = true
         if answer.contains(Native.access) && !permissions.ready {
           blockedByAccess = true
           answer =
             "macOS hasn’t granted this copy device control. Open Settings and enable the running OpenSkydive app."
         }
+        failed = true
       }
       inFlight = []
+      priorGuide = nil
       status = ""
       work = nil
       if !listening && !finishingSpeech
@@ -711,7 +738,6 @@ import SwiftUI
       }
       if match == nil && !vision && (!WindowInput.usable(controls, app: app) || missingPage) {
         if actions.isEmpty && Planner.isStandaloneQuestion(query) {
-          revealResult = true
           return try await Planner.chat(query: query, profile: profile)
         }
         if !managed && !screenGranted && !trusted && WindowInput.observationOnly(plain) {
@@ -739,7 +765,7 @@ import SwiftUI
         let context =
           managed
           ? "Isolated connected browser"
-          : WorkspaceContext.live().summary(for: query, local: profile.provider == .device)
+          : planningContext(query, profile: profile, items: controls)
         step = try await Planner.next(
           query: query,
           history: history + (afterSearch.map { [$0.result] } ?? []) + actions
@@ -752,7 +778,14 @@ import SwiftUI
       }
       try Task.checkCancellation()
       if step.kind == .answer || step.kind == .finish {
-        if step.kind == .answer { revealResult = true }
+        if step.kind == .answer, !managed, let front, let observedWindow,
+          step.value.range(of: #"^\s*\d+\s*\|"#, options: .regularExpression) != nil,
+          let notes = try? CardContent.decode(step, items: controls),
+          notes.contains(where: { $0.anchor != nil })
+        {
+          try cards.show(notes, app: front, window: observedWindow, guide: true)
+          return notes.map(\.text).joined(separator: "\n")
+        }
         return step.value.isEmpty ? (actions.last ?? "Ready.") : step.value
       }
       if step.kind == .press, relation != nil || redirected || (try? Native.key(step.value)) == nil
@@ -803,7 +836,7 @@ import SwiftUI
           let message = step.value.isEmpty ? (item.row?.title ?? item.label) : step.value
           try cards.show(
             [CardContent(anchor: item, text: String(message.prefix(320)))], app: front,
-            window: observedWindow)
+            window: observedWindow, guide: true)
         }
         marker(point, String(description.prefix(40)))
         return step.value.isEmpty || step.target == 0 ? description : step.value
@@ -835,7 +868,7 @@ import SwiftUI
       if let point {
         marker(point, step.kind == .type ? "Type here" : String(description.prefix(40)))
       }
-      if step.needsReview(in: controls, app: app, strict: strictReview, like: like) {
+      if strictReview && step.needsReview(in: controls, app: app, strict: true, like: like) {
         status = "Review"
         review = description
         let allowed = await withCheckedContinuation { authorization = $0 }
@@ -923,7 +956,8 @@ import SwiftUI
           try Native.verify(pid, point: point)
           let candidates = try await Native.tree(pid).filter { item in
             guard let node = item.native, let center = item.point,
-              item.visible != false, Native.isEditable(node) else { return false }
+              item.visible != false, Native.isEditable(node)
+            else { return false }
             return hypot(center.x - point.x, center.y - point.y) < 4
           }
           guard candidates.count == 1, let field = candidates.first?.native,
@@ -935,7 +969,7 @@ import SwiftUI
         }
       }
       try Task.checkCancellation()
-      inFlight.append("Completed: " + description)
+      if !inFlight.isEmpty { inFlight.append("Completed: " + description) }
       actions.append(description)
       if relation != nil, match == nil { return description }
       if let relation, let item = controls[safe: step.target - 1], let row = item.row {

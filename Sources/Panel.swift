@@ -131,47 +131,6 @@ struct PanelView: View {
         ).frame(height: 146)
       }
       if s.screenSetup { ScreenCard(s: s) } else if s.accessNeeded { AccessCard(s: s) }
-      if !s.answer.isEmpty {
-        VStack(alignment: .leading, spacing: 5) {
-          HStack(alignment: .top) {
-            ScrollView {
-              Text(s.answer).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-            }
-            Button {
-              s.silence()
-              s.answer = ""
-              s.marker(nil, "")
-            } label: {
-              Image(systemName: "xmark").foregroundStyle(.secondary)
-            }.buttonStyle(.plain).help("Dismiss reply")
-          }
-          HStack {
-            if !s.lastRequest.isEmpty {
-              Button {
-                s.editLast()
-              } label: {
-                Label(s.lastRequest, systemImage: "pencil").lineLimit(1).truncationMode(.middle)
-              }
-              .buttonStyle(.plain).foregroundStyle(.secondary).help("Edit request")
-            }
-            Spacer()
-            Button {
-              s.readReply()
-            } label: {
-              Image(systemName: s.speaking ? "speaker.slash.fill" : "speaker.wave.2.fill")
-            }.buttonStyle(.plain).help(s.speaking ? "Stop speaking" : "Read aloud")
-            if s.blockedByAccess && !s.permissions.ready && !s.accessNeeded {
-              Button("Open Settings") { s.openAccess() }
-            }
-            if s.browserHelp { Button("Connected window") { s.connectedWindow() } }
-            if s.accessNeeded {
-              if !s.lastRequest.isEmpty { Button("Retry") { s.submit(s.lastRequest) } }
-            }
-          }.font(.caption)
-        }.padding(14).frame(height: 102).background(
-          .regularMaterial, in: RoundedRectangle(cornerRadius: 20)
-        ).frame(height: 110)
-      }
       if let shot = s.attachment { SharePreview(attachment: shot, session: s, profiles: s.models) }
       if s.review.isEmpty {
         HStack(spacing: 8) {
@@ -198,14 +157,6 @@ struct PanelView: View {
               Image(systemName: "arrow.up.circle.fill").font(.system(size: 24)).foregroundStyle(
                 .cyan)
             }.help("Send").accessibilityLabel("Send")
-          } else if !s.dictationKey.isEmpty {
-            HStack(spacing: 4) {
-              Image(systemName: "mic.fill").font(.system(size: 11))
-              Text("Hold " + s.dictationKey).font(.system(size: 11, weight: .medium))
-            }.foregroundStyle(.white.opacity(0.74)).padding(.horizontal, 7).frame(height: 22)
-              .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
-              .help("Hold " + s.dictationKey + " to dictate").accessibilityLabel(
-                "Hold " + s.dictationKey + " to dictate")
           }
         }.buttonStyle(.plain).foregroundStyle(.white.opacity(0.76))
           .padding(.horizontal, 11).frame(height: 42)

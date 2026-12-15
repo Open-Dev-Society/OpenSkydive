@@ -10,9 +10,9 @@ Include the commit, macOS version, provider type, enabled permissions, minimal r
 
 ## Trust boundaries
 
-- **Window content** can contain malicious instructions. The planner is told to treat it as data. Model output can still be wrong. The action list, foreground checks, and review rules reduce risk but do not guarantee safety.
-- **Desktop control** is broad. A click, shortcut, or keystroke can have lasting effects. Review the target, especially before sending, deleting, publishing, paying, or authorizing access. **Review every step** applies to planned actions. Local launch and navigation shortcuts can still run immediately.
-- **Speech** is transcribed on the Mac. Background voices and nearby audio can be interpreted as instructions, including spoken approval during a pending review. Exit voice mode when you step away.
+- **Window content** can contain malicious instructions. The planner is told to treat it as data. Model output can still be wrong. Target and foreground checks cannot guarantee that an action matches your intent.
+- **Desktop control** runs automatically by default. A click or keystroke can send, delete, publish, pay or authorize access. Supervise tasks. Enable **Review every step** to check planned actions. Local launch and navigation shortcuts can still run immediately.
+- **Speech** is transcribed on the Mac. Nearby audio can be interpreted as instructions. Pausing can send a request. Click the logo to cancel while listening.
 - **External models** can receive your request, recent actions, and window text. OCR processing happens locally, but recognized text can enter the model prompt. A submitted Share Window attachment can send an image to Claude or Codex. Full-display capture is a separate opt-in that can include other apps.
 - **Credentials and local state** include API keys in Keychain and preferences in UserDefaults. Each CLI has its own authentication, configuration, retention, and billing. The desktop helper may store snapshots in `~/Library/Application Support/OpenSkydive/Desktop`. Treat that directory as private.
 - **Browser sessions** in connected Vivaldi use a separate temporary profile. Websites can still receive anything entered in that window. Save work before closing it.

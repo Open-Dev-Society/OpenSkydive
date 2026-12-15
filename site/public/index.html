@@ -116,13 +116,11 @@
         <div class="shortcut art" aria-hidden="true">
           <svg viewBox="0 0 560 160" class="signal" preserveAspectRatio="none"></svg>
           <div class="keys">
-            <kbd><svg viewBox="0 0 24 20"><path d="m4 14 8-8 8 8"/></svg>control</kbd>
-            <kbd><svg viewBox="0 0 24 24"><path d="M12 2 2 13h5v8h10v-8h5Z"/></svg>shift</kbd>
-            <kbd>space</kbd>
+            <span><svg viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="13" rx="4" fill="currentColor" stroke="none"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></svg></span>
           </div>
         </div>
-        <h3>Hold to <em>talk.</em></h3>
-        <p>Hold Control, Shift and Space to speak. Release to send your request. Prefer typing? Open the notch and write it there.</p>
+        <h3>Click to <em>talk.</em></h3>
+        <p>Click the mic beside the notch. Speak at your own pace, then pause to send. Your answer appears right on the screen.</p>
       </article>
       <article>
         <div class="models art">
@@ -156,8 +154,8 @@
         <details open><summary>Is this part of OpenAI Skydive?</summary><p>OpenSkydive is an independent, open-source Mac app from <a href="https://github.com/Open-Dev-Society">Open Dev Society</a>. We took inspiration from <a href="https://openai.com/index/meet-skydive/">OpenAI’s Skydive</a>. OpenSkydive reads the active window between actions and uses your choice of AI provider.</p></details>
         <details><summary>What can I ask it to do?</summary><p>Try “Open Vivaldi”, “Type pick up the books” in an editable field, or “Annotate this screen”. The last one draws numbered arrows beside visible controls. You can then say “Click number two”. Support varies by app and by the controls macOS exposes. See <a href="https://github.com/Open-Dev-Society/OpenSkydive/blob/main/docs/feature-coverage.md">feature coverage</a>.</p></details>
         <details><summary>Do I need a paid AI account?</summary><p>Opening apps and many direct commands work locally. You can use Apple Intelligence on a supported Mac, run Ollama, or connect ChatGPT through Codex, Claude, Antigravity, OpenCode or a compatible API. External providers may charge for usage.</p></details>
-        <details><summary>What can it see and hear?</summary><p>Speech is transcribed on your Mac while you hold the shortcut. Device Control lets OpenSkydive inspect controls and send input. Screen Recording enables optional visual recognition. External models may receive window text, recent actions and, if enabled, screenshots.</p></details>
-        <details><summary>How do I stop a task?</summary><p>Click the ring in the notch or press Escape twice. You can enable “Review every step” to check proposed actions. Stopping a task cannot undo input already sent.</p></details>
+        <details><summary>What can it see and hear?</summary><p>Speech is transcribed on your Mac after you click the microphone. It stops when you pause or click the waveform. Device Control lets OpenSkydive inspect controls and send input. Screen Recording enables optional visual recognition. External models may receive window text, recent actions and, if enabled, screenshots.</p></details>
+        <details><summary>How do I stop a task?</summary><p>Click the ring in the notch or press Escape twice. Actions run automatically. Enable “Review every step” to check planned input first. Stopping a task cannot undo input already sent.</p></details>
       </div>
     </section>
 
