@@ -88,10 +88,9 @@ enum Intent {
   }
   static func asksForDefaultBrowser(_ query: String) -> Bool {
     let text = clean(query)
-    let name = strip(text, opening)
-    return text != name
-      && ["browser", "web browser", "default browser", "default web browser", "internet browser"]
-        .contains(name.lowercased())
+    let name = strip(strip(text, opening), #"^(?:the|my)\s+"#)
+    return ["browser", "web browser", "default browser", "default web browser", "internet browser"]
+      .contains(name.lowercased())
   }
   static func appCommand(_ query: String) -> String? {
     let text = clean(query)

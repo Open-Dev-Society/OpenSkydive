@@ -523,7 +523,7 @@ import SwiftUI
     precondition(answer.value == "System Settings")
     print("Window OCR and Claude image message fixtures passed")
     for q in [
-      "Open browser", "Open my web browser", "Please launch the default browser.",
+      "Browser", "My browser", "Web browser", "Open browser", "Open my web browser", "Please launch the default browser.",
       "Switch to my browser", "open the internet browser",
     ] {
       precondition(Intent.asksForDefaultBrowser(q))

@@ -130,10 +130,17 @@ import AppKit
     session.listening = true
     session.microphoneReady = true
     var stream = LiveSpeech()
-    guard stream.update("Open Spotify and then search for", final: false) == ["Open Spotify"],
+    guard LiveSpeech.timing("open browser") == (240, false),
+      LiveSpeech.timing("scroll down").delay <= 300,
+      LiveSpeech.timing("search for taare").delay > LiveSpeech.timing("browser").delay,
+      stream.update("Open Spotify and then search for", final: false) == ["Open Spotify"],
       stream.update("Open Spotify and then search for Taare", final: false).isEmpty,
-      stream.commit() == "search for Taare",
-      stream.update("Open Spotify, and then search for Taare.", final: true).isEmpty,
+      stream.update("Open Spotify, and then search for Taare.", final: true) == [
+        "search for Taare."
+      ],
+      stream.update("Browser", final: false).isEmpty, stream.commit() == "Browser",
+      stream.update("Browser", final: false).isEmpty, stream.commit() == "Browser",
+      stream.update("Open browser", final: true) == ["Open browser"],
       stream.update("Switch my", final: true).isEmpty,
       stream.update("tab", final: true) == ["Switch my tab"],
       stream.update("Type hello and then click Play", final: false).isEmpty
@@ -145,8 +152,15 @@ import AppKit
     guard session.listening, pointerVisible(), session.lastRequest == "Clear annotations",
       session.answer == "Cards cleared.", panel.frame == compact, !panel.isKeyWindow
     else { throw Problem("Automatic execution with microphone open") }
-    session.hear("Clear annotations.", final: true)
-    guard session.work == nil else { throw Problem("Repeated a final result") }
+    // The recognizer may never finalize the previous turn. A standalone
+    // partial from the next one must still run, even after a cancellation.
+    session.hear("Clear marks", final: false)
+    try await Task.sleep(for: .milliseconds(960))
+    guard session.listening, session.lastRequest == "Clear marks",
+      session.answer == "Cards cleared.", session.work == nil
+    else { throw Problem("Second standalone voice request was ignored") }
+    session.hear("Open", final: false)
+    session.cancelActions()
     session.hear("Clear marks", final: true)
     session.hear("Clear arrows", final: true)
     guard session.busy, session.listening, session.speechQueue == ["Clear arrows"]

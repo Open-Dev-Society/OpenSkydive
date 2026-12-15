@@ -80,7 +80,7 @@ The microphone can pick up nearby voices. Turn it off when you finish. Spoken re
 | **Search for invoices in Finder** | Brings Finder forward and looks for a search field. Stops if the field cannot be identified. |
 | **Which windows are open?** | Lists windows locally. Try **Switch to the window called Project Plan** to focus a unique title. |
 | **In Finder, click Search** | Checks that Finder came forward before looking for a control. |
-| **Open browser** | Brings your macOS default browser forward without reading the screen or requesting device control. |
+| **Browser** or **Open browser** | Brings your default browser forward. If OpenSkydive can verify it’s already in front, it tells you. |
 | **Open x.com here** | Tries the current Vivaldi tab, with a direct browser URL handoff as a fallback. |
 | **Open Wi-Fi settings** | Opens the requested pane without changing a setting. |
 | **Enter 50 divided by 2 in Calculator** | Clears Calculator’s current entry, sends the expression, and tries to verify the displayed result. |

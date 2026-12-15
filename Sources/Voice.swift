@@ -18,6 +18,12 @@ final class Voice {
   private var generation = UUID()
   private var input = SpeechInput()
   private var rotation: Task<Void, Never>?
+  private var receive: ((String, Bool) -> Void)?
+  private var failed: ((String) -> Void)?
+  private var lastSound = -Double.infinity
+  @MainActor var hearingSpeech: Bool {
+    ProcessInfo.processInfo.systemUptime - lastSound < 0.22
+  }
   private var partial = ""
   private var hints = [String]()
 
@@ -41,6 +47,9 @@ final class Voice {
     token = UUID()
     generation = UUID()
     partial = ""
+    receive = nil
+    failed = nil
+    lastSound = -Double.infinity
     endCapture()
     task?.cancel()
     task = nil
@@ -81,7 +90,8 @@ final class Voice {
     let names = (try? FileManager.default.contentsOfDirectory(atPath: "/Applications")) ?? []
     hints = Array(
       ([
-        "Annotate this screen", "Clear annotations", "Spotify", "Search in Spotify",
+        "Open browser", "Browser", "Annotate this screen", "Clear annotations", "Spotify",
+        "Search in Spotify",
         "List open windows", "Here open", "Open X dot com",
         "Open X dot com here", "In this tab",
         "Vivaldi", "Open Vivaldi", "Vivaldi browser", "OpenSkydive", "YouTube", "GitHub", "ChatGPT",
@@ -102,11 +112,17 @@ final class Voice {
           energy += samples[i] * samples[i]
         }
         let volume = min(1, sqrt(Double(energy) / Double(max(1, buffer.frameLength / 8))) * 12)
-        DispatchQueue.main.async { if self?.token == id { level(volume) } }
+        DispatchQueue.main.async { [weak self] in
+          guard let self, self.token == id else { return }
+          if volume > 0.16 { self.lastSound = ProcessInfo.processInfo.systemUptime }
+          level(volume)
+        }
       }
     }
     self.engine = engine
-    startSegment(receive: receive, failed: failed)
+    self.receive = receive
+    self.failed = failed
+    startSegment()
     engine.prepare()
     try engine.start()
   }
@@ -117,10 +133,11 @@ final class Voice {
       || (error.domain == SFSpeechErrorDomain && error.code == SFSpeechError.Code.timeout.rawValue)
   }
 
-  @MainActor private func startSegment(
-    receive: @escaping (String, Bool) -> Void, failed: @escaping (String) -> Void
-  ) {
-    guard let recognizer, engine != nil else { return }
+  // A settled partial ends this turn even if Apple hasn't emitted a final.
+  // Keep the engine and its tap alive. Invalidate old callbacks before switching
+  // audio to the new request, so the previous final cannot execute twice.
+  @MainActor func startSegment() {
+    guard let recognizer, engine != nil, let receive, let failed else { return }
     rotation?.cancel()
     generation = UUID()
     let id = generation
@@ -129,9 +146,9 @@ final class Voice {
     request.shouldReportPartialResults = true
     request.taskHint = .unspecified
     request.contextualStrings = hints
+    let previousRequest = self.request
+    let previousTask = task
     input.select(request)
-    self.request?.endAudio()
-    task?.cancel()
     self.request = request
     partial = ""
     rotation = Task { [weak self] in
@@ -139,7 +156,7 @@ final class Voice {
       guard !Task.isCancelled, let self, self.generation == id else { return }
       receive(self.partial, true)
       guard self.generation == id else { return }
-      self.startSegment(receive: receive, failed: failed)
+      self.startSegment()
     }
     task = recognizer.recognitionTask(with: request) { [weak self] result, error in
       DispatchQueue.main.async {
@@ -147,11 +164,11 @@ final class Voice {
         if let result {
           let best = result.bestTranscription.formattedString
           var command = best
-          if Intent.appCommand(best) == nil, Intent.namedBrowser(in: best) == nil,
+          if Intent.strip(Intent.clean(best), Intent.opening) != Intent.clean(best),
+            Intent.namedBrowser(in: best) == nil, Intent.appCommand(best) == nil,
             let match = result.transcriptions.prefix(4).map({ $0.formattedString }).first(where: {
               Intent.appCommand($0) == "Vivaldi"
-            }),
-            Intent.strip(Intent.clean(best), Intent.opening) != Intent.clean(best)
+            })
           {
             command = match
           }
@@ -160,13 +177,13 @@ final class Voice {
           }
           receive(self.partial, result.isFinal)
           if result.isFinal && self.engine != nil && self.generation == id {
-            self.startSegment(receive: receive, failed: failed)
+            self.startSegment()
           }
         } else if let error {
           if Self.isQuietSegment(error as NSError) {
             receive(self.partial, true)
             if self.engine != nil && self.generation == id {
-              self.startSegment(receive: receive, failed: failed)
+              self.startSegment()
             }
           } else {
             failed(error.localizedDescription)
@@ -174,5 +191,7 @@ final class Voice {
         }
       }
     }
+    previousRequest?.endAudio()
+    previousTask?.cancel()
   }
 }

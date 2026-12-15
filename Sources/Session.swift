@@ -410,6 +410,15 @@ import SwiftUI
           "I couldn’t identify “\(target)” as a search destination. Name the app or say “search the web for…” to use the browser."
         )
       case .app(let name), .first(let name, _):
+        if case .app = route, Intent.asksForDefaultBrowser(query),
+          let front = NSWorkspace.shared.frontmostApplication, let url = front.bundleURL,
+          url == Desktop.defaultBrowser, AXIsProcessTrusted(),
+          let window = Native.window(front.processIdentifier),
+          (Native.attr(window, kAXMinimizedAttribute) as Bool?) == false
+        {
+          preferredBrowser = Intent.browser(name)
+          return "\(name) is already in front."
+        }
         status = "Opening " + name
         let openedPID = try await Desktop.launch(name)
         try Task.checkCancellation()

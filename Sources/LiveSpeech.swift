@@ -1,7 +1,7 @@
 import AppKit
 
-// Apple revises the entire current recognition segment. Keep a watermark for
-// words already acted on, even when punctuation or word spacing changes.
+// Skip only clauses already acted on within the same recognition segment.
+// Never require a new utterance to start with the text of an earlier request.
 struct LiveSpeech {
   private var carried = ""
   private var consumed = ""
@@ -40,6 +40,23 @@ struct LiveSpeech {
       return false
     }
     return command.filter { "\"“”".contains($0) }.count.isMultiple(of: 2)
+  }
+
+  // A known destination or direction needs little settling time. Keep
+  // open-ended text together, especially if a search destination comes last.
+  static func timing(_ text: String) -> (delay: Int, observe: Bool) {
+    if ["cancel", "cancel task", "stop listening", "stop task"].contains(text)
+      || Intent.asksForDefaultBrowser(text) || Intent.appCommand(text) != nil
+    {
+      return (240, false)
+    }
+    if text != "scroll", QuickCommand.scroll(text) != nil { return (240, true) }
+    if ["type ", "insert text ", "write ", "search ", "find ", "look up "].contains(where: {
+      text.hasPrefix($0)
+    }) {
+      return (950, true)
+    }
+    return (520, true)
   }
 
   // Only split at an explicit action boundary. Leave searches, literal text
@@ -82,21 +99,10 @@ struct LiveSpeech {
     return commands
   }
 
-  mutating func discard() {
-    if !carried.isEmpty {
-      carried = ""
-      full = ""
-    }
-    consumed = Self.key(full)
-    pending = ""
-  }
-
   mutating func commit() -> String? {
     guard Self.complete(pending) else { return nil }
     let command = pending
-    consumed = Self.key(full)
-    carried = ""
-    pending = ""
+    self = LiveSpeech()
     return command
   }
 }
@@ -116,23 +122,32 @@ extension Session {
     guard LiveSpeech.complete(transcript) else { return }
     let id = recordingID
     let text = Intent.clean(transcript).lowercased()
-    let delay =
-      text.hasPrefix("type ") || text.hasPrefix("search ") || text.hasPrefix("write ") ? 1150 : 720
+    let (delay, observe) = LiveSpeech.timing(text)
+    let observationLead = min(280, delay)
     settleSpeech = Task { [weak self] in
       // Prepare a local observation during the stability window, without
       // displacing another task's observation or contacting a provider.
-      try? await Task.sleep(for: .milliseconds(delay - 280))
+      try? await Task.sleep(for: .milliseconds(delay - observationLead))
       guard let self, !Task.isCancelled, id == self.recordingID, self.listening else { return }
-      if !self.busy, self.work == nil, self.attachment == nil, self.permissions.read,
+      if observe, !self.busy, self.work == nil, self.attachment == nil,
+        self.permissions.read,
         !self.web.active,
         let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier, pid != getpid()
       {
         self.preview.prepare(pid)
       }
-      try? await Task.sleep(for: .milliseconds(280))
+      try? await Task.sleep(for: .milliseconds(observationLead))
+      // A new word can reach the mic just before its text arrives. Give it
+      // time to extend this turn, but don't wait forever on background noise.
+      for _ in 0..<6 {
+        guard !Task.isCancelled, self.voice.hearingSpeech else { break }
+        try? await Task.sleep(for: .milliseconds(80))
+      }
       guard !Task.isCancelled, id == self.recordingID, self.listening,
         let command = self.liveSpeech.commit()
       else { return }
+      // Rotate before dispatch, independently of how long the desktop task takes.
+      self.voice.startSegment()
       self.transcript = ""
       self.acceptSpeech(command)
     }
@@ -164,7 +179,8 @@ extension Session {
   func discardPendingActions() {
     speechQueue.removeAll()
     settleSpeech?.cancel()
-    liveSpeech.discard()
+    if listening && !liveSpeech.pending.isEmpty { voice.startSegment() }
+    liveSpeech = LiveSpeech()
     transcript = ""
   }
 
