@@ -7,7 +7,7 @@
   "scripts": {
     "build": "bash build.sh",
     "start": "test -x build/OpenSkydive.app/Contents/MacOS/OpenSkydive || bash build.sh; open build/OpenSkydive.app",
-    "test": "bash build.sh --test && TEST_APP=build/test-run/OpenSkydive.app/Contents/MacOS/OpenSkydive python3 Tests/loopback.py",
+    "test": "bash build.sh --test && TEST_APP='build/test-run/OpenSkydive Tests.app/Contents/MacOS/OpenSkydive' python3 Tests/loopback.py",
     "test:browser": "node Tests/browser.cjs",
     "test:interaction": "bash Tests/interaction.sh"
   },

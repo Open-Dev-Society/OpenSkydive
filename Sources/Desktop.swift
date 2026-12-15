@@ -143,9 +143,19 @@ enum Desktop {
     return Control.flatten(tree)
   }
 
+  // Ask Launch Services which app handles HTTPS. This only looks up the handler.
+  static var defaultBrowser: URL? {
+    NSWorkspace.shared.urlForApplication(toOpen: URL(string: "https://example.com/")!)
+  }
+
   static func findApp(_ name: String) -> URL? {
     let key = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     guard !key.isEmpty, !key.contains("/") else { return nil }
+    if let browser = defaultBrowser,
+      browser.deletingPathExtension().lastPathComponent.lowercased() == key
+    {
+      return browser
+    }
     if let url = NSWorkspace.shared.runningApplications.first(where: {
       $0.activationPolicy == .regular && $0.localizedName?.lowercased() == key
     })?.bundleURL {

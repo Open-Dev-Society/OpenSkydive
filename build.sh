@@ -12,6 +12,7 @@ fingerprint() {
 stamp="$output/.openskydive-build"
 key=$(fingerprint)
 app="$output/OpenSkydive.app"
+if [[ "$output" == "build/test-run" ]]; then app="$output/OpenSkydive Tests.app"; fi
 contents="$app/Contents"
 if [[ -f "$stamp" && "$(cat "$stamp")" == "$key" ]] && codesign --verify --deep --strict "$app" 2>/dev/null; then
   echo "Reusing verified $app"
@@ -22,6 +23,7 @@ if [[ ! -x node_modules/agent-desktop/bin/agent-desktop || ! -d node_modules/pla
 cp Info.plist "$contents/"
 if [[ "$output" == "build/test-run" ]]; then
   plutil -replace CFBundleIdentifier -string org.opendevsociety.openskydive.tests "$contents/Info.plist"
+  plutil -replace CFBundleName -string "OpenSkydive Tests" "$contents/Info.plist"
   plutil -replace CFBundleDisplayName -string "OpenSkydive Tests" "$contents/Info.plist"
 fi
 mkdir -p "$contents/Resources/node_modules"

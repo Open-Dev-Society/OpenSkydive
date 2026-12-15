@@ -373,6 +373,9 @@ import SwiftUI
     }
     for _ in 0..<6 {
       try Task.checkCancellation()
+      if Intent.asksForDefaultBrowser(query) && Desktop.defaultBrowser == nil {
+        throw Problem("Choose a default web browser in System Settings.")
+      }
       guard let route = Intent.resolve(query, using: preferredBrowser ?? activeBrowser) else {
         break
       }

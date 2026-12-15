@@ -242,6 +242,20 @@ import SwiftUI
     precondition(answer.value == "System Settings")
     print("Window OCR and Claude image message fixtures passed")
     for q in [
+      "Open browser", "Open my web browser", "Please launch the default browser.",
+      "Switch to my browser", "open the internet browser",
+    ] {
+      precondition(Intent.asksForDefaultBrowser(q))
+      if let handler = Desktop.defaultBrowser {
+        guard case .app(let name) = Intent.resolve(q, using: "Safari"),
+          Desktop.findApp(name) == handler, Step.quick(q)?.value == name
+        else { throw Problem("Incorrect default browser routing for " + q) }
+      }
+    }
+    precondition(!Intent.asksForDefaultBrowser("open Vivaldi browser"))
+    precondition(!Intent.asksForDefaultBrowser("what is a browser"))
+    print("Default browser routing passed")
+    for q in [
       "Open Vivaldi", "open viv aldi", "open vivaldy browser",
       "hey could you please open Vivaldi for me?", "switch to Vivaldi", "Vivaldi", "open Vi Valdi.",
       "launch the Vivaldi app", "please pull up Vivaldi",

@@ -35,6 +35,8 @@ Spoken replies are off by default. You can still use the microphone for input. I
 
 ## App and browser control
 
+- **Open browser** uses your default HTTPS handler. **Open Vivaldi** chooses Vivaldi explicitly. Both work without screen and device access.
+
 - Click into an editable field, press **Control–Space** if needed and enter **Type Hello, world!**. To preserve ambiguous wording, enclose the text in double quotes. Simple typed text stays local to the focused field. The command does not press Return.
 - Say **Type Blue sky into the Search field** to target a named field. For several steps, try **Click Search then type Blue sky**. When two controls have the same name, give a more specific instruction. For literal text that contains a command, use double quotes, such as **Type "wait then click Play"**.
 - Try **Next tab** or **Previous tab** in a browser. Say **Scroll down**, **Open a new tab** in a browser, or **Open TextEdit and make a new document and type Meeting notes**. If TextEdit presents a file dialog, finish opening the document before trying the typing step.
@@ -62,6 +64,8 @@ This attaches a single read-only snapshot to the next request. Selecting a windo
 **Open Wi-Fi settings**, **Open System Settings and go to Bluetooth**, **Open Privacy & Security** and **Show me Device Control** are local navigation shortcuts. They request a pane without changing a setting. Reading controls and making changes requires separate device access.
 
 ## Mac permissions
+
+If the switches are on but the app still reports access off, use **Show in Finder** to identify the active copy. Only grant access to the copy you intend to use. The separate **OpenSkydive Tests** bundle is for development. [Apple explains](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements/) how the system checks a code signature when matching an app to a previous approval. With ad hoc signing, a changed build can require new approval even at the same path. Use `npm start` to reopen an unchanged build.
 
 OpenSkydive checks permissions while running. Setup panels appear only when requested, and close when the app detects access. A failed command can report missing access in its reply. Review prompts for individual actions are independent of these permissions. Drag its app icon into the macOS list if OpenSkydive is missing. Read controls and Keyboard indicate separate capabilities. Terminal permissions may differ from the app. In the OpenSkydive menu, select **Device Control and Data Access** (Accessibility on earlier systems). Add and enable the app if needed. **Show in Finder** reveals the running copy to drag into System Settings. Relaunch after granting access if macOS asks. The built copy is ad-hoc signed. Rebuilding it may require granting access again.
 

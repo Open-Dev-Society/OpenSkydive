@@ -40,7 +40,7 @@ struct AccessCard: View {
       Text(
         s.permissions.ready
           ? "Access is enabled. Return to the app you want to control and retry your request."
-          : "Open Privacy & Security and enable OpenSkydive under Device Control and Data Access. If it’s missing, drag the icon above into the list."
+          : "Enable this copy in Device Control and Data Access. If the switch is already on, use Show in Finder to check the app and re-add this copy."
       )
       .fixedSize(horizontal: false, vertical: true).font(.callout)
       Spacer(minLength: 0)
@@ -83,6 +83,11 @@ extension Session {
     let live = AccessState.live
     if live != permissions { permissions = live }
     if live.ready && accessNeeded { accessNeeded = false }
+    if live.ready && blockedByAccess {
+      blockedByAccess = false
+      failed = false
+      answer = "Device access is enabled. You can retry your request."
+    }
     let defaults = UserDefaults.standard
     if defaults.object(forKey: "appDeviceAccess") as? Bool != live.read {
       defaults.set(live.read, forKey: "appDeviceAccess")
@@ -95,6 +100,7 @@ extension Session {
     refreshPermissions()
     screenSetup = false
     accessNeeded = !permissions.ready
+    if accessNeeded && blockedByAccess { answer = "" }
     if !permissions.ready {
       openPrivacy("Accessibility")
     } else {
@@ -219,7 +225,7 @@ extension Session {
       _ = AXIsProcessTrustedWithOptions(options)
     }
     Task { @MainActor in
-      for _ in 0..<120 {
+      for _ in 0..<45 {
         if AXIsProcessTrusted() { break }
         try? await Task.sleep(for: .seconds(1))
       }
