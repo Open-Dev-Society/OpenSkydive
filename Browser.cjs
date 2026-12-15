@@ -5,7 +5,7 @@ const { createInterface } = require('node:readline');
 let context, page, generation = 0, lastPage, lastURL, refs = new Map();
 const options = {timeout: 4500};
 
-async function open(url) {
+async function open(url, reuse = false) {
   const target = new URL(url);
   if (!['https:', 'http:'].includes(target.protocol) || target.username || target.password)
     throw Error('Only web pages are supported.');
@@ -19,7 +19,10 @@ async function open(url) {
     context.setDefaultTimeout(5000);
     context.on('page', p => { page = p; });
   }
-  page = context.pages().find(p=>p.url()==='about:blank') ?? await context.newPage();
+  page = reuse && page ? await current() :
+    context.pages().find(p=>p.url()==='about:blank') ?? await context.newPage();
+  refs.clear();
+  lastPage = lastURL = undefined;
   await page.bringToFront();
   await page.goto(target.href, {waitUntil:'domcontentloaded',timeout:28000});
 }
@@ -43,7 +46,7 @@ async function snapshot() {
   lastPage = p;
   lastURL = p.url();
   for (const line of tree.split('\n')) {
-    const match = line.match(/^\s*-\s+(.+?)\s+\[ref=(e\d+)\](.*)$/);
+    const match = line.match(/^\s*-\s+(.+?)\s+\[ref=((?:f\d+)?e\d+)\](.*)$/);
     if (!match) continue;
     const [,head,id,tail] = match;
     if (!/^(button|link|tab|radio|checkbox|switch|combobox|option|textbox|searchbox|menuitem|heading|spinbutton|slider|treeitem)\b/.test(head)) continue;
@@ -111,7 +114,7 @@ async function act({ref,kind,value=''}) {
 
 async function handle(input) {
   switch(input.op) {
-    case 'open':await open(input.url);return {};
+    case 'open':await open(input.url, input.current);return {};
     case 'snapshot':return snapshot();
     case 'act':return act(input);
     case 'press': {

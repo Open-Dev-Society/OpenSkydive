@@ -31,7 +31,7 @@ enum Intent {
     "numbers": "Numbers Creator Studio",
   ]
   static let opening =
-    #"^(?:open(?: up)?|launch|start|pull up|bring up|bring back|switch to|go to|take me to|visit|navigate to|show me|run)\s+(?:(?:the|my)\s+)?"#
+    #"^(?:open(?: up)?|load|launch|start|pull up|bring up|bring back|switch to|go to|take me to|visit|navigate to|show me|run)\s+(?:(?:the|my)\s+)?"#
   static func key(_ s: String) -> String { s.lowercased().filter { $0.isLetter || $0.isNumber } }
   static func strip(_ s: String, _ expression: String) -> String {
     s.replacingOccurrences(
@@ -130,6 +130,7 @@ enum Intent {
   static func webURL(_ name: String) -> URL? {
     if let host = sites[key(name)] { return URL(string: "https://" + host) }
     let text = name.replacingOccurrences(of: " dot ", with: ".", options: .caseInsensitive)
+      .replacingOccurrences(of: #"\s*\.\s*"#, with: ".", options: .regularExpression)
     guard text.rangeOfCharacter(from: .whitespacesAndNewlines) == nil,
       let url = URL(string: text.contains("://") ? text : "https://" + text),
       let host = url.host, host.contains("."), url.user == nil, url.password == nil,
@@ -139,8 +140,32 @@ enum Intent {
     return url
   }
 
+  enum TabPreference { case current, new, automatic }
+  // Parse placement as part of navigation, without changing searches or literal text.
+  static func navigation(_ raw: String) -> (text: String, tab: TabPreference) {
+    let text = clean(raw)
+    let original: (String, TabPreference) = (text, .automatic)
+    guard
+      let parts = group(
+        text,
+        #"^(.+?)(?:,?\s+)(right here|here|there|(?:in|on) (?:this|the current|the same|current|same|a new|a separate|a seperate|new|another) tab|in (?:this|the same) (?:window|browser))$"#
+      )
+    else { return original }
+    let core = parts[0]
+    // Require a real address or a known site before removing the placement phrase.
+    let destination = strip(
+      core, #"^.*\b(?:open(?: up)?|visit|navigate to|go to|take me to|load)\s+(?:(?:the|my) )?"#)
+    let site = strip(
+      destination, #"\s+(?:in|on|with|using) (?:vivaldi|safari|chrome|firefox|brave|arc|edge)$"#)
+    guard webURL(site) != nil else { return original }
+    let suffix = parts[1].lowercased()
+    if suffix == "there" { return (core, .automatic) }
+    let newTab = ["new", "separate", "seperate", "another"].contains { suffix.contains($0) }
+    return (core, newTab ? .new : .current)
+  }
+
   static func resolve(_ raw: String, using current: String? = nil) -> Destination? {
-    var text = clean(raw)
+    var text = navigation(raw).text
     guard !text.isEmpty else { return nil }
     var preferred = current
     var explicitBrowser = false

@@ -254,7 +254,31 @@ import SwiftUI
     }
     precondition(!Intent.asksForDefaultBrowser("open Vivaldi browser"))
     precondition(!Intent.asksForDefaultBrowser("what is a browser"))
-    print("Default browser routing passed")
+    for phrase in [
+      "Open x.com here", "open X dot com in this tab", "go to x.com right here",
+      "open X.com in the current tab", "Open x . com in the same tab",
+    ] {
+      guard case .web(let url, "Vivaldi") = Intent.resolve(phrase, using: "Vivaldi"),
+        url.host?.lowercased() == "x.com", Intent.navigation(phrase).tab == .current
+      else { throw Problem("Wrong same-tab routing for " + phrase) }
+    }
+    for phrase in [
+      "Open browser and open x.com there", "open x.com in a separate tab",
+      "open x.com in a new tab", "open x.com there", "open Vivaldi and open x.com there",
+    ] {
+      if Desktop.defaultBrowser == nil && phrase.hasPrefix("Open browser") { continue }
+      guard case .web(let url, _) = Intent.resolve(phrase, using: "Vivaldi"),
+        url.host == "x.com", Intent.navigation(phrase).tab != .current
+      else { throw Problem("Wrong browser navigation for " + phrase) }
+    }
+    precondition(
+      Intent.navigation("search for restaurants here").text == "search for restaurants here")
+    precondition(Intent.navigation("type x.com here").tab == .automatic)
+    precondition(Intent.resolve("Open javascript:alert(1) here") == nil)
+    precondition(
+      Step(kind: .press, target: 0, value: "return").needsReview(
+        in: [], app: "Vivaldi", strict: false))
+    print("Default browser and URL placement routing passed")
     for q in [
       "Open Vivaldi", "open viv aldi", "open vivaldy browser",
       "hey could you please open Vivaldi for me?", "switch to Vivaldi", "Vivaldi", "open Vi Valdi.",

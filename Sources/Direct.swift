@@ -67,11 +67,13 @@ extension Session {
         "com.apple.Passwords", "com.apple.dt.Xcode",
       ].contains(front.bundleIdentifier ?? "")
     {
+      let window: AXUIElement? = Native.attr(root, kAXFocusedWindowAttribute)
       status = "Review"
       review = (finding ? "Find in " : "Type in ") + name + "\n" + text
       let ok = await withCheckedContinuation { authorization = $0 }
       try Task.checkCancellation()
       guard ok else { return "Cancelled." }
+      try await Native.returnFromReview(to: front, window: window)
     }
     func ensureFront() throws {
       try Task.checkCancellation()

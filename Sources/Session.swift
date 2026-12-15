@@ -376,7 +376,11 @@ import SwiftUI
       if Intent.asksForDefaultBrowser(query) && Desktop.defaultBrowser == nil {
         throw Problem("Choose a default web browser in System Settings.")
       }
-      guard let route = Intent.resolve(query, using: preferredBrowser ?? activeBrowser) else {
+      let placement = Intent.navigation(query).tab
+      let preferred =
+        placement == .current
+        ? activeBrowser ?? preferredBrowser : preferredBrowser ?? activeBrowser
+      guard let route = Intent.resolve(query, using: preferred) else {
         break
       }
       switch route {
@@ -404,10 +408,18 @@ import SwiftUI
         lastWebsite = url
         if browser == "Vivaldi" && web.active {
           status = "Loading page"
-          try await web.open(url)
+          try await web.open(url, current: placement == .current)
           return "Opened " + (url.host ?? "page") + " in connected Vivaldi."
         }
         status = "Opening " + (browser ?? "browser")
+        if browser == "Vivaldi", placement == .current, permissions.ready,
+          !strictReview, let front = NSWorkspace.shared.frontmostApplication,
+          front.bundleIdentifier == "com.vivaldi.Vivaldi",
+          try await Native.openInVivaldiTab(url, app: front)
+        {
+          preferredBrowser = browser
+          return "Navigated to " + (url.host ?? "the page") + " in this Vivaldi tab."
+        }
         let used = try await Desktop.navigate(url, in: browser)
         try Task.checkCancellation()
         if let browser { preferredBrowser = browser }
@@ -470,6 +482,12 @@ import SwiftUI
       status = "Looking"
       let front = NSWorkspace.shared.frontmostApplication
       let managed = connectedTarget
+      let observedWindow: AXUIElement? =
+        managed || !permissions.read
+        ? nil
+        : front.flatMap {
+          Native.attr(AXUIElementCreateApplication($0.processIdentifier), kAXFocusedWindowAttribute)
+        }
       guard managed || front?.processIdentifier == expectedPID else {
         throw Problem("The active app changed. Stopped before inspecting another window.")
       }
@@ -626,6 +644,9 @@ import SwiftUI
         guard allowed else {
           marker(nil, "")
           return "Cancelled."
+        }
+        if !managed, let front, step.kind != .launch {
+          try await Native.returnFromReview(to: front, window: observedWindow)
         }
       }
       defer { marker(nil, "done") }

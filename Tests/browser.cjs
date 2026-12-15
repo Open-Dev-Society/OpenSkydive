@@ -33,6 +33,12 @@ async function run() {
     const updated = (await call({op:'snapshot'})).controls.find(item=>item.label==='button Play');
     assert.deepEqual(await call({op:'act',kind:'click',ref:updated.ref}), {});
     assert.ok((await call({op:'snapshot'})).controls.some(item=>item.label==='button Verified'));
+    const oldRef = (await call({op:'snapshot'})).controls[0].ref;
+    assert.deepEqual(await call({op:'open',url:url+'/here',current:true}), {});
+    assert.ok((await call({op:'act',kind:'click',ref:oldRef})).error);
+    const next = (await call({op:'snapshot'})).controls.find(item=>item.label==='button Play');
+    assert.ok(next);
+    assert.deepEqual(await call({op:'act',kind:'click',ref:next.ref}), {});
     console.log('Connected Vivaldi typing, stale reference rejection and click read-back passed');
   } finally {
     clearTimeout(timer);

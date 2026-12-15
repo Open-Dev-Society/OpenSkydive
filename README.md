@@ -70,6 +70,7 @@ Voice mode keeps listening for follow-ups. Spoken replies are off by default. Sa
 | Say or type | What to expect |
 | --- | --- |
 | **Open browser** | Brings your macOS default browser forward without reading the screen or requesting device control. |
+| **Open x.com here** | Tries the current Vivaldi tab, with a direct browser URL handoff as a fallback. |
 | **Open Wi-Fi settings** | Opens the requested pane without changing a setting. |
 | **Enter 50 divided by 2 in Calculator** | Clears Calculator’s current entry, sends the expression, and tries to verify the displayed result. |
 | **Find privacy on this page** | Opens Find in the foreground app and checks for an editable field before entering the search. |

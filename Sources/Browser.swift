@@ -72,7 +72,7 @@ final class BrowserPipe: @unchecked Sendable {
     pipe = nil
     pid = nil
   }
-  func open(_ url: URL) async throws {
+  func open(_ url: URL, current: Bool = false) async throws {
     if !connected {
       pipe = try BrowserPipe()
       pid = nil
@@ -80,7 +80,7 @@ final class BrowserPipe: @unchecked Sendable {
     let before = Set(
       NSRunningApplication.runningApplications(withBundleIdentifier: "com.vivaldi.Vivaldi").map(
         \.processIdentifier))
-    _ = try await pipe?.call(["op": "open", "url": url.absoluteString])
+    _ = try await pipe?.call(["op": "open", "url": url.absoluteString, "current": current])
     try Task.checkCancellation()
     if pid == nil {
       let new = NSRunningApplication.runningApplications(
