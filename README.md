@@ -10,6 +10,8 @@
 </p>
 
 <p align="center">
+  <a href="https://openskydive.opendevsociety.org/"><strong>Website</strong></a> ·
+  <a href="https://openskydive.opendevsociety.org/#demo">Interactive demo</a> ·
   <a href="#install"><strong>Install</strong></a> ·
   <a href="#first-run">First run</a> ·
   <a href="#choose-your-ai">AI providers</a> ·
