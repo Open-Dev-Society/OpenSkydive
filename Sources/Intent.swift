@@ -129,6 +129,7 @@ enum Intent {
   }
   static func webURL(_ name: String) -> URL? {
     if let host = sites[key(name)] { return URL(string: "https://" + host) }
+    if name.lowercased() == "x com" { return URL(string: "https://x.com") }
     let text = name.replacingOccurrences(of: " dot ", with: ".", options: .caseInsensitive)
       .replacingOccurrences(of: #"\s*\.\s*"#, with: ".", options: .regularExpression)
     guard text.rangeOfCharacter(from: .whitespacesAndNewlines) == nil,
@@ -145,20 +146,35 @@ enum Intent {
   static func navigation(_ raw: String) -> (text: String, tab: TabPreference) {
     let text = clean(raw)
     let original: (String, TabPreference) = (text, .automatic)
-    guard
-      let parts = group(
-        text,
-        #"^(.+?)(?:,?\s+)(right here|here|there|(?:in|on) (?:this|the current|the same|current|same|a new|a separate|a seperate|new|another) tab|in (?:this|the same) (?:window|browser))$"#
-      )
-    else { return original }
-    let core = parts[0]
+    // Speech recognition often writes the placement cue as “hair” or “hear”.
+    // Only interpret a leading cue immediately before a navigation command.
+    let prefix = strip(
+      text, #"^(?:(?:right )?(?:here|hear|hair)|in (?:this|the current|the same) tab)[,.]?\s+"#)
+    let leading = prefix != text
+    let command = leading ? clean(prefix) : text
+    if leading && strip(command, opening) == command { return original }
+    let parts = group(
+      command,
+      #"^(.+?)(?:,?\s+)((?:right )?(?:here|hear|hair)|there|(?:in|on) (?:this|the current|the same|current|same|a new|a separate|a seperate|new|another) tab|in (?:this|the same) (?:window|browser))$"#
+    )
+    guard leading || parts != nil else { return original }
+    let core = parts?[0] ?? command
+    if core.range(
+      of: #"^(?:type|insert|search|look up|find|google)\s"#,
+      options: [.regularExpression, .caseInsensitive]) != nil
+    {
+      return original
+    }
     // Require a real address or a known site before removing the placement phrase.
-    let destination = strip(
-      core, #"^.*\b(?:open(?: up)?|visit|navigate to|go to|take me to|load)\s+(?:(?:the|my) )?"#)
+    let destination =
+      leading
+      ? strip(core, opening)
+      : strip(
+        core, #"^.*\b(?:open(?: up)?|visit|navigate to|go to|take me to|load)\s+(?:(?:the|my) )?"#)
     let site = strip(
       destination, #"\s+(?:in|on|with|using) (?:vivaldi|safari|chrome|firefox|brave|arc|edge)$"#)
     guard webURL(site) != nil else { return original }
-    let suffix = parts[1].lowercased()
+    let suffix = parts?[1].lowercased() ?? "here"
     if suffix == "there" { return (core, .automatic) }
     let newTab = ["new", "separate", "seperate", "another"].contains { suffix.contains($0) }
     return (core, newTab ? .new : .current)

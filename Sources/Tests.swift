@@ -345,6 +345,8 @@ import SwiftUI
     precondition(!Intent.asksForDefaultBrowser("open Vivaldi browser"))
     precondition(!Intent.asksForDefaultBrowser("what is a browser"))
     for phrase in [
+      "Hair open x.com", "Here, open X dot com", "Hear open X com.", "Right here, go to x.com",
+      "In this tab, please open x.com", "Open x.com hair", "Please open x.com hear",
       "Open x.com here", "open X dot com in this tab", "go to x.com right here",
       "open X.com in the current tab", "Open x . com in the same tab",
     ] {
@@ -354,6 +356,7 @@ import SwiftUI
     }
     for phrase in [
       "Open browser and open x.com there", "open x.com in a separate tab",
+      "Hair open x.com in a new tab",
       "open x.com in a new tab", "open x.com there", "open Vivaldi and open x.com there",
     ] {
       if Desktop.defaultBrowser == nil && phrase.hasPrefix("Open browser") { continue }
@@ -363,7 +366,27 @@ import SwiftUI
     }
     precondition(
       Intent.navigation("search for restaurants here").text == "search for restaurants here")
+    precondition(Intent.navigation("google.com here").tab == .current)
     precondition(Intent.navigation("type x.com here").tab == .automatic)
+    precondition(
+      Intent.navigation("Search for open x.com hair").text == "Search for open x.com hair")
+    precondition(Intent.navigation("Type open x.com here").tab == .automatic)
+    precondition(Intent.navigation("Here open x.com in a new tab").tab == .new)
+    precondition(Intent.navigation("Hair open notes").tab == .automatic)
+    precondition(Intent.resolve("Hair open notes") == nil)
+    precondition(Intent.resolve("Here do not open x.com") == nil)
+    precondition(Intent.resolve("Hair open javascript:alert(1)") == nil)
+    precondition(LocalRequest.parse("type Hair open x.com") == .type("Hair open x.com"))
+    guard case .web(let search, _) = Intent.resolve("Search for hair open x.com"),
+      search.host == "www.google.com",
+      URLComponents(url: search, resolvingAgainstBaseURL: false)?.queryItems?.first?.value
+        == "hair open x.com"
+    else { throw Problem("A search term was mistaken for a tab command.") }
+    guard
+      case .web(let site, "Safari") = Intent.resolve(
+        "Here open github.com in Safari", using: "Vivaldi"),
+      site.host == "github.com"
+    else { throw Problem("Lost explicit browser") }
     precondition(Intent.resolve("Open javascript:alert(1) here") == nil)
     precondition(
       Step(kind: .press, target: 0, value: "return").needsReview(
