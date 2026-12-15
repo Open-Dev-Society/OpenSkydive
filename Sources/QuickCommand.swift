@@ -2,6 +2,29 @@ import AppKit
 
 /// Narrow grammar for requests that can be grounded without a planner.
 enum QuickCommand {
+  static func incomplete(_ text: String) -> Bool {
+    let words = Intent.clean(text).lowercased().split(separator: " ")
+    guard let last = words.last else { return true }
+    if words.count == 1 {
+      return [
+        "switch", "open", "click", "type", "search", "launch", "find", "select", "show", "go",
+      ].contains(last)
+    }
+    if words.first == "type" || words.first == "insert" { return false }
+    return ["my", "the", "your", "a", "an", "and", "then", "into", "to", "using", "with", "for"]
+      .contains(last)
+  }
+  static func join(_ prefix: String, _ fragment: String) -> String {
+    if prefix.isEmpty || fragment.lowercased().hasPrefix(prefix.lowercased() + " ") {
+      return fragment
+    }
+    if Intent.group(
+      fragment, #"^(open|switch|launch|click|type|search|stop|cancel|show|allow|approve)\b"#) != nil
+    {
+      return fragment
+    }
+    return prefix + " " + fragment
+  }
   static func pause(after text: String) -> Double {
     let words = Intent.clean(text).lowercased().split(separator: " ")
     if let last = words.last,

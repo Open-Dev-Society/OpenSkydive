@@ -7,7 +7,7 @@ import SwiftUI
   let picker = WindowShare()
   @Published var attachment: Attachment?
   @Published var screenGranted = CGPreflightScreenCaptureAccess()
-  @Published var screenSetup = false
+  @Published var screenSetup = false { didSet { stage() } }
   @Published var readWindowText = UserDefaults.standard.bool(forKey: "readWindowText") {
     didSet { UserDefaults.standard.set(readWindowText, forKey: "readWindowText") }
   }
@@ -65,13 +65,21 @@ import SwiftUI
   @Published var answer = ""
   var stage: () -> Void = {}
   @Published var status = "" { didSet { stage() } }
-  @Published var listening = false
+  @Published var listening = false { didSet { stage() } }
+  @Published var failed = false
+  @Published var blockedByAccess = false
+  var showReply: () -> Void = {}
+  var pendingWords = ""
+  var lastSpeech = Date.distantPast
+  var inNotch: Bool {
+    (listening || busy) && status != "Review" && !accessNeeded && !screenSetup
+  }
   @Published var transcript = ""
   @Published var level = 0.0
   @Published var review = ""
   @Published var expanded = true
   @Published var focus = UUID()
-  @Published var accessNeeded = false
+  @Published var accessNeeded = false { didSet { stage() } }
   @Published var permissions = AccessState.live
   var history: [String] = []
   var previous: Profile?
@@ -138,7 +146,10 @@ import SwiftUI
       do {
         try await voice.begin(
           receive: { [weak self] text, final in self?.hear(text, final: final) },
-          level: { [weak self] volume in self?.level = volume },
+          level: { [weak self] volume in
+            self?.level = volume
+            if volume > 0.14 { self?.lastSpeech = Date() }
+          },
           failed: { [weak self] error in self?.speechError(error) })
       } catch { if listening { speechError(error.localizedDescription) } }
     }
@@ -152,19 +163,27 @@ import SwiftUI
     silence()
     quiet?.cancel()
     spokenLaunch = nil
+    pendingWords = ""
     voice.stop()
     listening = false
     transcript = ""
     level = 0
   }
-  func hear(_ text: String, final: Bool) {
+  func hear(_ fragment: String, final: Bool) {
     guard listening else { return }
-    let clean = text.lowercased().trimmingCharacters(in: .punctuationCharacters.union(.whitespaces))
-    if ["stop", "cancel", "stop now", "stop skydive"].contains(clean) {
+    let heard = fragment.lowercased().trimmingCharacters(
+      in: .punctuationCharacters.union(.whitespaces))
+    if ["stop", "cancel", "stop now", "stop skydive"].contains(heard) {
       stop()
       return
     }
-    guard !clean.isEmpty else { return }
+    guard !heard.isEmpty else { return }
+    let text = QuickCommand.join(pendingWords, fragment)
+    let clean = text.lowercased().trimmingCharacters(in: .punctuationCharacters.union(.whitespaces))
+    if clean == "show reply" || clean == "show response" {
+      if !busy { showReply() }
+      return
+    }
     // Start only a complete, recognized app-launch clause before dictation ends.
     if attachment == nil, spokenLaunch == nil, !busy, let join = clean.range(of: " and "),
       let launch = Step.quick(String(clean[..<join.lowerBound]))
@@ -174,13 +193,36 @@ import SwiftUI
     }
     transcript = text
     quiet?.cancel()
+    if QuickCommand.incomplete(text) {
+      // Keep the recognition stream open through a pause in "switch my …".
+      // A final result ends that stream, so carry the prefix into the next one.
+      if final {
+        pendingWords = Intent.clean(text)
+        startListening()
+        quiet = Task {
+          try? await Task.sleep(for: .seconds(5))
+          if !Task.isCancelled {
+            pendingWords = ""
+            transcript = ""
+            spokenLaunch = nil
+          }
+        }
+      }
+      return
+    }
     quiet = Task {
       if !final {
         let delay = QuickCommand.pause(after: text)
         try? await Task.sleep(for: .seconds(delay))
+        // The recognizer can lag behind the microphone. Give ongoing speech time to catch up.
+        for _ in 0..<12 {
+          guard !Task.isCancelled, Date().timeIntervalSince(lastSpeech) < 0.24 else { break }
+          try? await Task.sleep(for: .milliseconds(60))
+        }
       }
       guard !Task.isCancelled, listening else { return }
       voice.stop()
+      pendingWords = ""
       transcript = ""
       if !review.isEmpty && ["allow once", "approve"].contains(clean) {
         approve(true)
@@ -224,6 +266,8 @@ import SwiftUI
     }
     interrupt()
     browserHelp = false
+    failed = false
+    blockedByAccess = false
     screenSetup = false
     if !listening { draft = "" }
     answer = ""
@@ -275,9 +319,11 @@ import SwiftUI
         guard !Task.isCancelled else { return }
         answer = error.localizedDescription
         refreshPermissions()
-        if answer == Native.access && !permissions.read {
+        failed = true
+        if answer.contains(Native.access) && !permissions.ready {
+          blockedByAccess = true
           answer =
-            "I couldn’t interact with that app. Check Device Control in the OpenSkydive menu."
+            "macOS hasn’t granted this copy device control. Open Settings and enable the running OpenSkydive app."
         }
       }
       inFlight = []
@@ -387,6 +433,9 @@ import SwiftUI
     let requestedBrowser = Intent.namedBrowser(in: plain) ?? preferredBrowser
     if !strictReview && !connectedTarget, let result = try await quickInput(plain) { return result }
     let browserKeys = [
+      "next tab": "ctrl+tab", "switch tab": "ctrl+tab", "switch tabs": "ctrl+tab",
+      "switch my tab": "ctrl+tab", "switch to the next tab": "ctrl+tab",
+      "previous tab": "ctrl+shift+tab", "switch to the previous tab": "ctrl+shift+tab",
       "new tab": "cmd+t", "open new tab": "cmd+t", "open a new tab": "cmd+t", "reload": "cmd+r",
       "refresh": "cmd+r", "refresh the page": "cmd+r", "new window": "cmd+n",
       "open a new window": "cmd+n", "address bar": "cmd+l", "find on page": "cmd+f",
@@ -400,6 +449,7 @@ import SwiftUI
       {
         try Native.press(key, pid: front.processIdentifier)
       } else {
+        guard helperRead else { throw Problem(Native.access) }
         _ = try await Desktop.call(["press", "--app", app, key])
       }
       return "Done in \(app)."

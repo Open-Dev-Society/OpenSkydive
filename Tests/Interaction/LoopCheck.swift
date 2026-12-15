@@ -9,12 +9,50 @@ import AppKit
   }
   @MainActor static func run() async throws {
     _ = NSApplication.shared
+    if CommandLine.arguments.contains("--notch-only") {
+      try await checkListening()
+      return
+    }
     let url = URL(fileURLWithPath: CommandLine.arguments[1])
     guard Bundle(url: url)?.bundleIdentifier == "org.opendevsociety.interaction-test" else {
       throw Problem("Missing fixture")
     }
     try await check(url, direct: false)
     try await check(url, direct: true)
+  }
+  // Exercise the actual utility windows without recording audio or typing into another app.
+  @MainActor static func checkListening() async throws {
+    let session = Session()
+    let feedback = Feedback()
+    let panel = NSPanel(
+      contentRect: CGRect(x: 0, y: 800, width: 280, height: 100),
+      styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    let screen = NSScreen.screens[0]
+    session.stage = { [weak session] in
+      if let session { feedback.update(session, panel: panel, screen: screen) }
+    }
+    session.listening = true
+    session.hear("Switch my", final: false)
+    try await Task.sleep(for: .milliseconds(650))
+    guard session.work == nil && session.lastRequest.isEmpty else {
+      throw Problem("Premature submission")
+    }
+    for status in ["", "Thinking", "Typing", ""] {
+      session.status = status
+      if status.isEmpty { session.answer = "Synthetic reply" }
+      try await Task.sleep(for: .milliseconds(100))
+      guard panel.alphaValue == 0 && panel.ignoresMouseEvents,
+        feedback.islandFrame == NotchGeometry(screen: screen).frame
+      else {
+        throw Problem("Listening panel left the notch")
+      }
+    }
+    session.stop()
+    try await Task.sleep(for: .milliseconds(80))
+    guard feedback.islandFrame == nil && panel.alphaValue == 1 && !panel.ignoresMouseEvents else {
+      throw Problem("Voice stop failed")
+    }
+    print("Voice state, incomplete speech, processing, reply and stop verified on live panels")
   }
   @MainActor static func check(_ url: URL, direct: Bool) async throws {
     let c = NSWorkspace.OpenConfiguration()

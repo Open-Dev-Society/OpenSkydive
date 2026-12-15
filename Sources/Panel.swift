@@ -189,6 +189,9 @@ struct PanelView: View {
             } label: {
               Image(systemName: s.speaking ? "speaker.slash.fill" : "speaker.wave.2.fill")
             }.buttonStyle(.plain).help(s.speaking ? "Stop speaking" : "Read aloud")
+            if s.blockedByAccess && !s.permissions.ready && !s.accessNeeded {
+              Button("Open Settings") { s.openAccess() }
+            }
             if s.browserHelp { Button("Connected window") { s.connectedWindow() } }
             if s.accessNeeded {
               if !s.lastRequest.isEmpty { Button("Retry") { s.submit(s.lastRequest) } }

@@ -92,28 +92,55 @@ struct Island: View {
   var body: some View {
     let height = geometry.frame.height
     HStack(spacing: 0) {
-      Orb(listening: session.listening, busy: session.busy, volume: session.level)
-        .scaleEffect(height * 0.72 / 62).frame(width: geometry.wing, height: height)
-        .offset(x: 2).help(session.status).accessibilityLabel("OpenSkydive " + session.status)
+      Button {
+        session.showReply()
+      } label: {
+        Orb(listening: session.listening, busy: session.busy, volume: session.level)
+          .scaleEffect(height * 0.72 / 62).frame(width: geometry.wing, height: height)
+          .offset(x: 2).contentShape(Rectangle())
+          .overlay(alignment: .bottomTrailing) {
+            if !session.busy && !session.answer.isEmpty {
+              Circle().fill(session.failed ? Color.orange : .mint)
+                .frame(width: 6, height: 6).padding(4)
+            }
+          }
+      }.buttonStyle(.plain)
+        .help(
+          session.busy ? session.status : session.answer.isEmpty ? "Switch to typing" : "Show reply"
+        )
+        .accessibilityLabel(session.busy ? session.status : "Show OpenSkydive")
       // The camera cutout occupies this entire span. Never put content beneath it.
       Color.clear.frame(width: geometry.gap, height: height).accessibilityHidden(true)
       Button {
         session.stop()
       } label: {
-        TimelineView(.animation(minimumInterval: 1 / 60.0, paused: reduced)) { clock in
-          let angle =
-            clock.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1) * 360
-          ZStack {
-            Circle().stroke(.white.opacity(0.22), lineWidth: 1.6)
-            Circle().trim(from: 0.04, to: 0.78)
-              .stroke(
-                AngularGradient(colors: [.indigo, .cyan, .white, .indigo], center: .center),
-                style: StrokeStyle(lineWidth: 2, lineCap: .round)
-              )
-              .rotationEffect(.degrees(reduced ? 0 : angle))
-            RoundedRectangle(cornerRadius: 1.2).fill(hovering ? Color.red : .white)
-              .frame(width: height * 0.19, height: height * 0.19)
-          }.frame(width: height * 0.55, height: height * 0.55)
+        Group {
+          if !session.busy && !hovering {
+            HStack(spacing: 2) {
+              ForEach(0..<5, id: \.self) { column in
+                let weight = [0.35, 0.75, 1.0, 0.66, 0.4][column]
+                let amplitude = reduced ? 0.55 : max(0.22, session.level)
+                Capsule().fill(.cyan).frame(
+                  width: 2.4, height: 3 + height * 0.55 * weight * amplitude)
+              }
+            }.animation(reduced ? nil : .linear(duration: 0.09), value: session.level)
+          } else {
+            TimelineView(.animation(minimumInterval: 1 / 60.0, paused: reduced)) { clock in
+              let angle =
+                clock.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1) * 360
+              ZStack {
+                Circle().stroke(.white.opacity(0.22), lineWidth: 1.6)
+                Circle().trim(from: 0.04, to: 0.78)
+                  .stroke(
+                    AngularGradient(colors: [.indigo, .cyan, .white, .indigo], center: .center),
+                    style: StrokeStyle(lineWidth: 2, lineCap: .round)
+                  )
+                  .rotationEffect(.degrees(reduced ? 0 : angle))
+                RoundedRectangle(cornerRadius: 1.2).fill(hovering ? Color.red : .white)
+                  .frame(width: height * 0.19, height: height * 0.19)
+              }.frame(width: height * 0.55, height: height * 0.55)
+            }
+          }
         }
         .offset(x: -2).frame(width: geometry.wing, height: height).contentShape(Rectangle())
       }.buttonStyle(.plain).help("Stop task").accessibilityLabel("Stop task")
@@ -160,8 +187,7 @@ private final class OverlayPanel: NSPanel {
   private var reduced: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
   func update(_ session: Session, panel: NSPanel, screen: NSScreen) {
-    let active =
-      session.busy && session.status != "Review" && !session.accessNeeded && !session.screenSetup
+    let active = session.inNotch
     guard active != docked else { return }
     docked = active
     landing?.cancel()

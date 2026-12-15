@@ -144,6 +144,22 @@ import SwiftUI
     precondition(
       QuickCommand.pause(after: "open Calculator")
         < QuickCommand.pause(after: "open Calculator and"))
+    let voicePanel = Session()
+    voicePanel.listening = true
+    voicePanel.hear("Switch my", final: false)
+    precondition(voicePanel.quiet == nil && voicePanel.work == nil && voicePanel.inNotch)
+    precondition(QuickCommand.join("Switch my", "tab") == "Switch my tab")
+    precondition(QuickCommand.join("Switch my", "Open Vivaldi") == "Open Vivaldi")
+    precondition(!QuickCommand.incomplete("Switch my tab"))
+    voicePanel.status = "Thinking"
+    precondition(voicePanel.inNotch)
+    voicePanel.status = "Review"
+    precondition(!voicePanel.inNotch)
+    voicePanel.status = ""
+    voicePanel.answer = "Ready."
+    precondition(voicePanel.inNotch)
+    voicePanel.stop()
+    precondition(!voicePanel.inNotch)
     let display = CGRect(x: 0, y: 0, width: 1710, height: 1107)
     let camera = NotchGeometry(
       display: display,

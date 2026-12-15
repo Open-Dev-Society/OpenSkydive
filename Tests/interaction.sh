@@ -13,4 +13,5 @@ for f in Sources/*.swift; do
   if [[ "$f" != "Sources/App.swift" ]]; then sources+=("$f"); fi
 done
 xcrun swiftc -j 4 -parse-as-library -swift-version 5 -target "$(uname -m)-apple-macos26.0" Tests/Interaction/LoopCheck.swift "${sources[@]}" -o "$out/LoopCheck"
-python3 "$out/loop.py"
+"$out/LoopCheck" --notch-only
+if [[ "${1:-}" != "--notch-only" ]]; then python3 "$out/loop.py"; fi

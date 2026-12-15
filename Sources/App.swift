@@ -75,6 +75,13 @@ final class FloatingPanel: NSPanel {
       self.feedback.update(
         self.session, panel: self.panel, screen: self.currentScreen ?? self.screen)
     }
+    session.showReply = { [weak self] in
+      guard let self, !self.session.busy else { return }
+      self.show()
+      if self.session.blockedByAccess && !self.session.permissions.ready {
+        self.session.openAccess()
+      }
+    }
     session.hide = { [weak self] in self?.hide() }
     session.resign = { [weak self] in self?.panel.resignKey() }
     session.arrive = { [weak self] in await self?.feedback.arrive() }

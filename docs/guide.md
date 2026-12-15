@@ -25,7 +25,7 @@ Speech is transcribed on your Mac. OpenSkydive acts on a request in steps, readi
 
 ## Follow the cursor
 
-The orb spins while you speak. During a task the logo moves into the menu bar to the left of the camera and the processing ring appears on the right. Click the stop square inside the ring to interrupt. The app reads the cutout bounds from the current screen. On external displays without a notch, the logo and ring sit side by side. Enable **Reduce Motion** in macOS Accessibility settings to skip the movement.
+While listening, the notch shows a rotating logo on the left and an audio meter on the right. A mint dot indicates a reply and an orange dot indicates an error. Click the logo or say **Show reply** to open the panel. During a task the logo moves into the menu bar to the left of the camera and the processing ring appears on the right. Click the stop square inside the ring to interrupt. The app reads the cutout bounds from the current screen. On external displays without a notch, the logo and ring sit side by side. Enable **Reduce Motion** in macOS Accessibility settings to skip the movement.
 
 The colored cursor shows the target for a click or text entry when the app provides coordinates. It leaves the physical pointing device available to you. Keyboard shortcuts and app launches can proceed without a visible target. Moving to a different app can interrupt the next step.
 
@@ -37,7 +37,7 @@ Spoken replies are off by default. You can still use the microphone for input. I
 
 - Click into an editable field, press **Control–Space** if needed and enter **Type Hello, world!**. To preserve ambiguous wording, enclose the text in double quotes. Simple typed text stays local to the focused field. The command does not press Return.
 - Say **Type Blue sky into the Search field** to target a named field. For several steps, try **Click Search then type Blue sky**. When two controls have the same name, give a more specific instruction. For literal text that contains a command, use double quotes, such as **Type "wait then click Play"**.
-- Say **Scroll down**, **Open a new tab** in a browser, or **Open TextEdit and make a new document and type Meeting notes**. If TextEdit presents a file dialog, finish opening the document before trying the typing step.
+- Try **Next tab** or **Previous tab** in a browser. Say **Scroll down**, **Open a new tab** in a browser, or **Open TextEdit and make a new document and type Meeting notes**. If TextEdit presents a file dialog, finish opening the document before trying the typing step.
 - Try **Find privacy on this page** to invoke the active app’s Find command and fill its search field. For a web search, try **Search for jazz in Vivaldi**. **Click Play** uses the current window and may require confirmation. Password fields and some custom controls do not accept direct text entry.
 - **Enable device control** opens the macOS permission flow. Use the running copy shown in Finder. Screen recording and permission to control other apps are separate.
 - Try **Enter 50 divided by 2 in Calculator**. Simple two-number expressions are evaluated locally. The app can send calculator keypad events to Calculator with device access, independently of whether the buttons appear in a snapshot. The calculation clears the current entry. The answer indicates whether the display was verified.

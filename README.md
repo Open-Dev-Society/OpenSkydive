@@ -37,7 +37,7 @@ OpenSkydive can open the browser and point to a uniquely labeled button locally.
   <img src="docs/images/notch.png" width="100%" alt="Three rendered stages. The orb rises to the left of the Mac camera cutout, the processing indicator appears to the right, and the assistant cursor points to Play." />
 </p>
 
-The animated logo and processing ring sit on opposite sides of the camera cutout. Click the ring to stop. On displays without a cutout, the two indicators sit together at the top center. The assistant cursor moves to the target while you keep control of your mouse. The full panel returns for approval or a reply. Reduce Motion disables the flight and cursor travel.
+The animated logo and processing ring sit on opposite sides of the camera cutout. Click the ring to stop. On displays without a cutout, the two indicators sit together at the top center. The assistant cursor moves to the target while you keep control of your mouse. Voice mode stays in the notch between commands. Click the logo or say **“Show reply”** to see the result. Approval requests bring back the full panel. Reduce Motion disables the flight and cursor travel.
 
 ## Install
 
