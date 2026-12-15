@@ -2,7 +2,7 @@ import SwiftUI
 
 // The panel never becomes key. Short messages let clicks reach the app below.
 @MainActor final class DesktopMessage {
-  enum Kind { case listening, progress, answer, error }
+  enum Kind { case progress, answer, error }
   private let panel = Feedback.overlay()
   private var timeout: Task<Void, Never>?
   var visible: Bool { panel.isVisible }
@@ -24,21 +24,17 @@ import SwiftUI
     guard let primary = screens.first else { return }
     let front = NSWorkspace.shared.frontmostApplication
     var screen = screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? primary
-    if kind == .listening && panel.isVisible, let previous = panel.screen {
-      screen = previous
-    } else if let front, front.processIdentifier != getpid(), AXIsProcessTrusted(),
+    if let front, front.processIdentifier != getpid(), AXIsProcessTrusted(),
       let window = Native.window(front.processIdentifier), let frame = Native.frame(window)
     {
       let center = CGPoint(x: frame.midX, y: primary.frame.maxY - frame.midY)
       screen = screens.first(where: { $0.frame.contains(center) }) ?? screen
     }
     let area = screen.visibleFrame.insetBy(dx: 16, dy: 20)
-    let listening = kind == .listening
-    let long = !listening && (text.count > 160 || text.filter { $0.isNewline }.count > 3)
-    let body = listening && text.count > 125 ? "…" + String(text.suffix(122)) : text
+    let long = text.count > 160 || text.filter { $0.isNewline }.count > 3
     let view = NSHostingView(
       rootView: DesktopText(
-        kind: kind, message: body, long: long, width: min(540, max(140, area.width - 95)),
+        kind: kind, message: text, long: long, width: min(540, max(140, area.width - 95)),
         maxHeight: min(330, area.height * 0.48), close: { [weak self] in self?.hide() }))
     let size = view.fittingSize
     let rect = CGRect(
@@ -48,7 +44,7 @@ import SwiftUI
     panel.setFrame(rect.integral, display: true)
     panel.contentView = view
     panel.orderFrontRegardless()
-    if kind == .listening || kind == .progress { return }
+    if kind == .progress { return }
     let lifetime = long ? 45 : (kind == .error ? 10 : min(14, 3 + text.count / 16))
     timeout = Task { [weak self] in
       for _ in 0..<(lifetime * 4) {
@@ -72,10 +68,8 @@ private struct DesktopText: View {
   var body: some View {
     HStack(alignment: long ? .top : .center, spacing: 12) {
       Image(
-        systemName: kind == .listening
-          ? "waveform"
-          : kind == .error
-            ? "exclamationmark.circle" : kind == .progress ? "cursorarrow.rays" : "sparkles"
+        systemName: kind == .error
+          ? "exclamationmark.circle" : kind == .progress ? "cursorarrow.rays" : "sparkles"
       )
       .font(.system(size: 17, weight: .semibold))
       .foregroundStyle(kind == .error ? Color.orange : .cyan)
@@ -96,7 +90,7 @@ private struct DesktopText: View {
           .fixedSize(horizontal: true, vertical: false)
       }
     }
-    .font(.system(size: kind == .listening ? 18 : 16, weight: .medium))
+    .font(.system(size: 16, weight: .medium))
     .lineSpacing(3).foregroundStyle(.white)
     .padding(.horizontal, 18).padding(.vertical, 13)
     .background(Color(white: 0.07).opacity(0.94), in: RoundedRectangle(cornerRadius: 20))

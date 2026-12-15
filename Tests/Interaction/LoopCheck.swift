@@ -110,6 +110,7 @@ import AppKit
     try await Task.sleep(for: .milliseconds(180))
     guard panel.firstResponder is NSTextView else { throw Problem("Logo did not focus input") }
     panel.collapse()
+    try await Task.sleep(for: .milliseconds(220))
     var errorObserved = false
     session.present = { kind, text in errorObserved = kind == .error && text == "Example failure" }
     session.speechError("Example failure")
@@ -121,11 +122,13 @@ import AppKit
     session.listening = true
     session.hear("Switch my tab", final: false)
     try await Task.sleep(for: .milliseconds(830))
-    guard session.lastRequest.isEmpty, panel.frame == compact else {
+    guard session.lastRequest.isEmpty, panel.frame.height > compact.height, !panel.isKeyWindow
+    else {
       throw Problem("Early submission")
     }
     session.endListening()
     session.hear("Stop", final: true)
+    try await Task.sleep(for: .milliseconds(220))
     guard !session.active, panel.frame == compact else {
       throw Problem("Release did not stop dictation")
     }
@@ -150,6 +153,7 @@ import AppKit
     profile.model = "loop"
     profile.endpoint = CommandLine.arguments[2]
     let feedback = Feedback()
+    feedback.attach(session)
     let screen = NSScreen.main!
     let panel = NotchPanel(session: session, screen: screen)
     defer { panel.orderOut(nil) }

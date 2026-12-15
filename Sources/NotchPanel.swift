@@ -21,6 +21,7 @@ final class NotchPanel: NSPanel {
   }
   private var geometry: NotchGeometry?
   private weak var session: Session?
+  private var shrink: Task<Void, Never>?
   private var transition: Task<Void, Never>?
   private var dismissed = false
   private var pointerInside = false
@@ -79,11 +80,25 @@ final class NotchPanel: NSPanel {
     let next = geometry.frame(bodyHeight: session.bodyHeight)
     if session.compact && isKeyWindow { resignKey() }
     if session.active { transition?.cancel() }
-    if frame != next { setFrame(next, display: true) }
+    shrink?.cancel()
+    guard frame != next else { return }
+    // Give the SwiftUI silhouette room to contract before trimming the native window.
+    if session.compact, frame.height > next.height, frame.maxY == next.maxY,
+      !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    {
+      shrink = Task { [weak self] in
+        try? await Task.sleep(for: .milliseconds(180))
+        guard !Task.isCancelled, let self, self.session?.compact == true else { return }
+        self.setFrame(next, display: true)
+      }
+    } else {
+      setFrame(next, display: true)
+    }
   }
 
   private func trackPointer() {
-    let inside = frame.contains(NSEvent.mouseLocation)
+    let hitArea = session?.compact == true ? geometry?.frame ?? frame : frame
+    let inside = hitArea.contains(NSEvent.mouseLocation)
     guard inside != pointerInside else { return }
     pointerInside = inside
     hover(inside)
@@ -110,7 +125,7 @@ final class NotchPanel: NSPanel {
           session.useRightControl()
         } else if session.expanded {
           collapse()
-        } else if session.listening {
+        } else if session.voiceRow {
           session.stop()
         } else {
           openInput()
@@ -126,7 +141,7 @@ final class NotchPanel: NSPanel {
     transition?.cancel()
     if !entered { dismissed = false }
     transition = Task { [weak self] in
-      try? await Task.sleep(for: .milliseconds(entered ? 105 : 210))
+      try? await Task.sleep(for: .milliseconds(entered ? 65 : 120))
       guard !Task.isCancelled, let self, let session = self.session else { return }
       if entered {
         guard !self.dismissed, session.compact, !session.active else { return }

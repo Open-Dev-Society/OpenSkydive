@@ -51,6 +51,7 @@ import SwiftUI
     s.answer = ""
     s.expanded = false
     s.listening = true
+    s.microphoneReady = true
     s.level = 0.9
     snapshot("listening")
     s.listening = false

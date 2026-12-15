@@ -53,6 +53,7 @@ import SwiftUI
       self.show()
     }
     session.hide = { [weak self] in self?.hide() }
+    feedback.attach(session)
     session.arrive = { [weak self] in await self?.feedback.arrive() }
     session.marker = { [weak self] p, name in self?.feedback.mark(p, name) }
     session.settings = { [weak self] in self?.settings() }
@@ -202,6 +203,7 @@ import SwiftUI
       row.state = CursorSpeed.current == option ? .on : .off
     }
     menu.addItem(withTitle: "Cursor speed", action: nil, keyEquivalent: "").submenu = pace
+    _ = add("Reset cursor position", #selector(resetCursor))
     _ = add("New conversation", #selector(clear))
     _ = add("Share Window…", #selector(share))
     _ = add("Open connected Vivaldi window", #selector(webOpen))
@@ -304,7 +306,11 @@ import SwiftUI
     prefs?.makeKeyAndOrderFront(nil)
   }
   @objc func prefsClosed() { NSApp.deactivate() }
-  @objc func layout() { panel.mount(notchScreen) }
+  @objc func layout() {
+    panel.mount(notchScreen)
+    feedback.reposition()
+  }
+  @objc func resetCursor() { feedback.reposition(reset: true) }
   func show() { panel.openInput() }
   func hide() { panel.collapse() }
   @objc func toggle() {

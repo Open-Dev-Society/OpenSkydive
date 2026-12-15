@@ -37,12 +37,12 @@ OpenSkydive can open the browser and point to a uniquely labeled button locally.
 ## Watch a task run
 
 <p align="center">
-  <img src="docs/images/notch.png" width="100%" alt="The compact notch with microphone, expanded typing field and live audio meter." />
+  <img src="docs/images/notch.png" width="100%" alt="The compact notch, input row with microphone, and listening row with a live audio meter." />
 </p>
 
-Click the **microphone** beside the camera cutout and speak. Pause to send, or click the waveform to finish early. Click the logo while listening to cancel. To type instead, hover and click the field or press **Control–Space**. On other screens, look at the top center.
+Hover over the notch or click the floating cursor. Click the **microphone** at the right end of the input row and speak. Pause to send, or click the same mic again to finish early. Click **×** to cancel. To type instead, hover and click the field or press **Control–Space**. On other screens, look at the top center.
 
-The transcript, progress and answers appear over the active desktop. Try **Explain this page** for instructions beside the controls, then **What does number two do?** Use **Show last answer** or **Edit last request** in the menu bar to revisit a response.
+Your words appear in the listening row. Progress and answers appear over the desktop. Drag the floating cursor to park it anywhere on screen. It glides to controls during tasks and returns to the spot you chose. Try **Explain this page** for instructions beside the controls, then **What does number two do?** Use **Show last answer** or **Edit last request** in the menu bar to revisit a response.
 
 ## Install
 
@@ -65,7 +65,7 @@ The first install needs internet access. The pinned `agent-desktop` package down
 1. Hover over the notch and click the field, or press **Control–Space** to focus it. The cursor icon in the menu bar lists the available shortcuts.
 2. Type **Open Downloads**. This checks basic routing without an AI account or permission to control other apps.
 3. Open an empty document in TextEdit, put the caret in it, then choose **Device Control and Data Access** in the OpenSkydive menu. Enable the running app in System Settings. Return to the document.
-4. Click the microphone. Allow microphone and speech access if macOS asks. Say **“Type pick up the library books at four.”** Pause and check the document. The direct typing command leaves Return to you.
+4. Hover over the notch and click the microphone. Allow microphone and speech access if macOS asks. Say **“Type pick up the library books at four.”** Pause and check the document. The direct typing command leaves Return to you.
 5. For a task that needs reasoning, choose **Personal AI** in the menu, select a provider, and use **Save & use**.
 
 Click the microphone again for each follow-up. Spoken replies are off by default. Click the stop ring or press **Esc twice** within one second to cancel upcoming steps. Stopping cannot undo input already sent.

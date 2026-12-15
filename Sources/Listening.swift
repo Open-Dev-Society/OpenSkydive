@@ -29,10 +29,12 @@ struct ListeningPause {
 
 extension Session {
   var rightControlName: String {
-    listening ? "Finish speaking" : active ? "Stop task" : "Start listening"
+    if voiceRow { return "Cancel listening" }
+    if active { return "Stop task" }
+    return expanded ? "Close input" : "Open input"
   }
   func useRightControl() {
-    if active && !listening { stop() } else { toggleMicrophone() }
+    if active { stop() } else if expanded { hide() } else { showReply() }
   }
   func toggleMicrophone() {
     guard !finishingSpeech, review.isEmpty else { return }
@@ -45,10 +47,9 @@ extension Session {
     mute()
     failed = false
     answer = ""
+    listening = true
     expanded = false
     resign()
-    listening = true
-    present(.listening, "Starting microphone…")
     let id = recordingID
     listeningTask = Task { [weak self] in
       guard let self, self.recordingID == id, self.listening else { return }
@@ -69,7 +70,7 @@ extension Session {
           })
         guard self.recordingID == id, self.listening else { return }
         self.pause = ListeningPause(now: ProcessInfo.processInfo.systemUptime)
-        self.present(.listening, "Listening…")
+        self.microphoneReady = true
         var preparedAt: TimeInterval?
         while self.listening && id == self.recordingID {
           try await Task.sleep(for: .milliseconds(100))

@@ -94,25 +94,37 @@ struct PanelView: View {
   @Environment(\.accessibilityReduceMotion) private var reduced
   var body: some View {
     let size = geometry.frame(bodyHeight: s.bodyHeight).size
+    let width = geometry.frame(bodyHeight: 1).width
     VStack(spacing: 0) {
       Island(session: s, geometry: geometry)
       if !s.compact {
         content
           .padding(.horizontal, 20).padding(.bottom, 12)
-          .transition(.opacity.combined(with: .offset(y: reduced ? 0 : -6)))
+          .frame(width: width)
+          .transition(.opacity.combined(with: .offset(y: reduced ? 0 : -8)))
       }
     }
     .frame(width: size.width, height: size.height, alignment: .top)
     .background(.black)
-    .mask(alignment: .top) {
-      NotchSilhouette()
-        .frame(width: size.width, height: size.height)
-        .animation(reduced || s.compact ? nil : .easeOut(duration: 0.16), value: s.compact)
-    }
+    .clipShape(NotchSilhouette())
+    .animation(
+      reduced ? nil : .timingCurve(0.2, 0.8, 0.24, 1, duration: s.compact ? 0.16 : 0.21),
+      value: s.compact
+    )
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     .environment(\.colorScheme, .dark)
     .ignoresSafeArea()
     .onChange(of: s.focus) { _, _ in focused = true }
     .onChange(of: s.compact) { _, compact in if compact { focused = false } }
+    .onChange(of: s.voiceRow) { _, active in if active { focused = false } }
+  }
+  private var micTitle: String {
+    s.finishingSpeech ? "Finishing" : s.listening ? "Finish speaking" : "Start listening"
+  }
+  private var voiceText: String {
+    if !s.transcript.isEmpty { return s.transcript }
+    if s.finishingSpeech { return "Finishing…" }
+    return s.microphoneReady ? "Listening…" : "Starting microphone…"
   }
   private var content: some View {
     VStack(spacing: 0) {
@@ -134,36 +146,62 @@ struct PanelView: View {
       if let shot = s.attachment { SharePreview(attachment: shot, session: s, profiles: s.models) }
       if s.review.isEmpty {
         HStack(spacing: 8) {
-          Button {
-            s.settings()
-          } label: {
-            Image(systemName: "slider.horizontal.3").frame(width: 24, height: 32)
-          }.help("Personal AI").accessibilityLabel("Personal AI")
-          Button {
-            s.share()
-          } label: {
-            Image(systemName: "macwindow").frame(width: 24, height: 32)
-          }.help("Share Window").accessibilityLabel("Share Window")
-          Rectangle().fill(.white.opacity(0.14)).frame(width: 1, height: 16)
-          TextField("Ask OpenSkydive…", text: $s.draft)
-            .font(.system(size: 14)).foregroundStyle(.white).textFieldStyle(.plain).focused(
-              $focused
-            )
-            .onSubmit { s.submit(s.draft) }
-          if !s.draft.isEmpty {
+          if s.voiceRow {
+            HStack(spacing: 2) {
+              ForEach(0..<9, id: \.self) { i in
+                let gain = [0.23, 0.5, 0.8, 0.36, 1, 0.65, 0.43, 0.76, 0.28][i]
+                Capsule().fill(.cyan)
+                  .frame(width: 2.5, height: 3 + gain * (reduced ? 14 : max(4, s.level * 25)))
+              }
+            }
+            .animation(reduced ? nil : .linear(duration: 0.085), value: s.level)
+            .accessibilityHidden(true)
+            Text(verbatim: voiceText).font(.system(size: 14, weight: .medium))
+              .lineLimit(1).truncationMode(.head)
+              .foregroundStyle(.white.opacity(s.transcript.isEmpty ? 0.74 : 1))
+              .frame(maxWidth: .infinity, alignment: .leading)
+          } else {
             Button {
-              s.submit(s.draft)
+              s.settings()
             } label: {
-              Image(systemName: "arrow.up.circle.fill").font(.system(size: 24)).foregroundStyle(
-                .cyan)
-            }.help("Send").accessibilityLabel("Send")
+              Image(systemName: "slider.horizontal.3").frame(width: 24, height: 32)
+            }.help("Personal AI").accessibilityLabel("Personal AI")
+            Button {
+              s.share()
+            } label: {
+              Image(systemName: "macwindow").frame(width: 24, height: 32)
+            }.help("Share Window").accessibilityLabel("Share Window")
+            Rectangle().fill(.white.opacity(0.14)).frame(width: 1, height: 16)
+            TextField("Ask OpenSkydive…", text: $s.draft)
+              .font(.system(size: 14)).foregroundStyle(.white).textFieldStyle(.plain)
+              .focused($focused).onSubmit { s.submit(s.draft) }
+            if !s.draft.isEmpty {
+              Button {
+                s.submit(s.draft)
+              } label: {
+                Image(systemName: "arrow.up.circle.fill").font(.system(size: 24)).foregroundStyle(
+                  .cyan)
+              }.help("Send").accessibilityLabel("Send")
+            }
           }
+          Button {
+            s.toggleMicrophone()
+          } label: {
+            Image(systemName: "mic.fill").font(.system(size: 15, weight: .semibold))
+              .foregroundStyle(s.voiceRow ? Color.black : Color.white)
+              .frame(width: 32, height: 32)
+              .background(s.voiceRow ? Color.cyan : Color.white.opacity(0.10), in: Circle())
+              .contentShape(Circle())
+          }
+          .help(micTitle).accessibilityLabel(micTitle)
+          .disabled(s.finishingSpeech)
         }.buttonStyle(.plain).foregroundStyle(.white.opacity(0.76))
-          .padding(.horizontal, 11).frame(height: 42)
+          .animation(reduced ? nil : .easeInOut(duration: 0.16), value: s.voiceRow)
+          .padding(.leading, 11).padding(.trailing, 5).frame(height: 42)
           .background(.white.opacity(0.095), in: RoundedRectangle(cornerRadius: 14))
           .overlay(
             RoundedRectangle(cornerRadius: 14).strokeBorder(
-              focused ? Color.cyan.opacity(0.65) : Color.white.opacity(0.12))
+              (focused || s.voiceRow) ? Color.cyan.opacity(0.65) : Color.white.opacity(0.12))
           )
           .frame(height: 48)
       }
@@ -182,26 +220,4 @@ func openPrivacy(_ service: String) {
   }
   NSWorkspace.shared.open(
     URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_" + service)!)
-}
-
-struct PointView: View {
-  var name: String
-  var flip = false
-  var up = false
-  var body: some View {
-    HStack(alignment: .top, spacing: 0) {
-      Pointer().fill(
-        LinearGradient(
-          colors: [.cyan, .indigo], startPoint: .topLeading,
-          endPoint: .bottomTrailing)
-      )
-      .overlay(Pointer().stroke(.white, lineWidth: 1.6)).frame(width: 24, height: 24)
-      .shadow(color: .indigo.opacity(0.6), radius: 4, y: 2)
-      Text(name).font(.callout.weight(.medium)).lineLimit(1).foregroundStyle(.white)
-        .padding(.horizontal, 10).padding(.vertical, 5)
-        .background(.black.opacity(0.88), in: Capsule())
-        .scaleEffect(x: flip ? -1 : 1, y: up ? -1 : 1).padding(.top, 19)
-    }.frame(width: 265, height: 55, alignment: .topLeading)
-      .scaleEffect(x: flip ? -1 : 1, y: up ? -1 : 1)
-  }
 }

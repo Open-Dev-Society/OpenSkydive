@@ -75,9 +75,11 @@ import SwiftUI
     }
   }
   var stage: () -> Void = {}
+  var taskActivity: (Bool) -> Void = { _ in }
   @Published var status = "" {
     didSet {
       stage()
+      if status.isEmpty != oldValue.isEmpty { taskActivity(busy) }
       if !status.isEmpty && status != "Review" && status != oldValue {
         present(.progress, status)
       }
@@ -96,8 +98,10 @@ import SwiftUI
   var finalSpeech = false
   var releaseWait: Task<Void, Never>?
   var listeningTask: Task<Void, Never>?
+  var voiceRow: Bool { listening || finishingSpeech }
+  @Published var microphoneReady = false
   var compact: Bool {
-    !expanded && !previewingInput && review.isEmpty && !screenSetup && !accessNeeded
+    !voiceRow && !expanded && !previewingInput && review.isEmpty && !screenSetup && !accessNeeded
   }
   @Published var transcript = ""
   @Published var level = 0.0
@@ -169,6 +173,7 @@ import SwiftUI
     recordingID = UUID()
     finalSpeech = false
     voice.stop()
+    microphoneReady = false
     listening = false
     finishingSpeech = false
     transcript = ""
@@ -180,7 +185,6 @@ import SwiftUI
     if !text.isEmpty && text != transcript {
       transcript = text
       pause?.words(text, now: ProcessInfo.processInfo.systemUptime)
-      if listening { present(.listening, text) }
     }
     if final {
       finalSpeech = true
@@ -197,6 +201,7 @@ import SwiftUI
     }
     pause = nil
     voice.endCapture()
+    microphoneReady = false
     level = 0
     finishingSpeech = true
     listening = false

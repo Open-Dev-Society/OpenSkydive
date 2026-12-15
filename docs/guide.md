@@ -10,7 +10,7 @@ Open **build/OpenSkydive.app**. Look for the small logo beside the camera cutout
 - Try **Open Vivaldi**. The app resolves the name locally, checks the launched bundle and keeps that browser for follow-up web requests. **Open YouTube**, **Search GitHub for SwiftUI** and **Open github.com in Vivaldi** use the browser directly. Naming another browser switches the conversation. New conversation clears the selection. Without a selection, the active supported browser or your system default is used. Your macOS default is left alone.
 - **Open Downloads**, **please open calc for me** and **open Vivaldi and search for mac shortcuts** also run locally. A web search opens its results in your browser and sends your search terms to that site. Web searches without a named service use Google.
 - Choose **Edit last request** in the menu bar to correct a request. Voice recognition uses installed app names as hints.
-- Click the microphone beside the notch. Pause to send, click the waveform to finish early, or click the logo to cancel listening.
+- Click the microphone at the right end of the input row. Pause to send, click the same mic to finish early, or click **×** to cancel listening.
 - With device access enabled, try **Point to Clear** in Calculator, then **Click Clear**. Labels depend on the current app and language.
 - **Actions run immediately by default.** A click or keystroke can send a message, delete a file or change an account. Enable **Review every step** in the menu bar to check planned input. Explicit local app, folder and website commands still open directly.
 - In review mode, click **Allow once** or **Cancel**. Voice input stays off during review.
@@ -19,15 +19,15 @@ Open **build/OpenSkydive.app**. Look for the small logo beside the camera cutout
 
 ## Give a voice instruction
 
-Click the microphone and say “Open Vivaldi and search for jazz on YouTube.” Keep speaking to extend the request. A pause of about 1.6 seconds submits it. The app waits longer for an unfinished phrase. After about eight seconds without recognized words it stops without submitting. Click again for “Click the first video and turn on captions.” If the app flags an incomplete request, hover over the notch to edit the draft.
+Hover over the notch, click the microphone and say “Open Vivaldi and search for jazz on YouTube.” Keep speaking to extend the request. A pause of about 1.6 seconds submits it. The app waits longer for an unfinished phrase. After about eight seconds without recognized words it stops without submitting. Click again for “Click the first video and turn on captions.” If the app flags an incomplete request, hover over the notch to edit the draft.
 
 Speech is transcribed on your Mac. OpenSkydive acts on a request in steps, reading the active app again between actions. For pages where labels are incomplete, the **Personal AI** settings for Claude and Codex have an optional **Include a primary display screenshot with every step** switch. Enabling it shares the primary screen, including other visible windows, with that provider. Text recognition works separately. Keep sensitive information out of view.
 
 ## Follow the cursor
 
-The transcript, progress, errors and answers appear on the desktop. Use **Show last answer** in the menu bar after the answer fades. The waveform on the right of the notch becomes a stop ring during work. On displays without a camera cutout, the controls appear at the top center.
+While listening, the notch stays open and shows your transcript. Progress, errors and answers appear on the desktop. Use **Show last answer** in the menu bar after the answer fades. A stop ring appears on the right of the notch during work. On displays without a camera cutout, the controls appear at the top center.
 
-The colored cursor shows the target for a click or text entry when the app provides coordinates. It leaves the physical pointing device available to you. Keyboard shortcuts and app launches can proceed without a visible target. Moving to a different app can interrupt the next step.
+The floating cursor stays visible when idle. Drag it to a preferred spot or choose **Reset cursor position** in the menu bar. Click it while idle to open the notch. When the app provides coordinates, the cursor moves to the target, lets input pass through, then returns to your saved spot. It leaves the physical pointing device available to you. Keyboard shortcuts and app launches can proceed without a visible target. Moving to a different app can interrupt the next step.
 
 Choose **Cursor speed** in the menu bar to adjust the animation. **Typing shortcut** lets you switch away from Control–Space if macOS already uses it. In **Personal AI → Custom instructions**, you can save up to 1,500 characters of preferences. Your selected AI receives them for planning and drawing. Keep secrets out of these instructions.
 

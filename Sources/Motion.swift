@@ -94,7 +94,7 @@ struct Island: View {
     let height = geometry.frame.height
     HStack(spacing: 0) {
       Button {
-        if session.listening {
+        if session.voiceRow {
           session.stop()
         } else if session.expanded {
           session.hide()
@@ -106,27 +106,23 @@ struct Island: View {
           .scaleEffect(height * 0.72 / 62).frame(width: geometry.wing, height: height)
           .offset(x: 2).contentShape(Rectangle())
       }.buttonStyle(.plain)
-        .help(session.listening ? "Cancel listening" : "Type a request")
-        .accessibilityLabel(session.listening ? "Cancel listening" : "OpenSkydive input")
+        .help(session.voiceRow ? "Cancel listening" : "Type a request")
+        .accessibilityLabel(session.voiceRow ? "Cancel listening" : "OpenSkydive input")
       // The camera cutout occupies this entire span. Never put content beneath it.
       Color.clear.frame(width: geometry.gap, height: height).accessibilityHidden(true)
       Button {
         session.useRightControl()
       } label: {
         Group {
-          if !session.active {
-            Image(systemName: "mic.fill")
-              .font(.system(size: 15, weight: .medium)).foregroundStyle(
-                hovering ? Color.cyan : Color.white)
-          } else if session.listening {
-            HStack(spacing: 2) {
-              ForEach(0..<5, id: \.self) { column in
-                let weight = [0.35, 0.75, 1.0, 0.66, 0.4][column]
-                let amplitude = reduced ? 0.55 : max(0.22, session.level)
-                Capsule().fill(.cyan).frame(
-                  width: 2.4, height: 3 + height * 0.55 * weight * amplitude)
-              }
-            }.animation(reduced ? nil : .linear(duration: 0.09), value: session.level)
+          if session.voiceRow {
+            Image(systemName: "xmark").font(.system(size: 12, weight: .semibold))
+              .foregroundStyle(hovering ? .white : .white.opacity(0.72))
+          } else if !session.active {
+            Image(systemName: "chevron.down")
+              .font(.system(size: 12, weight: .semibold))
+              .foregroundStyle(hovering ? .white : .white.opacity(0.65))
+              .rotationEffect(.degrees(session.expanded ? 180 : 0))
+              .animation(reduced ? nil : .easeInOut(duration: 0.18), value: session.expanded)
           } else {
             TimelineView(.animation(minimumInterval: 1 / 60.0, paused: reduced)) { clock in
               let angle =
@@ -164,6 +160,52 @@ private final class OverlayPanel: NSPanel {
   override var canBecomeMain: Bool { false }
 }
 
+// The idle handle is draggable. During a task the entire panel is click-through.
+private struct FloatingOrb: View {
+  @ObservedObject var session: Session
+  var body: some View {
+    Orb(listening: session.voiceRow, busy: session.busy, volume: session.level)
+      .scaleEffect(0.78).frame(width: 56, height: 56)
+      .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel("OpenSkydive cursor")
+      .accessibilityHint("Drag to reposition. Click to open the notch.")
+  }
+}
+
+private final class CursorHandle: NSHostingView<FloatingOrb> {
+  var move: (CGPoint, Bool) -> Void = { _, _ in }
+  var open: () -> Void = {}
+  private var start = CGPoint.zero
+  private var offset = CGPoint.zero
+  private var moved = false
+
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+  override func hitTest(_ point: NSPoint) -> NSView? {
+    hypot(point.x - bounds.midX, point.y - bounds.midY) <= 24 ? self : nil
+  }
+  override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
+  override func mouseDown(with event: NSEvent) {
+    guard let window else { return }
+    start = NSEvent.mouseLocation
+    offset = CGPoint(x: window.frame.midX - start.x, y: window.frame.midY - start.y)
+    moved = false
+  }
+  override func mouseDragged(with event: NSEvent) {
+    let point = NSEvent.mouseLocation
+    guard moved || hypot(point.x - start.x, point.y - start.y) > 3 else { return }
+    moved = true
+    move(CGPoint(x: point.x + offset.x, y: point.y + offset.y), false)
+  }
+  override func mouseUp(with event: NSEvent) {
+    if moved, let window {
+      move(CGPoint(x: window.frame.midX, y: window.frame.midY), true)
+    } else {
+      open()
+    }
+  }
+}
+
 // The notch animates independently. Targeted input waits only for the cursor to arrive.
 @MainActor final class Feedback {
   static func overlay(interactive: Bool = false) -> NSPanel {
@@ -183,9 +225,76 @@ private final class OverlayPanel: NSPanel {
   private let pulse = overlay()
   private var pulseEnd: Task<Void, Never>?
   private var movement: Task<Void, Never>?
-  private var dismissal: Task<Void, Never>?
+  private var returnTrip: Task<Void, Never>?
+  private var home = CGPoint.zero
+  private var atTarget = false
+  private var busy = false
+  private static let locationKey = "floatingCursorCenter"
+  private let side: CGFloat = 56
   private var tip: CGPoint?
   private var reduced: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
+  func attach(_ session: Session) {
+    let handle = CursorHandle(rootView: FloatingOrb(session: session))
+    handle.sizingOptions = []
+    handle.move = { [weak self] center, save in
+      guard let self, !self.busy else { return }
+      self.park(at: center)
+      if save {
+        UserDefaults.standard.set(NSStringFromPoint(self.home), forKey: Self.locationKey)
+      }
+    }
+    handle.open = { [weak session] in
+      guard let session, !session.active else { return }
+      session.showReply()
+    }
+    cursor.contentView = handle
+    cursor.setContentSize(NSSize(width: side, height: side))
+    session.taskActivity = { [weak self] active in
+      guard let self else { return }
+      self.busy = active
+      self.cursor.ignoresMouseEvents = active || self.atTarget
+      if active { self.returnTrip?.cancel() } else { self.goHome(after: 230) }
+    }
+    reposition()
+    cursor.orderFrontRegardless()
+  }
+
+  func reposition(reset: Bool = false) {
+    if reset { UserDefaults.standard.removeObject(forKey: Self.locationKey) }
+    let saved = UserDefaults.standard.string(forKey: Self.locationKey).map(NSPointFromString)
+    guard let fallback = NSScreen.main ?? NSScreen.screens.first else { return }
+    if let saved, NSScreen.screens.contains(where: { $0.frame.contains(saved) }) {
+      park(at: saved)
+    } else {
+      let area = fallback.visibleFrame
+      park(at: CGPoint(x: area.maxX - 62, y: area.maxY - 136))
+    }
+  }
+
+  private func park(at center: CGPoint) {
+    guard
+      let screen = NSScreen.screens.first(where: { $0.frame.contains(center) }) ?? cursor.screen
+        ?? NSScreen.main
+    else { return }
+    let safe = screen.visibleFrame.insetBy(dx: side / 2, dy: side / 2)
+    home = CGPoint(
+      x: min(safe.maxX, max(safe.minX, center.x)),
+      y: min(safe.maxY, max(safe.minY, center.y)))
+    guard !atTarget else { return }
+    place(homeTip)
+    cursor.ignoresMouseEvents = busy
+  }
+
+  // The pointer's tip is seven points up and left of the flower's center.
+  // Store it in the same global, top-left coordinate space as AX targets.
+  private var screenTop: CGFloat { NSScreen.screens.first?.frame.maxY ?? 0 }
+  private var homeTip: CGPoint { CGPoint(x: home.x - 7, y: screenTop - home.y - 7) }
+
+  private func place(_ point: CGPoint) {
+    tip = point
+    cursor.setFrameOrigin(CGPoint(x: point.x + 7 - side / 2, y: screenTop - point.y - 7 - side / 2))
+  }
 
   func arrive() async {
     await movement?.value
@@ -213,57 +322,53 @@ private final class OverlayPanel: NSPanel {
   }
 
   func mark(_ point: CGPoint?, _ label: String) {
-    dismissal?.cancel()
+    returnTrip?.cancel()
     guard let point else {
       if label.isEmpty {
-        movement?.cancel()
         pulseEnd?.cancel()
         pulse.orderOut(nil)
-        tip = nil
-        cursor.orderOut(nil)
-      } else {
-        dismissal = Task {
-          try? await Task.sleep(for: .milliseconds(260))
-          for i in 1...8 {
-            guard !Task.isCancelled else { return }
-            cursor.alphaValue = 1 - CGFloat(i) / 8
-            try? await Task.sleep(for: .milliseconds(15))
-          }
-          if !Task.isCancelled { cursor.orderOut(nil) }
-        }
+        goHome(after: 0)
+      } else if !busy {
+        goHome(after: 230)
       }
       return
     }
+    atTarget = true
+    cursor.ignoresMouseEvents = true
+    glide(to: point, returning: false)
+  }
+
+  private func goHome(after delay: Int) {
+    guard atTarget else { return }
+    returnTrip?.cancel()
+    returnTrip = Task { [weak self] in
+      if delay > 0 { try? await Task.sleep(for: .milliseconds(delay)) }
+      guard !Task.isCancelled, let self else { return }
+      self.glide(to: self.homeTip, returning: true)
+    }
+  }
+
+  private func glide(to point: CGPoint, returning: Bool) {
     movement?.cancel()
-    let base = NSScreen.screens[0].frame.maxY
-    let destination = CGPoint(x: point.x, y: base - point.y)
-    let bounds = NSScreen.screens.first { $0.frame.contains(destination) }?.frame
-    let flip = destination.x + 265 > (bounds?.maxX ?? .infinity)
-    let up = destination.y - 55 < (bounds?.minY ?? -.infinity)
-    let origin = NotchGeometry(
-      screen: NSScreen.screens.first { $0.auxiliaryTopLeftArea != nil } ?? NSScreen.screens[0]
-    ).frame
-    let start = tip ?? CGPoint(x: origin.midX, y: base - origin.minY)
+    let start = tip ?? homeTip
     let length = hypot(point.x - start.x, point.y - start.y)
     let duration =
-      reduced || length < 3 ? 0 : min(0.22, 0.095 + length / 8800) * CursorSpeed.current.factor
-    let host = NSHostingView(rootView: PointView(name: label, flip: flip, up: up))
-    host.sizingOptions = []
-    cursor.contentView = host
-    cursor.setContentSize(NSSize(width: 265, height: 55))
-    cursor.alphaValue = 1
+      reduced || length < 3
+      ? 0 : min(0.22, 0.095 + length / 8800) * CursorSpeed.current.factor * (returning ? 1.35 : 1)
     movement = Task {
       let clock = ProcessInfo.processInfo
       let began = clock.systemUptime
       while !Task.isCancelled {
         let t = duration == 0 ? 1 : min(1, (clock.systemUptime - began) / duration)
-        let p = Motion.arc(from: start, to: point, fraction: t)
-        tip = p
-        cursor.setFrameTopLeftPoint(
-          CGPoint(x: p.x - (flip ? 263 : 2), y: base - p.y + (up ? 53 : 2)))
-        if !cursor.isVisible { cursor.orderFrontRegardless() }
-        if t >= 1 { return }
-        try? await Task.sleep(for: .milliseconds(10))
+        place(Motion.arc(from: start, to: point, fraction: t))
+        if t >= 1 {
+          if returning {
+            atTarget = false
+            cursor.ignoresMouseEvents = busy
+          }
+          return
+        }
+        try? await Task.sleep(for: .milliseconds(8))
       }
     }
   }
