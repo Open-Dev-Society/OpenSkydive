@@ -32,6 +32,11 @@ struct LiveSpeech {
   static func complete(_ command: String) -> Bool {
     let text = Intent.clean(command).lowercased()
     guard !QuickCommand.incomplete(command), !key(text).isEmpty else { return false }
+    if let parts = Intent.group(text, #"^(.+?)(?: (?:on |at )?port| colon|:)$"#),
+      Intent.localURL(Intent.strip(parts[0], Intent.opening)) != nil
+    {
+      return false
+    }
     if [
       "and", "then", "and then", "please", "hey", "um", "uh", "okay", "ok", "can you",
       "could you", "i want", "i need", "open up", "switch to", "search for", "stop listening to",
@@ -51,6 +56,10 @@ struct LiveSpeech {
       return (240, false)
     }
     if text != "scroll", QuickCommand.scroll(text) != nil { return (240, true) }
+    if let url = Intent.localURL(Intent.strip(text, Intent.opening)), url.port == nil {
+      // The speaker may still be about to supply the port.
+      return (950, false)
+    }
     if ["type ", "insert text ", "write ", "search ", "find ", "look up "].contains(where: {
       text.hasPrefix($0)
     }) {

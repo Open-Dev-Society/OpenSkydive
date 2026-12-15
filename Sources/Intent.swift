@@ -128,7 +128,30 @@ enum Intent {
       of: "+", with: "%2B")
     return components.url
   }
+  // A spoken port belongs to the address. Keep it out of browser search,
+  // and never infer a development port from the title of a nearby tab.
+  static func localURL(_ name: String) -> URL? {
+    guard
+      let parts = group(
+        name,
+        #"^(?:(https?)://)?(local\s?host|127\.0\.0\.1)(?:(?:\s*:\s*|\s+(?:(?:(?:on|at) )?port |colon )?)([0-9]{1,5}|[0-9]{1,2},[0-9]{3}|[0-9](?: [0-9]){1,4}))?([/?#][^\s]*)?$"#
+      )
+    else { return nil }
+    let scheme = parts[0].isEmpty ? "http" : parts[0].lowercased()
+    let host = parts[1] == "127.0.0.1" ? parts[1] : "localhost"
+    var address = scheme + "://" + host
+    if !parts[2].isEmpty {
+      guard let port = UInt16(parts[2].filter { $0.isNumber }), port > 0 else { return nil }
+      address += ":\(port)"
+    }
+    guard let url = URL(string: address + parts[3]), url.host == host,
+      url.user == nil, url.password == nil
+    else { return nil }
+    return url
+  }
+
   static func webURL(_ name: String) -> URL? {
+    if let url = localURL(name) { return url }
     if let host = sites[key(name)] { return URL(string: "https://" + host) }
     if name.lowercased() == "x com" { return URL(string: "https://x.com") }
     let text = name.replacingOccurrences(of: " dot ", with: ".", options: .caseInsensitive)
@@ -256,7 +279,8 @@ enum Intent {
       }
       if folder == "applications" { return .folder(URL(fileURLWithPath: "/Applications")) }
     }
-    if name != text || explicitBrowser || text.contains(".") || sites[key(name)] != nil,
+    if name != text || explicitBrowser || text.contains(".") || sites[key(name)] != nil
+      || localURL(name) != nil,
       let url = webURL(name)
     {
       return .web(url, preferred)

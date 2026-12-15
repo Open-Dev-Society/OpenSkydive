@@ -143,6 +143,37 @@ enum Native {
     return list
   }
 
+  // Only use the pointer for an explicitly unsupported action. A timeout
+  // might mean the press was delivered, so it must never trigger a retry.
+  @MainActor private static func perform(
+    _ action: String, step: Step, element: AXUIElement, pid: pid_t, failure: String
+  ) throws {
+    let result = AXUIElementPerformAction(element, action as CFString)
+    if result == .success { return }
+    guard result == .actionUnsupported || result == .notImplemented,
+      (attr(element, kAXEnabledAttribute) as Bool?) != false,
+      let role: String = attr(element, kAXRoleAttribute),
+      !["AXWindow", "AXWebArea", "AXScrollArea", "AXApplication", "AXToolbar"].contains(role),
+      let window: AXUIElement = attr(element, kAXWindowAttribute), Native.window(pid) == window,
+      let point = center(element), let area = frame(window), area.contains(point)
+    else { throw Problem(failure) }
+    var hit: AXUIElement?
+    guard
+      AXUIElementCopyElementAtPosition(
+        AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &hit) == .success
+    else { throw Problem(failure) }
+    // A label inside a button is fine. An unrelated element over it is not.
+    for _ in 0..<8 {
+      guard let node = hit else { break }
+      if node == element {
+        try pointer(step, at: point, pid: pid)
+        return
+      }
+      hit = attr(node, kAXParentAttribute)
+    }
+    throw Problem(failure)
+  }
+
   @MainActor static func act(_ step: Step, element: AXUIElement, pid: pid_t) throws {
     try Task.checkCancellation()
     var owner: pid_t = 0
@@ -157,13 +188,13 @@ enum Native {
       {
         return
       }
-      guard AXUIElementPerformAction(element, kAXPressAction as CFString) == .success else {
-        throw Problem("That control didn’t accept a press.")
-      }
+      try perform(
+        kAXPressAction, step: step, element: element, pid: pid,
+        failure: "That control didn’t accept a press.")
     case .rightClick:
-      guard AXUIElementPerformAction(element, kAXShowMenuAction as CFString) == .success else {
-        throw Problem("No menu available.")
-      }
+      try perform(
+        kAXShowMenuAction, step: step, element: element, pid: pid,
+        failure: "No menu available.")
     default: throw Problem("This action needs a Vercel desktop reference. Try clicking by name.")
     }
   }

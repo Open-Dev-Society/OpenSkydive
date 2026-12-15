@@ -440,10 +440,11 @@ import SwiftUI
         return "Opened \(url.lastPathComponent)."
       case .web(let url, let browser):
         lastWebsite = url
+        let destination = (url.host ?? "page") + (url.port.map { ":\($0)" } ?? "")
         if browser == "Vivaldi" && web.active {
           status = "Loading page"
           try await web.open(url, current: placement == .current)
-          return "Opened " + (url.host ?? "page") + " in connected Vivaldi."
+          return "Opened " + destination + " in connected Vivaldi."
         }
         status = "Opening " + (browser ?? "browser")
         if browser == "Vivaldi", placement == .current, permissions.ready,
@@ -452,12 +453,12 @@ import SwiftUI
           try await Native.openInVivaldiTab(url, app: front)
         {
           preferredBrowser = browser
-          return "Navigated to " + (url.host ?? "the page") + " in this Vivaldi tab."
+          return "Navigated to " + destination + " in this Vivaldi tab."
         }
         let used = try await Desktop.navigate(url, in: browser)
         try Task.checkCancellation()
         if let browser { preferredBrowser = browser }
-        return "Opened \(url.host ?? "page") in \(used)."
+        return "Opened \(destination) in \(used)."
       }
     }
     if query != lastRequest, QuickCommand.entry(query) == nil,
@@ -918,7 +919,20 @@ import SwiftUI
           else { throw Problem("I couldn’t confirm the field. Click in it and ask me to type.") }
           try await Native.insert(step.value, into: field, pid: pid)
         } else {
-          _ = try await Desktop.call(args, input: step.kind == .type ? step.value : nil)
+          var delivery = args
+          if let front, nativeGranted, CGPreflightPostEventAccess(), let observedWindow,
+            let window = Native.frame(observedWindow), let target = controls[safe: step.target - 1],
+            let point = target.point
+          {
+            delivery = Desktop.pointerArguments(args, target: target, window: window)
+            if delivery != args {
+              try Native.verify(front.processIdentifier, point: point)
+              guard Native.window(front.processIdentifier) == observedWindow else {
+                throw Problem("The window changed before I could use that control.")
+              }
+            }
+          }
+          _ = try await Desktop.call(delivery, input: step.kind == .type ? step.value : nil)
         }
       }
       try Task.checkCancellation()

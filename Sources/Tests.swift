@@ -272,7 +272,47 @@ import SwiftUI
       "ms. Unavailable or uncertain matches fall back.")
   }
 
+  static func checkDesktopReplies() throws {
+    let area = CGSize(width: 1200, height: 680)
+    let brief = DesktopText.layout(for: "Opened Vivaldi.", area: area)
+    let wrapped = DesktopText.layout(
+      for: String(repeating: "Visible words ", count: 10), area: area)
+    let overflow = DesktopText.layout(
+      for: String(repeating: "Visible words ", count: 200), area: area)
+    precondition(wrapped.height > brief.height && !wrapped.scroll)
+    precondition(overflow.scroll && overflow.height <= area.height * 0.48)
+    let window = CGRect(x: 0, y: 0, width: 800, height: 600)
+    var target = Control(
+      ref: "@s1:e2", label: "button More", point: CGPoint(x: 30, y: 17),
+      bounds: CGRect(x: 15, y: 10, width: 30, height: 14))
+    let click = ["click", target.ref]
+    precondition(
+      Desktop.pointerArguments(click, target: target, window: window) == ["--headed"] + click)
+    precondition(Desktop.pointerArguments(click, target: target, window: .zero) == click)
+    target.visible = false
+    precondition(Desktop.pointerArguments(click, target: target, window: window) == click)
+    for phrase in [
+      "Open localhost:3000 here", "open local host port 3,000 here",
+      "go to localhost colon 3000 here", "open localhost 3 0 0 0 here",
+    ] {
+      guard case .web(let url, "Vivaldi") = Intent.resolve(phrase, using: "Vivaldi"),
+        url.absoluteString == "http://localhost:3000", Intent.navigation(phrase).tab == .current
+      else { throw Problem("Wrong local address for " + phrase) }
+    }
+    precondition(!LiveSpeech.complete("Open localhost port"))
+    precondition(Intent.webURL("localhost:65536") == nil)
+    precondition(Intent.webURL("localhost:0") == nil)
+    precondition(Intent.webURL("localhost:3000@evil.example") == nil)
+    precondition(Intent.webURL("Dear Localhost") == nil)
+    precondition(
+      Intent.webURL("https://localhost:8443/test?q=1")?.absoluteString
+        == "https://localhost:8443/test?q=1")
+    precondition(Intent.resolve("Type localhost:3000") == nil)
+    precondition(Intent.webURL("127.0.0.1:8000")?.port == 8000)
+  }
+
   static func run() async throws {
+    try checkDesktopReplies()
     try await checkInteractionModel()
     try testInterfaceMap()
     for (q, title) in [

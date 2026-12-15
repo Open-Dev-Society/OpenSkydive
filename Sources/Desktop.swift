@@ -150,6 +150,18 @@ struct Control {
 
 enum Desktop {
   static let helper = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/agent-desktop")
+  // Let the helper validate its own snapshot reference and choose a single
+  // delivery method. Never repeat an action after an ambiguous result.
+  static func pointerArguments(_ args: [String], target: Control, window: CGRect) -> [String] {
+    guard let verb = args.first, ["click", "right-click", "scroll"].contains(verb),
+      args.count > 1, args[1] == target.ref, target.ref.hasPrefix("@"),
+      !target.ref.hasPrefix("@native:"), target.enabled, target.visible != false,
+      let bounds = target.bounds, !bounds.isEmpty, let point = target.point,
+      bounds.contains(point), window.contains(point)
+    else { return args }
+    return ["--headed"] + args
+  }
+
   static func call(_ args: [String], input: String? = nil) async throws -> Object {
     try Task.checkCancellation()
     let result = try await Child().run(helper, args, input: input)
@@ -160,7 +172,14 @@ enum Desktop {
       if error?["code"] as? String == "PERM_DENIED" {
         throw Problem("Allow OpenSkydive in Device Control and Data Access, then try again.")
       }
-      throw Problem(error?["message"] as? String ?? "Desktop control failed.")
+      let message = error?["message"] as? String ?? "Desktop control failed."
+      if error?["code"] as? String == "TARGET_NOT_ACTIONABLE"
+        || message.hasPrefix("Target is not actionable")
+        || message.contains("physical fallback is denied")
+      {
+        throw Problem("I couldn’t use that control. Try naming the visible button or field.")
+      }
+      throw Problem(message)
     }
     return data
   }
