@@ -225,6 +225,14 @@ enum Desktop {
       "/System/Library/CoreServices", NSHomeDirectory() + "/Applications",
     ] {
       let url = URL(fileURLWithPath: folder)
+      // On the usual case-insensitive volume this avoids listing every app
+      // for each spoken clause. Resolve the actual name for later comparisons.
+      let exact = url.appendingPathComponent(key + ".app")
+      if let filename = try? exact.resourceValues(forKeys: [.nameKey]).name,
+        filename.lowercased() == key + ".app"
+      {
+        return url.appendingPathComponent(filename)
+      }
       if let app = try? FileManager.default.contentsOfDirectory(
         at: url, includingPropertiesForKeys: nil
       ).first(where: {

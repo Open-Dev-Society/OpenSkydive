@@ -101,6 +101,25 @@ extension Session {
     accessNeeded = !permissions.ready
     if accessNeeded && blockedByAccess { answer = "" }
     if !permissions.ready {
+      // Request keyboard posting only during a user-initiated setup.
+      // Some systems grant AX reads first and report event posting separately.
+      if permissions.read {
+        _ = CGRequestPostEventAccess()
+        refreshPermissions()
+        if permissions.ready { return }
+      } else {
+        Task { @MainActor in
+          for _ in 0..<60 {
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            if AXIsProcessTrusted() {
+              if !CGPreflightPostEventAccess() { _ = CGRequestPostEventAccess() }
+              refreshPermissions()
+              return
+            }
+          }
+        }
+      }
       openPrivacy("Accessibility")
     } else {
       answer = "Device control is already enabled."

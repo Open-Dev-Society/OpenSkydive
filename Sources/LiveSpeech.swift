@@ -140,7 +140,8 @@ struct SpokenStep {
     self.command = command
     guard startsTurn, Intent.navigation(command).tab == .automatic,
       Intent.strip(Intent.clean(command), Intent.opening) != Intent.clean(command),
-      Intent.group(command, #"^(?:and|then|next)\b"#) == nil else {
+      Intent.group(command, #"^(?:and|then|next)\b"#) == nil
+    else {
       independent = false
       return
     }
@@ -223,7 +224,14 @@ extension Session {
       return
     }
     // Never replace an in-flight click, or let two tasks operate the desktop at once.
-    speechQueue.append(SpokenStep(command, startsTurn: startsTurn))
+    let correction = Intent.strip(command, #"^(?:actually|instead|no[, ]+instead)[, ]+"#)
+    let step = SpokenStep(correction, startsTurn: startsTurn)
+    if correction != command && step.independent {
+      if awaitingFirstPlan && speechQueue.isEmpty && review.isEmpty { interrupt() }
+      speechQueue.append(step)
+    } else {
+      speechQueue.append(correction == command ? step : SpokenStep(command, startsTurn: startsTurn))
+    }
     advanceSpeech()
   }
 

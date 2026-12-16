@@ -94,10 +94,11 @@ import SwiftUI
   var taskActivity: (Bool) -> Void = { _ in }
   @Published var status = "" {
     didSet {
-      stage()
-      if status.isEmpty != oldValue.isEmpty { taskActivity(busy || listening) }
-      if !status.isEmpty && status != "Review" && status != oldValue {
-        present(.progress, status)
+      // Keep intermediate steps in the notch. A status change used to
+      // read the front window and create two hosting views on every step.
+      if status.isEmpty != oldValue.isEmpty {
+        stage()
+        taskActivity(busy || listening)
       }
     }
   }
@@ -146,6 +147,7 @@ import SwiftUI
   var arrive: () async -> Void = {}
   var marker: (CGPoint?, String) -> Void = { _, _ in }
   var work: Task<Void, Never>?
+  var awaitingFirstPlan = false
   var preferredBrowser: String?
   @Published var lastRequest = ""
   @Published var strictReview = UserDefaults.standard.bool(forKey: "strictReview") {
@@ -212,6 +214,7 @@ import SwiftUI
   func interrupt() {
     silence()
     work?.cancel()
+    awaitingFirstPlan = false
     work = nil
     priorGuide = nil
     approve(false)
@@ -300,7 +303,7 @@ import SwiftUI
       priorGuide = (window, cards.numbered)
     }
     lastRequest = query
-    status = "Thinking"
+    status = "Starting"
     let personal = memory.command(query)
     let remember =
       personal == nil && snapshot == nil && WorkspaceContext.Request.parse(query) == nil
@@ -337,7 +340,7 @@ import SwiftUI
         }
         history = Array(history.suffix(12))
         answer = result
-        if cards.displayed == 0 && !result.isEmpty {
+        if cards.displayed == 0 && !result.isEmpty && speechQueue.isEmpty {
           present(.answer, result)
         } else {
           dismissMessage()
@@ -622,6 +625,10 @@ import SwiftUI
       }
       var controls = [Control]()
       var issue = ""
+      let directTarget = actions.isEmpty && feed == nil && relation == nil
+      func navigationMatch() -> Step? {
+        directTarget ? QuickCommand.navigationMatch(targetQuery, in: controls, app: app) : nil
+      }
       if managed {
         let page = try await web.snapshot(posts: requestedLike != nil)
         controls = page.1
@@ -660,8 +667,10 @@ import SwiftUI
         }
         let browser = Intent.browser(app) != nil
         let missingLinks = browser && !controls.contains { $0.label.hasPrefix("Link ") }
-        if try
-          (relation != nil || feed != nil || QuickCommand.match(targetQuery, in: controls) == nil),
+        if navigationMatch() == nil,
+          try
+            (relation != nil || feed != nil
+            || QuickCommand.match(targetQuery, in: controls) == nil),
           feed?.candidates(controls).isEmpty != false,
           !WindowInput.usable(controls, app: app) || missingLinks || controls.count < 4
         {
@@ -684,18 +693,16 @@ import SwiftUI
         issue = Native.access
       }
       try Task.checkCancellation()
-      let named =
-        actions.isEmpty && feed == nil && relation == nil ? QuickCommand.target(targetQuery) : nil
-      var localSelection: Step?
-      if actions.isEmpty, feed == nil, relation == nil,
-        try QuickCommand.match(targetQuery, in: controls) == nil
-      {
+      let named = directTarget ? QuickCommand.target(targetQuery) : nil
+      var localSelection = navigationMatch()
+      let exact = named == nil ? nil : try QuickCommand.match(targetQuery, in: controls)
+      if directTarget, localSelection == nil, exact == nil {
         localSelection = await InteractionModel.shared.match(targetQuery, in: controls, app: app)
         try Task.checkCancellation()
       }
       let resolved =
         localSelection != nil || relation?.resolve(controls) != nil
-        || (named != nil && (try? QuickCommand.match(targetQuery, in: controls)) != nil)
+        || exact != nil
         || feed?.candidates(controls).isEmpty == false
       if !resolved && profile.provider == .device && profile.vision {
         let words = try await Desktop.readDisplay()
@@ -738,8 +745,9 @@ import SwiftUI
       else {
         throw Problem("The active app changed. Stopped before planning another action.")
       }
-      var match =
-        try localSelection ?? (named == nil ? nil : QuickCommand.match(targetQuery, in: controls))
+      // OCR only inserts new controls when no local match was found.
+      var match = localSelection ?? exact
+      if match == nil, named != nil { match = try QuickCommand.match(targetQuery, in: controls) }
       if let relation {
         match = relation.resolve(controls)
         if match == nil && controls.contains(where: { $0.row != nil }) {
@@ -772,17 +780,23 @@ import SwiftUI
           WindowInput.failure(app: app, trusted: trusted, issue: issue, managed: managed))
       }
       var step: Step
-      status = "Thinking"
       if let match {
         step = match
       } else {
         if localOnly || named?.kind == .type {
           throw Problem("I couldn’t identify a unique control. Check the field or button name.")
         }
+        status = "Planning in " + app
         let context =
           managed
           ? "Isolated connected browser" + memory.context(local: profile.provider == .device)
           : planningContext(query, profile: profile, items: controls)
+        // Only a pending first decision can be superseded by a fresh
+        // destination. Never interrupt an action already being delivered.
+        if actions.isEmpty && query == lastRequest && !localOnly && afterSearch == nil {
+          awaitingFirstPlan = true
+        }
+        defer { if !Task.isCancelled { awaitingFirstPlan = false } }
         step = try await Planner.next(
           query: query,
           history: history + (afterSearch.map { [$0.result] } ?? []) + actions
@@ -989,8 +1003,9 @@ import SwiftUI
             (Native.attr(el, kAXSubroleAttribute) as String?) == "AXTabButton",
             let observedWindow
           {
-            try await BrowserTabs.activate(el, pid: front.processIdentifier, window: observedWindow,
-                                           title: Native.currentName(el))
+            try await BrowserTabs.activate(
+              el, pid: front.processIdentifier, window: observedWindow,
+              title: Native.currentName(el))
           } else if step.kind == .type {
             try await Native.insert(step.value, into: el, pid: front.processIdentifier)
           } else {

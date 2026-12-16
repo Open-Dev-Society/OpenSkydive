@@ -69,7 +69,7 @@ import SwiftUI
     snapshot("live")
     s.expanded = false
     s.listening = false
-    s.status = "Thinking"
+    s.status = "Planning in Finder"
     snapshot("thinking")
     s.status = "Review"
     s.review = "Save changes to the selected document?"
@@ -227,8 +227,22 @@ import SwiftUI
     let inkNotes = try ScreenInk.decode(plan, items: items)
     precondition(inkNotes.count == 3 && inkNotes.first?.anchor?.ref == "@sidebar")
     precondition((try? ScreenInk.decode(step, items: items)) == nil)
+    let navigation = Control(
+      ref: "@native:2", label: "Link Example Studio", point: .zero, visible: true)
+    precondition(
+      QuickCommand.navigationMatch("Open Example Studio", in: [navigation], app: "Vivaldi")?.target
+        == 1)
+    precondition(
+      QuickCommand.navigationMatch(
+        "Open Example Studio", in: [navigation, navigation], app: "Vivaldi") == nil)
+    precondition(Planner.shortAction("Click the Explore button"))
+    precondition(!Planner.shortAction("Open Gmail and then find a message"))
     let takingOver = Session()
-    takingOver.status = "Working"
+    var messages = [String]()
+    takingOver.present = { _, message in messages.append(message) }
+    takingOver.status = "Starting"
+    takingOver.status = "Planning in Finder"
+    precondition(takingOver.busy && messages.isEmpty)
     takingOver.takeOver()
     precondition(!takingOver.busy && takingOver.compact && !takingOver.answer.isEmpty)
     print("Verified drawing parser, action rejection and takeover")
@@ -340,16 +354,21 @@ import SwiftUI
     fresh.submit("I prefer brief replies")
     await fresh.work?.value
     precondition(fresh.history.isEmpty)
-    let matches = await InteractionModel.shared.recall("brief", rows: saved.state.entries.compactMap(\.preference))
+    let matches = await InteractionModel.shared.recall(
+      "brief", rows: saved.state.entries.compactMap(\.preference))
     precondition(matches == ["I prefer brief replies"])
     saved.change { $0.autoSave = false }
     precondition(saved.command("I prefer long replies") == nil)
-    precondition(QuickCommand.parts("click Search then type hello then press return") ==
-      ["click Search", "type hello", "press return"])
-    let shape = NotchGeometry(display: CGRect(x: 0, y: 0, width: 1000, height: 600),
+    precondition(
+      QuickCommand.parts("click Search then type hello then press return") == [
+        "click Search", "type hello", "press return",
+      ])
+    let shape = NotchGeometry(
+      display: CGRect(x: 0, y: 0, width: 1000, height: 600),
       left: nil, right: nil, menuHeight: 24)
     precondition(shape.frame(bodyHeight: 62).width == shape.frame(bodyHeight: 122).width)
-    precondition(saved.context(local: false).isEmpty && saved.context(local: true).contains("brief"))
+    precondition(
+      saved.context(local: false).isEmpty && saved.context(local: true).contains("brief"))
     precondition(saved.command("Type open my dashboard") == nil)
     precondition((try? saved.save(name: "my password", value: "example")) == nil)
     for name in ["Notes", "Calculator", "Notes", "Calculator"] { saved.recordLaunch(name) }
@@ -400,9 +419,13 @@ import SwiftUI
       guard e.message.hasPrefix("No readable controls") else { throw e }
     }
     precondition(Native.afterInsertion("coffee", in: "", range: nil) == "coffee")
-    precondition(Native.afterInsertion("book", in: "📘 draft!", range: CFRange(location: 3, length: 5)) == "📘 book!")
-    precondition(Native.afterInsertion("no", in: "📘", range: CFRange(location: 1, length: 0)) == nil)
-    precondition(Native.afterInsertion("no", in: "old", range: CFRange(location: 0, length: 8)) == nil)
+    precondition(
+      Native.afterInsertion("book", in: "📘 draft!", range: CFRange(location: 3, length: 5))
+        == "📘 book!")
+    precondition(
+      Native.afterInsertion("no", in: "📘", range: CFRange(location: 1, length: 0)) == nil)
+    precondition(
+      Native.afterInsertion("no", in: "old", range: CFRange(location: 0, length: 8)) == nil)
     precondition(LocalRequest.parse("type Hello, world!") == .type("Hello, world!"))
     precondition(LocalRequest.parse("type hello and press return") == nil)
     precondition(LocalRequest.parse("type play music with me") == (.type("play music with me")))
@@ -432,7 +455,8 @@ import SwiftUI
     precondition(!SpokenStep("Open Gmail", startsTurn: false).independent)
     precondition(!SpokenStep("click Send", startsTurn: true).independent)
     var plans = LiveSpeech()
-    precondition(plans.update("Open Gmail. Scroll down.", final: true) == ["Open Gmail", "Scroll down."])
+    precondition(
+      plans.update("Open Gmail. Scroll down.", final: true) == ["Open Gmail", "Scroll down."])
     let voicePanel = Session()
     voicePanel.hear("Ignored", final: true)
     precondition(voicePanel.transcript.isEmpty && voicePanel.compact)
@@ -634,7 +658,8 @@ import SwiftUI
     precondition(answer.value == "System Settings")
     print("Window OCR and Claude image message fixtures passed")
     for q in [
-      "Browser", "My browser", "Web browser", "Open browser", "Open my web browser", "Please launch the default browser.",
+      "Browser", "My browser", "Web browser", "Open browser", "Open my web browser",
+      "Please launch the default browser.",
       "Switch to my browser", "open the internet browser",
     ] {
       precondition(Intent.asksForDefaultBrowser(q))

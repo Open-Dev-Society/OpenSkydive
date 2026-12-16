@@ -114,6 +114,26 @@ enum QuickCommand {
     return (["click", "tap", "press"].contains(parts[0].lowercased()) ? .click : .point, label)
   }
 
+  // Only after app, web and folder routing. Use a unique, visible
+  // navigation control. A text mention or an ambiguous label needs context.
+  static func navigationMatch(_ query: String, in controls: [Control], app: String) -> Step? {
+    guard
+      let name = Intent.group(
+        Intent.clean(query),
+        #"^(?:open(?: up)?|go to|take me to|select|choose|switch to) (?:the )?(.+?)(?: button| link)?$"#
+      )?.first?.lowercased(), name != "all", name.count <= 90,
+      Intent.group(name, #"\b(and|then|or|except|without|instead)\b"#) == nil
+    else { return nil }
+    let matches = controls.indices.filter { index in
+      let item = controls[index]
+      return item.visible == true && item.enabled && item.name == name
+        && ["button", "link", "menuitem", "tab"].contains(item.role)
+    }
+    guard matches.count == 1, let index = matches.first else { return nil }
+    let step = Step(kind: .click, target: index + 1, value: "")
+    return step.needsReview(in: controls, app: app, strict: false) ? nil : step
+  }
+
   static func match(_ query: String, in controls: [Control]) throws -> Step? {
     guard let target = target(query) else { return nil }
     var indices = controls.indices.filter { i in

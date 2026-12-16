@@ -251,7 +251,7 @@ final class NotchPanel: NSPanel {
   func openInput() {
     guard let session else { return }
     guard !session.busy, session.review.isEmpty else {
-      session.present(.progress, "Finish or cancel the current task before typing.")
+      session.present(.error, "Finish or cancel the current task before typing.")
       return
     }
     transition?.cancel()

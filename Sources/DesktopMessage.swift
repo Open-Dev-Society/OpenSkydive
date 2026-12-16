@@ -2,7 +2,7 @@ import SwiftUI
 
 // The panel never becomes key. Short messages let clicks reach the app below.
 @MainActor final class DesktopMessage {
-  enum Kind { case progress, answer, error }
+  enum Kind { case answer, error }
   private let panel = Feedback.overlay()
   private var timeout: Task<Void, Never>?
   var visible: Bool { panel.isVisible }
@@ -44,7 +44,6 @@ import SwiftUI
     panel.setFrame(rect.integral, display: true)
     panel.contentView = view
     panel.orderFrontRegardless()
-    if kind == .progress { return }
     let lifetime = long ? 45 : (kind == .error ? 10 : min(14, 3 + text.count / 16))
     timeout = Task { [weak self] in
       for _ in 0..<(lifetime * 4) {
@@ -91,12 +90,9 @@ struct DesktopText: View {
 
   var body: some View {
     HStack(alignment: layout.height > 30 ? .top : .center, spacing: 12) {
-      Image(
-        systemName: kind == .error
-          ? "exclamationmark.circle" : kind == .progress ? "cursorarrow.rays" : "sparkles"
-      )
-      .font(.system(size: 17, weight: .semibold))
-      .foregroundStyle(kind == .error ? Color.orange : .cyan)
+      Image(systemName: kind == .error ? "exclamationmark.circle" : "sparkles")
+        .font(.system(size: 17, weight: .semibold))
+        .foregroundStyle(kind == .error ? Color.orange : .cyan)
       if layout.scroll {
         ScrollView {
           Self.label(message, width: layout.width)

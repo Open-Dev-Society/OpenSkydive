@@ -92,6 +92,10 @@ Spoken replies are off by default. Playback is suppressed while the microphone i
 
 ## App and browser control
 
+The current source build shows work in progress in the notch and the microphone bar. Final answers and errors can appear over the desktop. If the planner is still deciding on its first action, a separate voice request such as **Actually, open Gmail** can redirect it. Ordinary follow-ups remain queued. Use **Cancel task** to stop an ongoing sequence.
+
+A unique visible navigation link can be selected locally with a request like **Open Example Studio**. When a short interaction needs an external planner, the app sends up to 8,000 characters of ranked window controls and uses a 20-second timeout per provider call. Claude uses low effort for these short actions. Multi-step requests, analysis and drawings retain the larger context budget.
+
 In the current source build, try **Open Gmail** in Vivaldi. For recognized sites OpenSkydive looks for a matching tab in the foreground window. It checks the selected tab and the page address when reusing a tab. If there is no unique match, it can open the site directly. **Switch to the Gmail tab** targets an existing tab only. If several tab titles match, give a more specific title. Explicit **in this tab** and **in a new tab** requests keep their placement.
 
 Say **Open Gmail and then scroll down** to queue two steps. If opening fails, the dependent scroll is dropped. A separate request such as **Open Calculator** can still run. Saying **Cancel task** clears the queue.
