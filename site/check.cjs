@@ -43,10 +43,11 @@ async function run() {
       await page.waitForURL('**/#install');
       assert.match(await page.locator('#commands').textContent(), /git clone https:\/\/github.com\/Open-Dev-Society\/OpenSkydive\.git/);
       assert.equal((await page.locator('#commands').textContent()).split('\n').length, 5);
+      await page.locator('.source-option summary').click();
       await page.locator('#copy').click();
       await page.locator('#copy').filter({ hasText: /Copied|Select and copy/ }).waitFor();
-      await page.locator('summary').nth(1).click();
-      assert.equal(await page.locator('details[open]').count(), 2);
+      await page.locator('.answers summary').nth(1).click();
+      assert.equal(await page.locator('.answers details[open]').count(), 2);
       assert.deepEqual(errors, []);
       console.log('Verified layout, demo, install, GitHub link and FAQ at', width);
       await page.close();

@@ -70,7 +70,7 @@ em{font-family:Instrument,Georgia,serif;font-weight:400;font-size:1.15em;line-he
 h2{font-size:clamp(52px,6.2vw,88px);line-height:1.08}
 h3{font-size:clamp(32px,3.3vw,48px);line-height:1.09;font-weight:560;letter-spacing:-.061em;margin:0}
 .demo{text-align:center;padding:clamp(55px,6vw,108px) 0 0;scroll-margin-top:4px}
-.requests,.requests button,.bar,.search,.song,.command,.menubar,.notch,.caption,#replay,.keys,.dock,.install-links,#copy,footer .wrap{display:flex;align-items:center}
+.requests,.requests button,.bar,.search,.song,.command,.menubar,.notch,.caption,#replay,.keys,.dock,#copy,footer .wrap{display:flex;align-items:center}
 .requests svg,.search svg,.history svg,#replay svg,#copy svg,.keys svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .requests{margin:32px auto 48px;padding:5px;gap:1px;background:var(--tint);width:max-content;border-radius:50px;box-shadow:inset 0 0 0 1px #7589a311}
 .requests button{font-size:15px;font-weight:540;gap:9px;justify-content:center;color:var(--secondary);border-radius:45px;padding:12px 22px;transition:color .24s,background .24s,box-shadow .24s}
@@ -186,7 +186,7 @@ h3{font-size:clamp(32px,3.3vw,48px);line-height:1.09;font-weight:560;letter-spac
 .faqs{display:grid;grid-template-columns:.8fr 1.2fr;align-items:start;gap:7%;margin-block:clamp(92px,11vw,174px);scroll-margin-top:68px}
 .faq-title h2{font-size:clamp(48px,5.23vw,75px);margin-bottom:21px}
 .faqs a{color:var(--link);font-weight:510}
-.faqs a:hover,.guide:hover,#replay:hover{text-decoration:underline;text-underline-offset:.2em}
+.faqs a:hover,#replay:hover{text-decoration:underline;text-underline-offset:.2em}
 .flight{width:78%;display:block;color:#3785f0;margin:42px 0 0 -3%}
 .flight path:not(:first-child){transition:translate .4s var(--ease)}
 .faq-title:hover .flight path:not(:first-child){translate:4px -3px}
@@ -209,7 +209,6 @@ details[open] summary:after{transform:rotate(45deg)}
 .preview-download span{font-size:14px;color:#46546b;font-weight:500}
 .preview-links{margin-top:18px;display:flex;flex-wrap:wrap;justify-content:center;gap:9px 19px;font-size:14px}
 .preview-links a{text-decoration:underline;text-underline-offset:.22em}
-.setup p.build-option{font-size:15px;margin:42px auto 14px}
 .terminal{margin:auto;width:min(624px,100%);background:linear-gradient(120deg,#081632ef,#132143d9);border-radius:21px;color:white;backdrop-filter:blur(21px);border:1px solid #ffffff52;text-align:left;box-shadow:0 22px 64px -8px #06132f78,0 2px 4px #05112e11}
 .terminal .bar{padding:14px 18px 14px 23px;font-size:14px;color:#c6d2e9;line-height:1.2;border-bottom:1px solid #ffffff18}
 .terminal .bar span{margin-left:8px}
@@ -220,11 +219,6 @@ details[open] summary:after{transform:rotate(45deg)}
 pre{margin:0;padding:21px 25px 26px;white-space:pre-wrap;overflow-wrap:anywhere;letter-spacing:0}
 code{font:14px/1.95 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:-.024em}
 code span:before{content:"$ ";color:#8ebdff;user-select:none}
-.install-links{justify-content:center;margin-top:35px;gap:29px;font-weight:550;font-size:15px}
-.setup .github{border:none;background:white;color:#0e1a2a;font-size:15px;padding:14px 23px;box-shadow:0 4px 11px #001c4d35}
-.setup .github img{filter:none}
-.setup .github:hover{background:#deedff}
-.guide{text-shadow:0 1px 5px #10254d88}
 footer{background:#07152e;color:#c5cede}
 footer .wrap{padding:33px 0 44px;gap:clamp(20px,3vw,40px);font-size:14px;flex-wrap:wrap;border-top:1px solid #ffffff21}
 footer .brand{margin-right:auto;color:white;font-size:20px}
@@ -284,8 +278,6 @@ footer .brand{margin-right:auto;color:white;font-size:20px}
   code{font-size:12px;line-height:1.86}
   .setup{background-size:155% 100%;padding:68px 0}
   .setup p{max-width:33ch;margin:20px auto 25px;line-height:1.5}
-  .setup .github,.guide{font-size:14px}
-  .install-links{gap:23px}
   footer .wrap{justify-content:center;gap:10px 19px;font-size:13px}
   footer .brand{width:100%;justify-content:center;margin-bottom:12px}
   footer .wrap a:not(.brand){flex:0 0 42%;text-align:center}
@@ -294,8 +286,6 @@ footer .brand{margin-right:auto;color:white;font-size:20px}
   .requests button{font-size:11.5px}
   .requests svg,.terminal .bar>span{display:none}
   .caption{gap:8px;font-size:10.5px}
-  .install-links{gap:16px}
-  .setup .github{padding:12px 17px}
 }
 @media(prefers-color-scheme:dark){
   .shortcut{background:radial-gradient(at 30% 95%,#5986df,#193c86 80%)}
@@ -343,4 +333,152 @@ footer .brand{margin-right:auto;color:white;font-size:20px}
 .mobile-compare{display:none}
 @media(max-width:700px){
   .mobile-compare{display:inline-block;margin-top:12px;text-decoration:underline;text-underline-offset:4px;font-size:14px;font-weight:530}
+}
+
+/* Preview download */
+.demo-download {
+  color: var(--link);
+  font-weight: 550;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 30%, transparent);
+  text-underline-offset: .25em;
+}
+
+.demo-download:hover {
+  text-decoration-color: currentColor;
+}
+
+.tools .models {
+  background: radial-gradient(ellipse at 20% 12%, #fff8ec, transparent 75%), linear-gradient(145deg, #f5e5d9, #e9c6b7);
+}
+
+.setup {
+  padding-block: clamp(65px, 7vw, 104px) clamp(82px, 11vw, 168px);
+}
+
+.setup .wrap {
+  max-width: 720px;
+}
+
+.setup .app-icon {
+  width: clamp(64px, 6vw, 88px);
+  transform: none;
+  margin-bottom: 22px;
+}
+
+.download-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px 24px;
+  align-items: center;
+  margin: 34px auto 0;
+  padding: 24px 28px 21px;
+  text-align: left;
+  background: linear-gradient(130deg, #09152add, #142a48e8);
+  border: 1px solid #d2e7ff46;
+  border-radius: 22px;
+  box-shadow: 0 16px 46px #00132d3d;
+}
+
+.download-meta strong {
+  display: block;
+  font-size: clamp(19px, 2vw, 25px);
+  font-weight: 610;
+  letter-spacing: -.04em;
+}
+
+.download-meta p, .download-panel p.download-note {
+  margin: 4px 0 0;
+  font-size: 14px;
+  color: #dbe6f7;
+}
+
+.download-panel p.download-note {
+  grid-column: 1 / -1;
+  border-top: 1px solid #ffffff25;
+  padding-top: 13px;
+  margin: 0;
+}
+
+.preview-download {
+  justify-content: center;
+  white-space: nowrap;
+  min-height: 50px;
+  padding-block: 12px;
+  box-shadow: 0 3px 10px #00132d37;
+}
+
+.preview-links {
+  margin-top: 18px;
+  gap: 12px 22px;
+}
+
+.preview-links a {
+  text-decoration-color: #dce8ff79;
+}
+
+.preview-links a:hover {
+  text-decoration-color: white;
+}
+
+.source-option {
+  width: min(100%, 624px);
+  margin: 22px auto 0;
+  border: 0;
+}
+
+.source-option summary {
+  display: inline-flex;
+  min-height: 42px;
+  gap: 9px;
+  border: 1px solid #dce8ff50;
+  border-radius: 24px;
+  padding: 8px 16px;
+  background: #0e214fa6;
+  color: white;
+  font-size: 14px;
+  letter-spacing: -.015em;
+}
+
+.source-option summary:hover {
+  background: #223c68;
+}
+
+.source-option summary::after {
+  margin: 0;
+  flex-basis: 11px;
+  height: 11px;
+}
+
+.source-option p {
+  margin: 16px auto 12px;
+  font-size: 14px;
+}
+
+@media (max-width: 620px) {
+  .caption {
+    flex-wrap: wrap;
+    gap: 1px 14px;
+  }
+
+  .caption > span {
+    flex-basis: 100%;
+  }
+
+  .download-panel {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    padding: 19px;
+    margin-top: 28px;
+    text-align: center;
+  }
+
+  .download-meta p {
+    margin-top: 2px;
+  }
+
+  .download-panel p.download-note {
+    max-width: none;
+    font-size: 13px;
+  }
 }
