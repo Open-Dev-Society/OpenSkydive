@@ -52,6 +52,9 @@
       "name": "OpenSkydive",
       "operatingSystem": "macOS 26 or later",
       "applicationCategory": "ProductivityApplication",
+      "softwareVersion": "0.1.0-preview.1",
+      "downloadUrl": "https://github.com/Open-Dev-Society/OpenSkydive/releases/download/v0.1.0-preview.1/OpenSkydive-0.1.0-preview-arm64.dmg",
+      "processorRequirements": "Apple silicon",
       "author": {
         "@id": "https://openskydive.opendevsociety.org/#publisher"
       },
@@ -98,10 +101,10 @@
           <h1 id="heading"><span class="sr-only">OpenSkydive by Open Dev Society. </span>Your Mac,<br><em>by voice.</em></h1>
           <p>OpenSkydive is an open-source Mac assistant by Open Dev Society. Use your voice or keyboard to click, type and move between apps.</p>
           <div class="actions">
-            <a href="#install" class="button"><img src="apple.svg" width="20" height="20" alt="">Get OpenSkydive</a>
+            <a href="#install" class="button"><img src="apple.svg" width="20" height="20" alt="">Get the DMG</a>
             <a href="#demo" class="watch"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="12" stroke="currentColor" stroke-width="1.4" fill="none"/><path d="M10.5 7.8 18.4 13l-7.9 5.2z" fill="currentColor"/></svg>Try the demo</a>
           </div>
-          <small>macOS 26+ <b>·</b> Free to build from source</small>
+          <small>macOS 26+ <b>·</b> Apple silicon · Early preview</small>
         </div>
         <div class="drop" aria-hidden="true">
           <svg class="drift" viewBox="0 0 710 700" fill="none">
@@ -214,7 +217,7 @@
         <details><summary>What can I ask it to do?</summary><p>Try “Open Vivaldi”, “Type pick up the books” in an editable field, or “Annotate this screen”. The last one draws numbered arrows beside visible controls. You can then say “Click number two”. Support varies by app and by the controls macOS exposes. Explore <a href="/voice-commands/">voice commands and drawing examples</a>.</p></details>
         <details><summary>Do I need a paid AI account?</summary><p>Opening apps and many direct commands work locally. You can use Apple Intelligence on a supported Mac, run Ollama, or connect ChatGPT through Codex, Claude, Antigravity, OpenCode or a compatible API. External providers may charge for usage.</p></details>
         <details><summary>What can it see and hear?</summary><p>Speech is transcribed on your Mac when you start voice mode. It keeps listening while it works. Click the waveform to stop listening. Device Control lets OpenSkydive inspect controls and send input. Screen Recording enables optional visual recognition. External models may receive window text, recent actions and, if enabled, screenshots.</p></details>
-        <details><summary>Can I use Whisper on my Mac?</summary><p>Yes. You can build OpenSkydive with Whisper Turbo for English commands. If it keeps missing a name, save the spelling in Voice corrections. <a href="/local-whisper/">Set up local transcription</a>.</p></details>
+        <details><summary>Can I use Whisper on my Mac?</summary><p>Yes. The DMG includes the Whisper Turbo engine for English commands. Download its model separately. If it keeps missing a name, save the spelling in Voice corrections. <a href="/local-whisper/">Set up local transcription</a>.</p></details>
         <details><summary>How do I stop a task?</summary><p>Say “Cancel task” to stop current and queued work, or press Escape twice to stop listening too. Turning the mic off leaves accepted tasks running. Enable “Review every step” to check planned input first. Stopping cannot undo input already sent.</p></details>
       </div>
     </section>
@@ -223,7 +226,10 @@
       <div class="wrap">
         <img class="app-icon" src="icon.png" alt="" width="96" height="96">
         <h2 id="setup-title">Ready to <em>dive in?</em></h2>
-        <p>Build OpenSkydive from source for free.<br>Requires macOS 26+, Xcode, Git and Node.js with npm.</p>
+        <p>Early preview · Apple silicon · macOS 26+<br>This build isn’t notarized by Apple. macOS may block the first launch.</p>
+        <a class="preview-download" href="https://github.com/Open-Dev-Society/OpenSkydive/releases/download/v0.1.0-preview.1/OpenSkydive-0.1.0-preview-arm64.dmg"><img src="apple.svg" width="21" height="21" alt="">Download DMG <span>11 MB</span></a>
+        <div class="preview-links"><a href="https://github.com/Open-Dev-Society/OpenSkydive/releases/tag/v0.1.0-preview.1">Release notes</a><a href="https://github.com/Open-Dev-Society/OpenSkydive/releases/download/v0.1.0-preview.1/OpenSkydive-0.1.0-preview-arm64.dmg.sha256">SHA-256</a><a href="/install/">Install guide</a></div>
+        <p class="build-option">Or build from source with Xcode, Git and Node.js.</p>
         <div class="terminal">
           <div class="bar"><i></i><i></i><i></i><span>Terminal</span>
             <button id="copy" aria-live="polite"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M4 16a3 3 0 0 1-2-3V5a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3"/></svg><span>Copy commands</span></button>

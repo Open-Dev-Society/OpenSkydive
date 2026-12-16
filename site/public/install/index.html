@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Install OpenSkydive on macOS 26+ | Open Dev Society</title>
-  <meta name="description" content="Build OpenSkydive from source, grant microphone and device access on your Mac, then try a first voice command. Learn what to do if a permission keeps returning.">
+  <meta name="description" content="Download the early OpenSkydive DMG for Apple silicon on macOS 26+, or build from source. Learn about launch warnings, permissions and your first voice command.">
   <link rel="canonical" href="https://openskydive.opendevsociety.org/install/">
   <link rel="icon" href="/favicon.png" type="image/png">
   <meta name="theme-color" content="#205bc0">
@@ -12,7 +12,7 @@
   <meta property="og:site_name" content="OpenSkydive">
   <meta property="og:url" content="https://openskydive.opendevsociety.org/install/">
   <meta property="og:title" content="How to install OpenSkydive on macOS 26 and later">
-  <meta property="og:description" content="Build OpenSkydive from source, grant microphone and device access on your Mac, then try a first voice command. Learn what to do if a permission keeps returning.">
+  <meta property="og:description" content="Download the early OpenSkydive DMG for Apple silicon on macOS 26+, or build from source. Learn about launch warnings, permissions and your first voice command.">
   <meta property="og:image" content="https://openskydive.opendevsociety.org/share.jpg">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preload" href="/inter.woff2" as="font" type="font/woff2" crossorigin>
@@ -43,7 +43,7 @@
     {
       "@type": "TechArticle",
       "headline": "How to install OpenSkydive on macOS 26 and later",
-      "description": "Build OpenSkydive from source, grant microphone and device access on your Mac, then try a first voice command. Learn what to do if a permission keeps returning.",
+      "description": "Download the early OpenSkydive DMG for Apple silicon on macOS 26+, or build from source. Learn about launch warnings, permissions and your first voice command.",
       "url": "https://openskydive.opendevsociety.org/install/",
       "mainEntityOfPage": "https://openskydive.opendevsociety.org/install/",
       "dateModified": "2026-12-16",
@@ -97,8 +97,13 @@
   </div>
   <main id="content" class="wrap">
     <article>
-      <p class="intro-copy">OpenSkydive is a native Mac app from Open Dev Society. This early preview runs on macOS 26 or later. You build it on your Mac from the public Swift source.</p>
-      <h2>What do I need?</h2>
+      <p class="intro-copy">OpenSkydive is a native Mac app from Open Dev Society. This early preview runs on macOS 26 or later. On Apple silicon you can install the DMG directly or build the app from source.</p>
+      <h2>Download the Mac preview</h2>
+<p><strong>Apple has not notarized this build.</strong> It has an ad-hoc signature without a Developer ID. macOS may block it. Review <a href="https://support.apple.com/en-us/102445">Apple’s guidance on app warnings</a> and only proceed if you trust the source.</p>
+<p><strong><a href="https://github.com/Open-Dev-Society/OpenSkydive/releases/download/v0.1.0-preview.1/OpenSkydive-0.1.0-preview-arm64.dmg">Download OpenSkydive 0.1.0 preview for Apple silicon (11 MB DMG)</a></strong> · <a href="https://github.com/Open-Dev-Society/OpenSkydive/releases/tag/v0.1.0-preview.1">Release notes</a> · <a href="https://github.com/Open-Dev-Society/OpenSkydive/releases/download/v0.1.0-preview.1/OpenSkydive-0.1.0-preview-arm64.dmg.sha256">SHA-256</a></p>
+<p>Open the DMG, drag OpenSkydive into Applications and eject the disk image. Quit any older copy. Launch OpenSkydive from Applications and look for the menu bar icon. The app does not require Xcode to run. Connected Vivaldi sessions need Node.js and Vivaldi installed separately.</p>
+<p>Voice starts with Apple Speech on a fresh Mac. The <a href="/local-whisper/">optional Whisper model</a> is a separate download.</p>
+<h2>Prefer to build from source?</h2>
 <p>Install Xcode with the macOS 26 SDK or newer, Git and Node.js with npm. The project uses Node 24 in its macOS build workflow. For the optional Whisper speech model, install CMake too. You can start with Apple Speech without downloading Whisper.</p>
 <h2>Build the app</h2>
 <p>Open Terminal and run these commands in a folder where you keep projects. The first installation downloads software dependencies. Review the <a href="https://github.com/Open-Dev-Society/OpenSkydive/blob/main/THIRD_PARTY.md">dependency list</a> before giving the app control of your Mac.</p>

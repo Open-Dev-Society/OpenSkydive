@@ -98,7 +98,22 @@
   <main id="content" class="wrap">
     <article>
       <p class="intro-copy">OpenSkydive can transcribe English commands with Whisper large-v3-turbo on your Mac. The optional worker processes audio locally and passes text to the app. You can choose a separate model for planning tasks.</p>
-      <h2>Install Whisper Turbo</h2>
+      <h2>Using the Mac DMG?</h2>
+<p>The <a href="/install/">Apple silicon preview</a> includes the Whisper engine. Quit OpenSkydive. To install just the 574 MB model, run the following in Terminal. This downloads the weights from Hugging Face and verifies the file before installing it.</p>
+<pre><code>(
+  set -e
+  dir="$HOME/Library/Application Support/OpenSkydive/Models"
+  model=ggml-large-v3-turbo-q5_0.bin
+  mkdir -p "$dir"
+  cd "$dir"
+  tmp=$(mktemp .whisper-XXXXXXXX)
+  trap 'rm -f "$tmp"' EXIT
+  curl -fL "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/$model" -o "$tmp"
+  echo "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2  $tmp" | shasum -a 256 -c -
+  mv "$tmp" "$model"
+)</code></pre>
+<p>After the checksum passes, reopen OpenSkydive from Applications and choose Whisper Turbo under Transcription.</p>
+<h2>Building Whisper from source?</h2>
 <p>Follow the <a href="/install/">Mac installation guide</a> through <code>npm ci</code>. Quit the app if it is open, then run these commands in the OpenSkydive folder. Skip the first line if CMake is already installed.</p>
 <pre><code>brew install cmake
 bash Scripts/install-whisper.sh

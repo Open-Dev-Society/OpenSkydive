@@ -28,13 +28,15 @@
 > “Open my setup.”<br>
 > “What do you remember?”
 
-This example runs locally without a provider account. [Install from source](#install) · [See how memory works](docs/guide.md#memory)
+This example runs locally without a provider account. [Install from source](#build-from-source) · [See how memory works](docs/guide.md#memory)
 
 OpenSkydive can open the browser and point to a uniquely labeled button locally. When a request needs context, it asks your chosen model for the next step. You can use Apple Intelligence, run a model through Ollama, or connect an existing AI account.
 
 [Open Dev Society](https://github.com/Open-Dev-Society) builds OpenSkydive independently. The project takes inspiration from [OpenAI’s Skydive](https://openai.com/index/meet-skydive/). OpenAI describes a continuous stream of desktop video and voice. This implementation transcribes speech on the Mac and observes the window between actions. It has no affiliation with OpenAI.
 
-**Status** · Early preview for macOS. Build from source and supervise actions. Support varies by app, model, language, and the controls macOS exposes.
+**[Download the early preview for Apple silicon](https://github.com/Open-Dev-Society/OpenSkydive/releases/download/v0.1.0-preview.1/OpenSkydive-0.1.0-preview-arm64.dmg)** · macOS 26+ · 11 MB · [Release notes](https://github.com/Open-Dev-Society/OpenSkydive/releases/tag/v0.1.0-preview.1) · [SHA-256](https://github.com/Open-Dev-Society/OpenSkydive/releases/download/v0.1.0-preview.1/OpenSkydive-0.1.0-preview-arm64.dmg.sha256)
+
+**This preview is ad-hoc signed and has no Apple notarization. macOS may block the first launch.** Supervise actions. Support varies by app, model, language, and the controls macOS exposes.
 
 ## Watch a task run
 
@@ -55,6 +57,10 @@ The pointer follows your mouse while you speak and moves to controls when a task
 **Memory** stays on this Mac. By default, direct preference statements and pairs of app launches you request can be saved. Review or turn off learning in **Personal AI → Memory**. Sharing saved preferences or the broader list of running apps with an external planner is opt-in.
 
 ## Install
+
+On Apple silicon with macOS 26 or later, you can [download the DMG](https://github.com/Open-Dev-Society/OpenSkydive/releases/download/v0.1.0-preview.1/OpenSkydive-0.1.0-preview-arm64.dmg). Read the [installation and trust notes](https://openskydive.opendevsociety.org/install/) first. Drag OpenSkydive to Applications, eject the image and open the app from Applications. The DMG includes the Whisper engine. [Install the optional model](https://openskydive.opendevsociety.org/local-whisper/) separately or use Apple Speech. The connected Vivaldi integration requires Node.js and Vivaldi.
+
+### Build from source
 
 Use a Mac running **macOS 26 or later**, Xcode with the macOS 26 SDK or newer, Git, and Node.js with npm. Node 24 is a good starting point. Python 3 is needed for the main tests. Apple Intelligence is optional unless you use the on-device planner.
 

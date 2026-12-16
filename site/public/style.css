@@ -204,6 +204,12 @@ details[open] summary:after{transform:rotate(45deg)}
 .setup .wrap{max-width:840px}
 .app-icon{display:block;margin:auto auto 24px;width:clamp(74px,7vw,104px);height:auto;filter:drop-shadow(0 9px 18px #0213374d);transform:rotate(-8deg)}
 .setup p{font-size:clamp(15px,1.3vw,18px);color:#f0f6ff;margin:21px auto 34px}
+.preview-download{display:inline-flex;align-items:center;gap:10px;padding:16px 23px;border-radius:99px;background:white;color:#07152e;font-size:17px;font-weight:600;box-shadow:0 6px 15px #001c4d38;transition:background .2s}
+.preview-download:hover{background:#deedff}
+.preview-download span{font-size:14px;color:#46546b;font-weight:500}
+.preview-links{margin-top:18px;display:flex;flex-wrap:wrap;justify-content:center;gap:9px 19px;font-size:14px}
+.preview-links a{text-decoration:underline;text-underline-offset:.22em}
+.setup p.build-option{font-size:15px;margin:42px auto 14px}
 .terminal{margin:auto;width:min(624px,100%);background:linear-gradient(120deg,#081632ef,#132143d9);border-radius:21px;color:white;backdrop-filter:blur(21px);border:1px solid #ffffff52;text-align:left;box-shadow:0 22px 64px -8px #06132f78,0 2px 4px #05112e11}
 .terminal .bar{padding:14px 18px 14px 23px;font-size:14px;color:#c6d2e9;line-height:1.2;border-bottom:1px solid #ffffff18}
 .terminal .bar span{margin-left:8px}
