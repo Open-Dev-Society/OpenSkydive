@@ -58,7 +58,7 @@ Typing, clicking or dragging in another app while OpenSkydive is working can sto
 
 [Install Whisper](../README.md#local-whisper-voice-mode) to use an English speech model running in a separate process on your Mac. Choose **Transcription** in the menu bar to switch engines. Switching stops recording. Start voice again with **Control–Option–V**. Apple Speech can use available on-device languages.
 
-Whisper separates instructions after about half a second of quiet. It keeps listening. Leave a short pause between requests and keep each utterance under 27 seconds. Loud background noise can prevent detection of a pause. Whisper can still mishear a phrase. Use **Personal AI → Memory → Voice corrections** to save a spelling such as “Tare” to “Taare”. Corrections apply inside spoken requests, skip the leading command word and leave direct “type” commands alone. Choose **Clear memory** to remove all corrections, app pairs and saved entries.
+In the current source build, Whisper waits for about 360 ms of quiet after short commands and 530 ms after longer speech. The meter shows **Decoding…** during transcription. The microphone continues listening. A fully drained worker can stay warm across mic toggles. Stopping clears the input buffer. Leave a short pause between requests and keep each utterance under 27 seconds. Loud background noise can prevent detection of a pause. Whisper can still mishear a phrase. Use **Personal AI → Memory → Voice corrections** to save a spelling such as “Tare” to “Taare”. Corrections apply inside spoken requests, skip the leading command word and leave direct “type” commands alone. Choose **Clear memory** to remove all corrections, app pairs and saved entries.
 
 While Whisper decodes, the app can prepare a local accessibility tree for the focused window. The next action checks the foreground app again. During multi-step interaction, macOS notifications can wake up the next observation when a menu, field or value changes. The app still reads the result before treating a change notification as useful. Apps with limited accessibility support can require additional time.
 
@@ -91,6 +91,11 @@ The same approach works with other named lists and tables. Try **Click Preview i
 Spoken replies are off by default. Playback is suppressed while the microphone is on to avoid picking up the assistant’s own words. Turn the mic off and choose **Read aloud** from the menu to play the last answer.
 
 ## App and browser control
+
+In the current source build, try **Open Gmail** in Vivaldi. For recognized sites OpenSkydive looks for a matching tab in the foreground window. It checks the selected tab and the page address when reusing a tab. If there is no unique match, it can open the site directly. **Switch to the Gmail tab** targets an existing tab only. If several tab titles match, give a more specific title. Explicit **in this tab** and **in a new tab** requests keep their placement.
+
+Say **Open Gmail and then scroll down** to queue two steps. If opening fails, the dependent scroll is dropped. A separate request such as **Open Calculator** can still run. Saying **Cancel task** clears the queue.
+
 
 - **Open browser** uses your default HTTPS handler. **Open Vivaldi** chooses Vivaldi explicitly. Both work without screen and device access.
 - **Open x.com here**, **Here, open x.com** and **In this tab, open x.com** ask Vivaldi to reuse the current tab. The app also recognizes “hear” or “hair” as a spoken “here” in website commands. The app checks the window, address bar and exact typed URL before pressing Return. If it cannot verify the address bar, it hands the URL to macOS, which may open a new tab. **Open browser and open x.com there** and **Open x.com in a new tab** route directly to the browser. These requests skip model planning. Return in an ordinary web form still requires review.

@@ -34,8 +34,10 @@ extension Session {
     listeningTask = Task { [weak self] in
       guard let self, self.recordingID == id, self.listening else { return }
       do {
-        self.voice.decoding = { [weak self] in
-          guard let self, self.listening, self.recordingID == id, !self.busy, self.work == nil,
+        self.voice.decoding = { [weak self] decoding in
+          guard let self, self.listening, self.recordingID == id else { return }
+          self.transcribing = decoding
+          guard decoding, !self.busy, self.work == nil,
             self.permissions.read, self.attachment == nil, !self.web.active,
             let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier, pid != getpid()
           else { return }
@@ -44,6 +46,10 @@ extension Session {
         try await self.voice.begin(
           receive: { [weak self] text, final in
             guard let self, self.recordingID == id else { return }
+            if text == "[unclear]" {
+              if !self.busy { self.present(.error, "I couldn’t make out that command. Still listening.") }
+              return
+            }
             self.hear(text, final: final)
           },
           level: { [weak self] volume in

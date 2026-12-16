@@ -23,6 +23,7 @@ struct VoiceMeter: View {
 extension Session {
   var micStatus: String {
     if !microphoneReady { return lastAudio == nil ? "Starting…" : "No audio" }
+    if transcribing { return "Decoding…" }
     return "Listening"
   }
   var showVoiceIndicator: Bool { listening && (compact || !review.isEmpty) }
@@ -42,6 +43,7 @@ struct VoiceIndicator: View {
         HStack(spacing: 9) {
           VoiceMeter(level: session.level, ready: session.microphoneReady)
           Text(session.micStatus).font(.system(size: 13, weight: .semibold))
+            .lineLimit(1).minimumScaleFactor(0.85)
             .frame(maxWidth: .infinity, alignment: .leading)
           Image(systemName: "mic.slash.fill").font(.system(size: 13, weight: .medium))
             .foregroundStyle(.white.opacity(0.82)).frame(width: 28, height: 30)

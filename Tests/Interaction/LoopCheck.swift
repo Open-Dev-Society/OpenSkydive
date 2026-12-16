@@ -163,7 +163,7 @@ import AppKit
     session.cancelActions()
     session.hear("Clear marks", final: true)
     session.hear("Clear arrows", final: true)
-    guard session.busy, session.listening, session.speechQueue == ["Clear arrows"]
+    guard session.busy, session.listening, session.speechQueue.map(\.command) == ["Clear arrows"]
     else { throw Problem("Live task queue") }
     try clickHeader(panel, screen: screen, right: true)
     guard !session.listening, session.busy else { throw Problem("Mic stop cancelled a run") }

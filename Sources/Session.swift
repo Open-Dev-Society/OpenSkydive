@@ -120,7 +120,9 @@ import SwiftUI
   var lastAudio: TimeInterval?
   var settleSpeech: Task<Void, Never>?
   var liveSpeech = LiveSpeech()
-  var speechQueue = [String]()
+  var continuingSpeech = false
+  var speechQueue = [SpokenStep]()
+  @Published var transcribing = false
   @Published var microphoneReady = false
   var compact: Bool {
     !expanded && !previewingVoice && review.isEmpty && !screenSetup && !accessNeeded
@@ -187,8 +189,10 @@ import SwiftUI
     audioWatch = nil
     lastAudio = nil
     liveSpeech = LiveSpeech()
+    continuingSpeech = false
     voice.stop()
     voice.recycleWhisper()
+    transcribing = false
     microphoneReady = false
     listening = false
     transcript = ""
@@ -354,8 +358,10 @@ import SwiftUI
       status = ""
       work = nil
       if failed && !speechQueue.isEmpty {
-        discardPendingActions()
-        present(.error, answer + " I stopped the queued steps.")
+        // A failed prerequisite invalidates dependent actions, not a new
+        // utterance with its own explicit destination.
+        speechQueue.removeFirst(speechQueue.prefix { !$0.independent }.count)
+        if speechQueue.isEmpty { present(.error, answer + " I stopped the dependent steps.") }
       }
       if !speechQueue.isEmpty {
         advanceSpeech()
@@ -387,6 +393,15 @@ import SwiftUI
       Intent.browser($0)
     }
     refreshPermissions()
+    if activeBrowser == "Vivaldi", !web.active, !strictReview,
+      let name = Intent.requestedTab(query)
+    {
+      guard permissions.ready else { throw Problem(Native.access) }
+      guard try await selectTab(name) else {
+        throw Problem("I couldn’t identify a single matching Vivaldi tab. Say more of its title.")
+      }
+      return "Selected the " + name + " tab."
+    }
     if let request = WorkspaceContext.Request.parse(query) {
       let context = WorkspaceContext.live()
       if case .switchWindow(let title) = request { return try await context.focusWindow(title) }
@@ -479,6 +494,12 @@ import SwiftUI
           try await web.open(url, current: placement == .current)
           return "Opened " + destination + " in connected Vivaldi."
         }
+        if browser == "Vivaldi", placement == .automatic,
+          let name = Intent.service(url), try await selectTab(name, host: url.host)
+        {
+          preferredBrowser = browser
+          return "Opened " + destination + " in Vivaldi."
+        }
         status = "Opening " + (browser ?? "browser")
         if browser == "Vivaldi", placement == .current, permissions.ready,
           !strictReview, let front = NSWorkspace.shared.frontmostApplication,
@@ -491,6 +512,11 @@ import SwiftUI
         let used = try await Desktop.navigate(url, in: browser)
         try Task.checkCancellation()
         if let browser { preferredBrowser = browser }
+        if used == "Vivaldi", permissions.ready, let host = url.host,
+          Intent.service(url) != nil, speechQueue.first?.independent == false
+        {
+          try await waitForSite(host)
+        }
         return "Opened \(destination) in \(used)."
       }
     }
@@ -959,6 +985,12 @@ import SwiftUI
           } else if [.doubleClick, .drag].contains(step.kind), let point {
             let dest = Int(step.value).flatMap { $0 > 0 ? controls[safe: $0 - 1]?.point : nil }
             try Native.pointer(step, at: point, pid: front.processIdentifier, destination: dest)
+          } else if step.kind == .click, front.bundleIdentifier == "com.vivaldi.Vivaldi",
+            (Native.attr(el, kAXSubroleAttribute) as String?) == "AXTabButton",
+            let observedWindow
+          {
+            try await BrowserTabs.activate(el, pid: front.processIdentifier, window: observedWindow,
+                                           title: Native.currentName(el))
           } else if step.kind == .type {
             try await Native.insert(step.value, into: el, pid: front.processIdentifier)
           } else {

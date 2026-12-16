@@ -6,18 +6,36 @@ struct SpeechTurns {
   private var samples = [Float]()
   private var voiced = 0
   private var quiet = 0
-  private var floor = 0.001
+  private var floor = 0.00065
+  private var recentLevels = [Double]()
+  private var levelIndex = 0
+  private var peak = 0.0
   private var overflow = false
 
   mutating func feed(_ frame: [Float], rate: Double, rms: Double) throws -> [Float]? {
     guard !frame.isEmpty, rate > 0 else { return nil }
-    let loud = rms > max(0.0028, floor * (voiced > 0 ? 1.65 : 2.5))
+    // Re-estimate ambient sound even during a turn. A fan that starts
+    // above the original threshold used to hold one recording open forever.
+    let capacity = max(12, Int(1.6 * rate / Double(frame.count)))
+    if recentLevels.count < capacity {
+      recentLevels.append(rms)
+    } else {
+      recentLevels[levelIndex % capacity] = rms
+    }
+    levelIndex += 1
+    if levelIndex % 4 == 0 && recentLevels.count >= 8 {
+      let low = recentLevels.sorted()[recentLevels.count / 6]
+      let weight = low < floor ? 0.55 : (voiced == 0 ? 0.24 : 0.07)
+      floor += (low - floor) * weight
+    }
+    peak = max(peak, rms)
+    let loud = rms > max(0.0012, floor * (voiced > 0 ? 1.65 : 2.6))
     if loud {
       voiced += frame.count
       quiet = 0
     } else {
       quiet += frame.count
-      if voiced == 0 { floor = 0.94 * floor + 0.06 * rms }
+      if voiced == 0 { peak = 0 }
     }
     if !overflow { samples.append(contentsOf: frame) }
     if voiced == 0 {
@@ -26,17 +44,20 @@ struct SpeechTurns {
       return nil
     }
     if samples.count > Int(rate * 27) { overflow = true }
-    guard quiet >= Int(rate * 0.53) else { return nil }
+    // Short requests settle quickly. Give longer dictation room for pauses.
+    let pause = samples.count < Int(rate * 3.2) ? 0.36 : 0.53
+    guard quiet >= Int(rate * pause) else { return nil }
     defer {
       samples.removeAll(keepingCapacity: true)
       quiet = 0
       voiced = 0
       overflow = false
+      peak = 0
     }
     guard !overflow else {
       throw Problem("That instruction was too long. Split it into two shorter requests.")
     }
-    guard voiced >= Int(rate * 0.11) else { return nil }
+    guard voiced >= Int(rate * 0.09), peak > floor * 2.1 else { return nil }
     // Average each source interval into 16 kHz mono, preserving the duration
     // at both 44.1 and 48 kHz. No audio is written to disk.
     let scale = rate / 16000
@@ -71,7 +92,7 @@ final class LocalWhisper {
   private let queue = DispatchQueue(
     label: "org.opendevsociety.openskydive.whisper", qos: .userInitiated)
   private var turns = SpeechTurns()
-  var decoding: (() -> Void)?
+  var decoding: ((Bool) -> Void)?
   private var pending = 0
   private var stopped = false
   private var timeout: Task<Void, Never>?
@@ -98,6 +119,16 @@ final class LocalWhisper {
     exchange(nil)
   }
 
+  // Never carry audio or a pending response across microphone sessions.
+  func park(onFailure: @escaping (String) -> Void) -> Bool {
+    guard !stopped, process.isRunning, pending == 0 else { return false }
+    turns = SpeechTurns()
+    decoding = nil
+    receive = { _, _ in }
+    failed = onFailure
+    return true
+  }
+
   func stop() {
     stopped = true
     timeout?.cancel()
@@ -110,9 +141,20 @@ final class LocalWhisper {
     do {
       guard let samples = try turns.feed(frame, rate: rate, rms: rms) else { return }
       guard pending < 5 else { throw Problem("Whisper is falling behind. Start voice again.") }
-      decoding?()
+      decoding?(true)
       exchange(samples)
     } catch { failed(error.localizedDescription) }
+  }
+
+  // Guard against model loops in one clip. Never deduplicate across turns.
+  static func singleTurn(_ text: String) -> String {
+    let parts = text.components(separatedBy: CharacterSet(charactersIn: ".!?"))
+      .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    guard parts.count > 1, let first = parts.first,
+      Intent.group(first, #"^(?:open|switch to|go to|launch|click|scroll|press|select|tap)\b"#) != nil,
+      parts.dropFirst().allSatisfy({ $0.caseInsensitiveCompare(first) == .orderedSame })
+    else { return text }
+    return first
   }
 
   private static func read(_ pipe: FileHandle, _ count: Int) throws -> Data {
@@ -150,11 +192,12 @@ final class LocalWhisper {
           self.pending -= 1
           self.watch()
           if samples != nil {
+            self.decoding?(self.pending > 0)
             let lower = text.lowercased()
             guard !lower.contains("[blank_audio]"), !lower.hasPrefix("[music]"),
               !lower.contains("openskydive, vivaldi, spotify, youtube")
             else { return }
-            if !text.isEmpty { self.receive(text, true) }
+            if !text.isEmpty { self.receive(Self.singleTurn(text), true) }
           }
         }
       } catch {

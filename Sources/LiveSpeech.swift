@@ -63,6 +63,9 @@ struct LiveSpeech {
       return (240, false)
     }
     if text != "scroll", QuickCommand.scroll(text) != nil { return (240, true) }
+    if Intent.sites[Intent.key(Intent.strip(text, Intent.opening))] != nil {
+      return (240, false)
+    }
     if let url = Intent.localURL(Intent.strip(text, Intent.opening)), url.port == nil {
       // The speaker may still be about to supply the port.
       return (950, false)
@@ -87,7 +90,7 @@ struct LiveSpeech {
     guard
       let range = text.range(
         of:
-          #"(?i),?\s+(?:and then|then|and)\s+(?=(?:open|launch|switch|click|tap|scroll|select|press|type|play|search|find|show|draw|annotate)\b)"#,
+          #"(?i)(?:,?\s+(?:and then|then|and)\s+|[.!?]\s+)(?=(?:open|launch|switch|click|tap|scroll|select|press|type|play|search|find|show|draw|annotate)\b)"#,
         options: .regularExpression)
     else { return nil }
     let first = String(text[..<range.lowerBound])
@@ -129,16 +132,47 @@ struct LiveSpeech {
   }
 }
 
+struct SpokenStep {
+  let command: String
+  let independent: Bool
+
+  init(_ command: String, startsTurn: Bool) {
+    self.command = command
+    guard startsTurn, Intent.navigation(command).tab == .automatic,
+      Intent.strip(Intent.clean(command), Intent.opening) != Intent.clean(command),
+      Intent.group(command, #"^(?:and|then|next)\b"#) == nil else {
+      independent = false
+      return
+    }
+    switch Intent.resolve(command) {
+    case .app, .web, .folder: independent = true
+    default: independent = false
+    }
+  }
+}
+
 extension Session {
   func hear(_ fragment: String, final: Bool) {
     guard listening else { return }
     let before = liveSpeech.pending
-    let ready = liveSpeech.update(memory.correctSpeech(fragment), final: final)
-    transcript = liveSpeech.pending
-    for command in ready {
-      guard listening else { return }
-      acceptSpeech(command)
+    // A fresh, complete navigation command supersedes an abandoned
+    // fragment such as “open the …”. Never splice it onto literal dictation.
+    let corrected = memory.correctSpeech(fragment)
+    if final && !before.isEmpty && !LiveSpeech.complete(before),
+      !Intent.clean(before).lowercased().hasPrefix("type "),
+      SpokenStep(corrected, startsTurn: true).independent
+    {
+      liveSpeech = LiveSpeech()
+      continuingSpeech = false
     }
+    let ready = liveSpeech.update(corrected, final: final)
+    transcript = liveSpeech.pending
+    for (index, command) in ready.enumerated() {
+      guard listening else { return }
+      acceptSpeech(command, startsTurn: index == 0 && !continuingSpeech)
+      continuingSpeech = true
+    }
+    if final && transcript.isEmpty { continuingSpeech = false }
     guard listening, final || before != transcript else { return }
     settleSpeech?.cancel()
     guard LiveSpeech.complete(transcript) else { return }
@@ -171,11 +205,12 @@ extension Session {
       // Rotate before dispatch, independently of how long the desktop task takes.
       self.voice.startSegment()
       self.transcript = ""
-      self.acceptSpeech(command)
+      self.acceptSpeech(command, startsTurn: !self.continuingSpeech)
+      self.continuingSpeech = false
     }
   }
 
-  private func acceptSpeech(_ command: String) {
+  private func acceptSpeech(_ command: String, startsTurn: Bool) {
     let normalized = Intent.clean(command).lowercased()
     if ["stop listening", "turn off the microphone", "mute microphone"].contains(normalized) {
       endListening()
@@ -188,14 +223,14 @@ extension Session {
       return
     }
     // Never replace an in-flight click, or let two tasks operate the desktop at once.
-    speechQueue.append(command)
+    speechQueue.append(SpokenStep(command, startsTurn: startsTurn))
     advanceSpeech()
   }
 
   func advanceSpeech() {
     guard work == nil, !busy, !speechQueue.isEmpty else { return }
     let command = speechQueue.removeFirst()
-    submit(command, dictated: true)
+    submit(command.command, dictated: true)
   }
 
   func discardPendingActions() {
@@ -203,6 +238,7 @@ extension Session {
     settleSpeech?.cancel()
     if listening && !liveSpeech.pending.isEmpty { voice.startSegment() }
     liveSpeech = LiveSpeech()
+    continuingSpeech = false
     transcript = ""
   }
 

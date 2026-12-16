@@ -152,6 +152,9 @@ enum Intent {
 
   static func webURL(_ name: String) -> URL? {
     if let url = localURL(name) { return url }
+    if ["googlemail", "gmailinbox"].contains(key(name)) {
+      return URL(string: "https://mail.google.com")
+    }
     if let host = sites[key(name)] { return URL(string: "https://" + host) }
     if name.lowercased() == "x com" { return URL(string: "https://x.com") }
     let text = name.replacingOccurrences(of: " dot ", with: ".", options: .caseInsensitive)
@@ -208,6 +211,12 @@ enum Intent {
     -> Destination?
   {
     var text = navigation(raw).text
+    // Conversational qualifiers on a known service shouldn't send a simple
+    // navigation request through the general planner.
+    if let parts = group(text, #"^((?:open|switch to|go to|bring up|take me to) (?:the |my )?)(.+?) (?:for me|again|right now|website|site|in (?:the |my )?browser)$"#),
+      sites[key(parts[1])] != nil {
+      text = parts[0] + parts[1]
+    }
     guard !text.isEmpty else { return nil }
     var preferred = current
     var explicitBrowser = false

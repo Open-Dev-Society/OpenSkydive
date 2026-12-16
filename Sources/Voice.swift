@@ -27,13 +27,13 @@ final class Voice {
   private var partial = ""
   private var hints = [String]()
 
-  var decoding: (() -> Void)?
+  var decoding: ((Bool) -> Void)?
   private var whisper: LocalWhisper?
   private var warmWorker: LocalWhisper?
   private var warmup: Task<Void, Never>?
 
   // Load Metal kernels without opening the microphone or observing the screen.
-  // An idle worker has never received user audio.
+  // Each decode uses a fresh context. Park only a fully drained worker.
   @MainActor func prepareWhisper() {
     warmup?.cancel()
     guard LocalWhisper.enabled, let worker = LocalWhisper.executable else {
@@ -82,7 +82,13 @@ final class Voice {
     failed = nil
     lastSound = -Double.infinity
     endCapture()
-    whisper?.stop()
+    if let worker = whisper, warmWorker == nil, LocalWhisper.enabled,
+      worker.park(onFailure: { [weak self] _ in self?.warmWorker = nil })
+    {
+      warmWorker = worker
+    } else {
+      whisper?.stop()
+    }
     whisper = nil
     task?.cancel()
     task = nil
