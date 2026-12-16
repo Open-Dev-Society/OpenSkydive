@@ -6,22 +6,22 @@
   <title>OpenSkydive by Open Dev Society | Open-source Mac AI agent</title>
   <meta name="description" content="OpenSkydive is an open-source Mac assistant by Open Dev Society. Control apps by voice or text, use local Whisper and save workflows. Build for macOS 26+.">
   <link rel="canonical" href="https://openskydive.opendevsociety.org/">
-  <meta name="theme-color" content="#205bc0">
+  <meta name="theme-color" content="#ffffff">
   <link rel="icon" type="image/png" href="favicon.png">
   <meta property="og:site_name" content="OpenSkydive by Open Dev Society">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://openskydive.opendevsociety.org/">
-  <meta property="og:title" content="OpenSkydive — Your Mac, by voice.">
+  <meta property="og:title" content="OpenSkydive — Talk to your Mac.">
   <meta property="og:description" content="Control Mac apps by voice or text, save routines and choose your own AI. Open source by Open Dev Society.">
   <meta property="og:image" content="https://openskydive.opendevsociety.org/share.jpg">
-  <meta property="og:image:alt" content="OpenSkydive icon descending through the clouds by parachute. Your Mac, by voice.">
+  <meta property="og:image:alt" content="An illustrated cursor parachutes next to the words Talk to your Mac.">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="preload" href="inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="serif.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="sky.webp" as="image" fetchpriority="high">
+  <link rel="preload" href="geist.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="illustrated.css">
   <script defer src="app.js"></script>
   <script type="application/ld+json">{
   "@context": "https://schema.org",
@@ -87,88 +87,94 @@
   ]
 }</script>
 </head>
-<body>
+<body class="illustrated">
   <a href="#demo" class="skip">Skip to demo</a>
   <main>
-    <div class="sky" id="top">
-      <header class="wrap">
-        <a href="#top" class="brand"><img width="38" height="38" src="icon.png" alt="">OpenSkydive</a>
-        <nav aria-label="Main"><a href="#demo">Demo</a><a href="/compare/">Compare</a><a href="#install">Install</a></nav>
-        <a class="github" href="https://github.com/Open-Dev-Society/OpenSkydive"><img src="github.svg" alt="" width="19" height="19">Star on GitHub<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24"><path d="M12 2l3.15 6.56 7.35 1.05-5.29 5.12L18.46 22 12 18.55 5.54 22l1.25-7.27L1.5 9.61l7.35-1.05Z" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.8"/></svg></a>
+    <div id="top" class="illustrated-top">
+      <header class="wrap illustrated-header">
+        <a href="#top" class="brand illustrated-brand">
+          <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
+            <path fill="#1472fa" d="M11 4Q18-3 25 4Q35 5 34 15Q39 22 31 28Q30 35 20 34Q11 38 7 31Q-2 29 2 19Q-2 10 6 8Z"/>
+            <path fill="white" d="M10.5 12Q9.4 8.9 12.7 10L26 15.3Q29 16.8 26 18.2L20 20.2 17.6 26Q16.5 28.2 15.3 25.6Z"/>
+          </svg>OpenSkydive
+        </a>
+        <nav aria-label="Main" class="illustrated-nav">
+          <a href="#demo">Demo</a>
+          <a href="/compare/">Compare</a>
+          <details class="guides-menu">
+            <summary>Guides</summary>
+            <div class="guide-links">
+              <a href="/voice-commands/">Voice commands</a>
+              <a href="/local-whisper/">Local Whisper</a>
+              <a href="/install/">Installation</a>
+            </div>
+          </details>
+        </nav>
+        <div class="header-actions">
+          <a class="github" href="https://github.com/Open-Dev-Society/OpenSkydive"><img src="github.svg" alt="" width="18" height="18">GitHub</a>
+          <a class="get-app" href="#install">Get the app</a>
+        </div>
       </header>
       <section class="hero wrap" aria-labelledby="heading">
         <div class="intro">
-          <h1 id="heading"><span class="sr-only">OpenSkydive by Open Dev Society. </span>Your Mac,<br><em>by voice.</em></h1>
-          <p>Tell OpenSkydive which apps to open, where to click and what to type. Save your routines and bring your own AI to this open-source Mac assistant.</p>
+          <h1 id="heading">Talk to<br>your Mac.</h1>
+          <p>OpenSkydive opens apps, types and clicks for you. Just say what you need.</p>
           <div class="actions">
-            <a href="#install" class="button"><img src="apple.svg" width="20" height="20" alt="">Download for Mac</a>
-            <a href="#demo" class="watch"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="12" stroke="currentColor" stroke-width="1.4" fill="none"/><path d="M10.5 7.8 18.4 13l-7.9 5.2z" fill="currentColor"/></svg>Try the demo</a>
+            <a href="#install" class="button" id="hero-download"><img src="apple.svg" width="20" height="20" alt="">Download for Mac</a>
+            <a href="#demo" class="watch">Try the demo</a>
           </div>
-          <small>macOS 26+ <b>·</b> Apple silicon · Early preview</small>
-          <a class="mobile-compare" href="/compare/">Compare Mac assistants</a>
         </div>
-        <div class="drop" aria-hidden="true">
-          <svg class="drift" viewBox="0 0 710 700" fill="none">
-            <path d="M752 34 C526 28 780 287 594 343 C411 393 596 512 591 421 S359 450 314 541 C245 682 101 493 61 647" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-dasharray="5 10" opacity=".72"/>
-          </svg>
-          <div class="parachute"><img src="canopy.svg" width="540" height="616" alt="" fetchpriority="high"><img src="icon.png" class="cargo" width="160" height="160" alt=""></div>
-        </div>
+        <img class="hero-parachute" src="/compare/cursor-parachute.svg" width="640" height="520" alt="" fetchpriority="high">
       </section>
     </div>
     <section class="demo wrap" id="demo" aria-labelledby="try">
-      <h2 id="try">See it in <em>action.</em></h2>
-      <div class="requests" role="group" aria-label="Choose a demo">
-        <button data-scene="music" aria-pressed="true">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17V5l12-2v12M9 9l12-2"/><ellipse cx="6" cy="18" rx="3" ry="2.5"/><ellipse cx="18" cy="16" rx="3" ry="2.5"/></svg>Play music
-        </button>
-        <button data-scene="notes" aria-pressed="false">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4H6a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3h11a3 3 0 0 0 3-3v-7M9 12l10-10 3 3-10 10-4 1z"/></svg>Type a note
-        </button>
-        <button data-scene="label" aria-pressed="false">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l7 18 3-8 8-3zM16 5l3-3M19 7h3M13 2v2"/></svg>Point it out
-        </button>
-      </div>
-      <div class="demo-stage">
-        <div class="device">
-          <div class="bezel">
-            <div class="screen" id="screen" data-scene="music" aria-hidden="true">
-              <div class="menubar">
-                <img src="apple.svg" alt=""><b id="appname">Music</b><span>File</span><span>Edit</span><span>View</span>
-                <svg class="system" viewBox="0 0 80 16"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.45"><rect width="19" height="10" x="1" y="3" rx="2.5"/><path d="M22 7v2M31 6q7-7 14 0m-12 2q5-5 10 0m-8 2q3-3 6 0m-3 2h.2M65 11l4 4"/><circle cx="62" cy="8" r="4.5"/></g><rect x="3" y="5" width="15" height="6" rx="1"/></svg>
-                <time>9:41 AM</time>
-              </div>
-              <div class="notch"><img src="icon.png" alt=""><span></span></div>
-              <div class="window">
-                <div class="bar"><i></i><i></i><i></i>
-                  <div class="history"><svg viewBox="0 0 36 16"><path d="m8 2-6 6 6 6m18-12 6 6-6 6"/></svg></div>
-                  <div class="search"><svg viewBox="0 0 20 20"><circle cx="8" cy="8" r="6"/><path d="m13 13 5 5"/></svg>Search</div>
-                </div>
-                <div class="music">
-                  <div class="album"><em>Blue Hour</em><small>DAYBREAK</small></div>
-                  <div class="tracks">
-                    <small>PLAYLIST</small>
-                    <strong>Morning light</strong>
-                    <span class="byline"><span>3 songs, 11 minutes</span><span>Playing Blue Hour · Daybreak</span></span>
-                    <div class="song first"><span class="play"></span><span>Blue Hour</span><time>3:42</time></div>
-                    <div class="song"><span>2</span><span>On the Horizon</span><time>4:06</time></div>
-                    <div class="song"><span>3</span><span>Slow Motion</span><time>3:15</time></div>
-                  </div>
-                </div>
-                <div class="notes">
-                  <div class="folders"><b>iCloud</b><span>Notes</span><span>Personal</span><span>Trips</span></div>
-                  <div class="paper"><small>Saturday at 9:41 AM</small><strong>Weekend plans</strong><span>Meet Sam for coffee</span><span>Walk through the park</span><span id="note"></span></div>
-                </div>
-              </div>
-              <div class="annotation">
-                <span>Search</span>
-                <svg viewBox="0 0 90 60" fill="none"><path d="M4 32Q42 9 84 33m-16-20 16 20-24 4" stroke-linejoin="round" stroke-linecap="round" stroke-width="4" stroke="white"/></svg>
-              </div>
-              <div class="pointer"><svg viewBox="0 0 32 36"><path d="M3 5Q2 1 6 3l22 14q3 2-1 3l-10 1-7 10q-2 3-3-1Z" fill="#061335" stroke="white" stroke-width="1.8"/></svg></div>
-              <div class="command"><span class="bars"><i></i><i></i><i></i><i></i><i></i></span><span id="command">“Play the first song”</span></div>
+      <h2 id="try" class="sr-only">Try the OpenSkydive demo</h2>
+      <div class="checklist-demo" id="checklist-demo">
+        <img class="checklist-landscape" src="checklist-landscape.webp" width="2400" height="1200" alt="">
+        <div class="checklist-paper">
+          <div class="checklist-bar">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 5 2 2 4-4m3 3h9M3 12l2 2 4-4m3 3h9M3 19l2 2 4-4m3 3h9"/></svg>
+            Packing list
+            <button type="button" id="copy-list"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M4 16a3 3 0 0 1-2-3V5a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3"/></svg><span>Copy</span></button>
+          </div>
+          <div class="checklist-body">
+            <h3>Weekend in the Alps</h3>
+            <div class="checklist-row">
+              <input class="task-check" type="checkbox" aria-label="Mark cabin booking complete" checked>
+              <input class="task-text" aria-label="Edit first task" value="Book the cabin" maxlength="40">
+            </div>
+            <div class="checklist-row">
+              <input class="task-check" id="trail-task" type="checkbox" aria-label="Mark trail map download complete" checked>
+              <input class="task-text" aria-label="Edit second task" value="Download the trail map" maxlength="40">
+              <svg class="checklist-cursor" width="40" height="42" viewBox="0 0 40 42" aria-hidden="true"><path d="M3 6q-1-5 5-3l28 11q5 2 0 5l-12 4-4 12q-2.5 6-5 0Z" stroke="white" stroke-width="3" fill="#1973ff" stroke-linejoin="round"/></svg>
+            </div>
+            <div class="checklist-row">
+              <input class="task-check" type="checkbox" aria-label="Mark camera packing complete">
+              <input class="task-text" aria-label="Edit third task" value="Pack the camera" maxlength="40">
             </div>
           </div>
-          <div class="base"></div>
         </div>
+        <button id="checklist-command" type="button" aria-label="Replay checklist demo">
+          <span class="checklist-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+          <span class="checklist-phrase">Check off the trail map</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 4v6h6m-6 0a9 9 0 1 1 1.5 7"/></svg>
+        </button>
+      </div>
+      <div class="annotation-demo" id="annotation-demo" data-demo="circle" hidden>
+        <img src="annotation-landscape.webp" width="2400" height="1380" alt="A warm sunset over a mountain lake" loading="lazy">
+        <button type="button" id="annotation-command" aria-label="Replay annotation demo">
+          <span class="checklist-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+          <span id="annotation-phrase">Circle the sun</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 4v6h6m-6 0a9 9 0 1 1 1.5 7"/></svg>
+        </button>
+        <svg class="sun-mark" viewBox="0 0 198 146" fill="none" aria-hidden="true"><path d="M158 17C101 -5 15 15 9 72C3 134 177 151 187 70C192 23 99 1 43 34" pathLength="1" stroke="#151515" stroke-width="5" stroke-linecap="round"/></svg>
+        <span class="sun-caption">Golden hour</span>
+      </div>
+      <div class="requests" role="group" aria-label="Choose a demo">
+        <button type="button" data-scene="checklist" aria-pressed="true">Checklist</button>
+        <button type="button" data-scene="circle" aria-pressed="false">Circle</button>
+        <button type="button" data-scene="write" aria-pressed="false">Write</button>
+        <button type="button" data-scene="point" aria-pressed="false">Point</button>
       </div>
       <div class="caption"><span>Interactive simulation · No microphone needed</span>
         <button id="replay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6m-6 0a9 9 0 1 1 1.5 7"/></svg>Replay</button>

@@ -1,73 +1,111 @@
-const screenEl = document.querySelector('#screen')
-const scenes = {
-  music: ['Music', 'Play the first song', 'Blue hour is playing.'],
-  notes: ['Notes', 'Type “Pick up the books at four”', 'The sentence was typed into Notes.'],
-  label: ['Music', 'Point to Search', 'The search field is highlighted.']
-}
 const buttons = document.querySelectorAll('[data-scene][aria-pressed]')
-const note = document.querySelector('#note')
-// Use the rendered control so the cursor follows both layouts.
-function aim() {
-  const target = {music: '.play', notes: '#note', label: '.search'}[screenEl.dataset.scene]
-  const rect = screenEl.querySelector(target).getBoundingClientRect()
-  const screen = screenEl.getBoundingClientRect()
-  const x = rect.x - screen.x + (target === '#note' ? rect.height * .85 : rect.width / 2)
-  const y = rect.y - screen.y + rect.height / 2
-  screenEl.style.setProperty('--x', x + 'px')
-  screenEl.style.setProperty('--y', y + 'px')
-}
-new ResizeObserver(aim).observe(screenEl)
-
+const checklist = document.querySelector('#checklist-demo')
+const task = document.querySelector('#trail-task')
+const taskInputs = [...checklist.querySelectorAll('.task-text')]
+const taskChecks = [...checklist.querySelectorAll('.task-check')]
+const annotation = document.querySelector('#annotation-demo')
+const annotationPhrase = document.querySelector('#annotation-phrase')
+const download = document.querySelector('#hero-download')
 const statusLine = document.querySelector('#demo-status')
-let current = 'music'
-let timer
-function play(scene) {
-  clearTimeout(timer)
-  current = scene
-  const [app, command, result] = scenes[scene]
-  const instant = matchMedia('(prefers-reduced-motion: reduce)').matches
-  screenEl.classList.remove('running','done')
-  screenEl.dataset.scene = scene
-  buttons.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.scene === scene)))
-  document.querySelector('#appname').textContent = app
-  document.querySelector('#command').textContent = '“' + command.replace(/[“”]/g,'') + '”'
-  note.textContent = ''
-  statusLine.textContent = ''
-  const text = 'Pick up the books at four'
-  const finish = () => {
-    screenEl.classList.remove('running')
-    screenEl.classList.add('done')
-    statusLine.textContent = result
-  }
-  const advance = () => {
-    if (scene === 'notes') {
-      note.textContent = instant ? text : text.slice(0,note.textContent.length + 1)
-      if (note.textContent !== text) {
-        timer = setTimeout(advance, 36)
-        return
-      }
-    }
-    finish()
-  }
-  aim()
-  if (instant) return advance()
-  timer = setTimeout(() => {
-    screenEl.classList.add('running')
-    timer = setTimeout(advance, 930)
-  }, 220)
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+const scenarios = {
+  circle: ['Circle the sun', 'The sun is circled.'],
+  write: ['Write “Golden hour”', '“Golden hour” is written over the landscape.'],
+  point: ['Point to Download', 'The Download for Mac button is highlighted.']
 }
-const observer = new IntersectionObserver(entries => {
-  if (entries.some(entry => entry.intersectionRatio >= .4)) {
-    observer.disconnect()
-    play(current)
+let current = 'checklist'
+let timer
+
+function stopDemo() {
+  clearTimeout(timer)
+  checklist.classList.remove('running')
+  annotation.classList.remove('running')
+  download.classList.remove('pointed')
+}
+
+function runChecklist() {
+  const finish = () => {
+    task.checked = true
+    checklist.classList.remove('running')
+    statusLine.textContent = 'The second item is checked off.'
   }
-}, {threshold:.4})
-observer.observe(screenEl)
-buttons.forEach(button => button.addEventListener('click', () => { observer.disconnect(); play(button.dataset.scene) }))
+  if (reducedMotion.matches) {
+    finish()
+  } else {
+    task.checked = false
+    void checklist.offsetWidth
+    checklist.classList.add('running')
+    timer = setTimeout(finish, 1300)
+  }
+}
+
+function play(scene) {
+  stopDemo()
+  current = scene
+  statusLine.textContent = ''
+  buttons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.scene === scene)))
+  checklist.hidden = scene !== 'checklist'
+  annotation.hidden = scene === 'checklist'
+  if (scene === 'checklist') {
+    runChecklist()
+    return
+  }
+  const [phrase, result] = scenarios[scene]
+  annotation.dataset.demo = scene
+  annotationPhrase.textContent = phrase
+  void annotation.offsetWidth
+  annotation.classList.add('running')
+  if (scene === 'point') {
+    download.classList.add('pointed')
+    download.scrollIntoView({block:'center', behavior:reducedMotion.matches ? 'instant' : 'smooth'})
+  }
+  statusLine.textContent = result
+  timer = setTimeout(() => {
+    annotation.classList.remove('running')
+    download.classList.remove('pointed')
+  }, scene === 'point' ? 2200 : 1300)
+}
+
+document.querySelector('.watch').addEventListener('click', () => play('checklist'))
+
+buttons.forEach(button => button.addEventListener('click', () => play(button.dataset.scene)))
 document.querySelector('#replay').addEventListener('click', () => play(current))
-document.querySelector('.watch').addEventListener('click', () => {
-  observer.disconnect()
-  observer.observe(screenEl)
+document.querySelector('#checklist-command').addEventListener('click', () => play('checklist'))
+document.querySelector('#annotation-command').addEventListener('click', () => play(current))
+taskChecks.forEach(checkbox => checkbox.addEventListener('change', () => {
+  stopDemo()
+}))
+taskInputs[1].addEventListener('input', () => {
+  checklist.querySelector('.checklist-phrase').textContent =
+    taskInputs[1].value === taskInputs[1].defaultValue ? 'Check off the trail map' : 'Check off the second task'
+})
+
+const copyList = document.querySelector('#copy-list')
+const copyLabel = copyList.querySelector('span')
+let restoreCopyLabel
+copyList.addEventListener('click', async () => {
+  const lines = taskInputs.map((input, index) => `-${taskChecks[index].checked ? ' [x]' : ' [ ]'} ${input.value}`)
+  try {
+    await navigator.clipboard.writeText(lines.join('\n'))
+    copyLabel.textContent = 'Copied'
+    statusLine.textContent = 'Packing list copied.'
+  } catch {
+    copyLabel.textContent = 'Copy failed'
+    statusLine.textContent = 'Could not copy the packing list.'
+  }
+  clearTimeout(restoreCopyLabel)
+  restoreCopyLabel = setTimeout(() => { copyLabel.textContent = 'Copy' }, 2200)
+})
+
+const guidesMenu = document.querySelector('.guides-menu')
+document.addEventListener('click', event => {
+  if (!guidesMenu.contains(event.target)) guidesMenu.open = false
+})
+guidesMenu.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && guidesMenu.open) {
+    guidesMenu.open = false
+    guidesMenu.querySelector('summary').focus()
+  }
 })
 
 const copy = document.querySelector('#copy')
