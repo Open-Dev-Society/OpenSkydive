@@ -311,7 +311,42 @@ import SwiftUI
     precondition(Intent.webURL("127.0.0.1:8000")?.port == 8000)
   }
 
+  static func checkPersonalMemory() async throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let s = Session(memory: PersonalMemory(directory: dir))
+    s.typing = true
+    s.draft = "Remember my dashboard is localhost:3000"
+    s.sendDraft()
+    await s.work?.value
+    let saved = PersonalMemory(directory: dir)
+    guard case .open(let item) = saved.command("Open my dashboard"),
+      item.destinations == ["http://localhost:3000"], s.history.isEmpty, s.draft.isEmpty
+    else { throw Problem("Local memory did not survive reload") }
+    let fresh = Session(memory: saved)
+    fresh.submit("I prefer brief replies")
+    await fresh.work?.value
+    precondition(fresh.history.isEmpty)
+    let matches = await InteractionModel.shared.recall("brief", rows: saved.state.entries.compactMap(\.preference))
+    precondition(matches == ["I prefer brief replies"])
+    saved.change { $0.autoSave = false }
+    precondition(saved.command("I prefer long replies") == nil)
+    precondition(QuickCommand.parts("click Search then type hello then press return") ==
+      ["click Search", "type hello", "press return"])
+    let shape = NotchGeometry(display: CGRect(x: 0, y: 0, width: 1000, height: 600),
+      left: nil, right: nil, menuHeight: 24)
+    precondition(shape.frame(bodyHeight: 62).width == shape.frame(bodyHeight: 122).width)
+    precondition(saved.context(local: false).isEmpty && saved.context(local: true).contains("brief"))
+    precondition(saved.command("Type open my dashboard") == nil)
+    precondition((try? saved.save(name: "my password", value: "example")) == nil)
+    for name in ["Notes", "Calculator", "Notes", "Calculator"] { saved.recordLaunch(name) }
+    precondition(saved.nextApp(after: "Notes") == "Calculator")
+    saved.clear()
+    precondition(PersonalMemory(directory: dir).state.pairs.isEmpty)
+  }
+
   static func run() async throws {
+    try await checkPersonalMemory()
     try checkDesktopReplies()
     try await checkInteractionModel()
     try testInterfaceMap()

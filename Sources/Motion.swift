@@ -34,7 +34,7 @@ struct NotchGeometry {
 
   func frame(bodyHeight: CGFloat) -> CGRect {
     guard bodyHeight > 0 else { return frame }
-    let width = bodyHeight <= 62 ? max(300, frame.width + 36) : max(424, frame.width + 104)
+    let width = max(436, frame.width + 104)
     return CGRect(
       x: floor(frame.midX - width / 2), y: frame.minY - bodyHeight, width: width,
       height: frame.height + bodyHeight)

@@ -9,13 +9,32 @@ Open **build/OpenSkydive.app**. Look for the small logo beside the camera cutout
 - Hover at the top center of the display or press **Control–Space** to reveal the microphone. Hovering keeps the current app focused and leaves the microphone off. Press Escape to collapse the notch.
 - Try **Open Vivaldi**. The app resolves the name locally, checks the launched bundle and keeps that browser for follow-up web requests. **Open YouTube**, **Search GitHub for SwiftUI** and **Open github.com in Vivaldi** use the browser directly. Naming another browser switches the conversation. New conversation clears the selection. Without a selection, the active supported browser or your system default is used. Your macOS default is left alone.
 - **Open Downloads**, **please open calc for me** and **open Vivaldi and search for mac shortcuts** also run locally. A web search opens its results in your browser and sends your search terms to that site. Web searches without a named service use Google.
-- The notch accepts voice commands. You can still ask OpenSkydive to type into an editable field in another app. Voice recognition uses installed app names as hints.
+- The notch accepts voice and text. Click its keyboard or press **Control–Option–T** to switch from listening to typing. The bar grows to five lines. Use **Shift–Return** for a line break, **Return** to submit, or **Escape** to collapse. You can still ask OpenSkydive to type into an editable field in another app. Voice recognition uses installed app names as hints.
 - Choose **Click to speak** once. Say complete instructions as you go. The app can begin one action while you are still giving the next instruction. Pauses leave the microphone on.
 - With device access enabled, try **Point to Clear** in Calculator, then **Click Clear**. Labels depend on the current app and language.
 - **Actions run immediately by default.** A click or keystroke can send a message, delete a file or change an account. Enable **Review every step** in the menu bar to check planned input. Explicit local app, folder and website commands still open directly.
 - In review mode, click **Allow once** or **Cancel**. Additional instructions wait for the current task.
-- Click the waveform or **Mic off** to stop listening. This discards an unfinished phrase and leaves accepted work running. Say **Cancel task** or choose it in the menu to cancel current and queued work. Press **Esc twice** within one second to stop everything. Global Escape detection requires macOS permission. Already delivered actions cannot be undone.
+- Click the waveform or the stop icon to stop listening. This discards an unfinished phrase and leaves accepted work running. Say **Cancel task** or choose it in the menu to cancel current and queued work. Press **Esc twice** within one second to stop everything. Global Escape detection requires macOS permission. Already delivered actions cannot be undone.
 - Choose **New conversation** from the menu to clear in-memory history. You can also say **clear**.
+
+## Memory
+
+Open the menu bar icon, then **Personal AI → Memory**. The two learning switches start on. You can turn off either, edit a saved item, remove one learned pair or clear the whole store. New conversation clears short-term history and keeps saved memories.
+
+| Say or type | Result |
+| --- | --- |
+| I prefer brief replies | Saves a direct preference locally. To save another note explicitly, begin with “Remember that…” |
+| I use Vivaldi as my browser | Saves an OpenSkydive browser choice for “Open my browser”. Your system default stays unchanged. |
+| Remember my dashboard is localhost:3000 | Gives a site a local name. Use “Open my dashboard”. |
+| Remember my setup is Notes then Calculator | Names a sequence of up to six apps and sites. “Open my setup” opens them in order. |
+| What do you remember about replies? | Searches saved entries on your Mac. |
+| Summarize my preferences | Uses Apple Intelligence on this Mac, if available. |
+| What do I usually open next? | Looks for a repeated pattern after the current app. Only “Open my usual next app” launches the suggestion. |
+| Forget my setup | Removes this named entry. |
+
+Automatic learning counts pairs of direct app launches you request within three minutes of each other. The app needs at least two occurrences and a clear winner before suggesting a next app. It does not continuously observe your activity. The latest 48 distinct pairs and up to 60 entries are kept. The preferences area lets you inspect all entries. Do not save passwords or private keys.
+
+The on-device planner can use saved preferences. External providers get up to eight recent preferences, capped at 720 characters, only if you turn that option on. A separate option includes names and visible window counts of running apps in external desktop planning. The normal active-window and screenshot settings still apply. Named setups resolve locally and only open apps and websites. A site receives a normal browser visit.
 
 ## Give a voice instruction
 

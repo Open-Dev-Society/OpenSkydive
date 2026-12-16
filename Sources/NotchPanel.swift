@@ -8,7 +8,17 @@ final class NotchPanel: NSPanel {
   override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
     frameRect
   }
-  override var canBecomeKey: Bool { false }
+  override var canBecomeKey: Bool { session?.typing == true }
+  override func performKeyEquivalent(with event: NSEvent) -> Bool {
+    if session?.typing == true,
+      event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+      let key = event.charactersIgnoringModifiers,
+      let action = ["a": "selectAll:", "c": "copy:", "v": "paste:", "x": "cut:", "z": "undo:"][key]
+    {
+      return NSApp.sendAction(NSSelectorFromString(action), to: nil, from: nil)
+    }
+    return super.performKeyEquivalent(with: event)
+  }
   override var canBecomeMain: Bool { false }
   private var geometry: NotchGeometry?
   private weak var session: Session?
@@ -38,6 +48,14 @@ final class NotchPanel: NSPanel {
     hidesOnDeactivate = false
     isReleasedWhenClosed = false
     isFloatingPanel = true
+    session.switchToVoice = { [weak self, weak session] in
+      guard let self, let session else { return }
+      session.typing = false
+      self.resignKey()
+      session.beginListening()
+      session.previewingVoice = self.frame.contains(NSEvent.mouseLocation)
+    }
+    session.showInput = { [weak self] in self?.openInput() }
     session.stage = { [weak self] in self?.layoutNotch() }
     mount(screen)
     NSWorkspace.shared.notificationCenter.addObserver(
@@ -73,6 +91,10 @@ final class NotchPanel: NSPanel {
 
   func layoutNotch() {
     guard let session, let geometry else { return }
+    if session.typing && !session.expanded {
+      if isKeyWindow { resignKey() }
+      session.typing = false
+    }
     let next = geometry.frame(bodyHeight: session.bodyHeight)
     shrink?.cancel()
     guard frame != next else { return }
@@ -129,6 +151,13 @@ final class NotchPanel: NSPanel {
 
   // Resolve a click on mouse-down, before a hover resize can move the SwiftUI buttons.
   override func sendEvent(_ event: NSEvent) {
+    if event.type == .keyDown, session?.typing == true,
+      [36, 76].contains(event.keyCode), !event.modifierFlags.contains(.shift),
+      (firstResponder as? NSTextView)?.hasMarkedText() != true
+    {
+      session?.sendDraft()
+      return
+    }
     if event.type == .leftMouseUp && consumedHeaderDown {
       consumedHeaderDown = false
       return
@@ -167,6 +196,27 @@ final class NotchPanel: NSPanel {
       }
     }
   }
+  func openInput() {
+    guard let session else { return }
+    guard !session.busy, session.review.isEmpty else {
+      session.present(.progress, "Finish or cancel the current task before typing.")
+      return
+    }
+    transition?.cancel()
+    if session.listening { session.endListening() }
+    session.expanded = true
+    session.inputHeight = 44
+    session.typing = true
+    layoutNotch()
+    makeKeyAndOrderFront(nil)
+  }
+  override func resignKey() {
+    super.resignKey()
+    if let session, session.typing {
+      session.typing = false
+      if session.expanded { session.expanded = false }
+    }
+  }
   func openVoice() {
     guard let session else { return }
     transition?.cancel()
@@ -177,6 +227,8 @@ final class NotchPanel: NSPanel {
     transition?.cancel()
     dismissed = frame.contains(NSEvent.mouseLocation)
     pointerInside = dismissed
+    if isKeyWindow { resignKey() }
+    session?.typing = false
     session?.expanded = false
   }
 }

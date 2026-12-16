@@ -3,6 +3,21 @@ import SwiftUI
 
 @MainActor final class Session: ObservableObject {
   let models = Profiles()
+  let memory: PersonalMemory
+  init(memory: PersonalMemory? = nil) { self.memory = memory ?? PersonalMemory() }
+  @Published var typing = false
+  @Published var draft = ""
+  var showInput: () -> Void = {}
+  var switchToVoice: () -> Void = {}
+  @Published var inputHeight: CGFloat = 44 { didSet { if oldValue != inputHeight { stage() } } }
+  var barHeight: CGFloat { typing ? inputHeight : 44 }
+  func sendDraft() {
+    let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard typing, !text.isEmpty, !busy else { return }
+    draft = ""
+    hide()
+    submit(text)
+  }
   let voice = Voice()
   let picker = WindowShare()
   @Published var attachment: Attachment? { didSet { stage() } }
@@ -140,7 +155,7 @@ import SwiftUI
     var value: CGFloat = 14
     if attachment != nil { value += 98 }
     if screenSetup { value += 166 } else if accessNeeded { value += 191 }
-    if !review.isEmpty { value += 146 } else { value += 48 }
+    if !review.isEmpty { value += 146 } else { value += barHeight + 4 }
     return value
   }
   var present: (DesktopMessage.Kind, String) -> Void = { _, _ in }
@@ -207,7 +222,10 @@ import SwiftUI
   }
   private var priorGuide: (window: AXUIElement, controls: [Control])?
   func planningContext(_ query: String, profile: Profile, items: [Control]) -> String {
-    var context = WorkspaceContext.live().summary(for: query, local: profile.provider == .device)
+    let local = profile.provider == .device
+    var context = WorkspaceContext.live().summary(
+      for: query, local: local || memory.state.shareApps)
+    context += memory.context(local: local)
     guard let priorGuide, let app = NSWorkspace.shared.frontmostApplication,
       Native.window(app.processIdentifier) == priorGuide.window
     else { return context }
@@ -273,8 +291,9 @@ import SwiftUI
     }
     lastRequest = query
     status = "Thinking"
+    let personal = memory.command(query)
     let remember =
-      snapshot == nil && WorkspaceContext.Request.parse(query) == nil
+      personal == nil && snapshot == nil && WorkspaceContext.Request.parse(query) == nil
       && !QuickCommand.parts(query).contains(where: {
         LocalRequest.parse($0) != nil || QuickCommand.entry($0) != nil
           || FeedAction.parse($0) != nil || CardRequest($0)?.isLocalOnly == true
@@ -285,12 +304,20 @@ import SwiftUI
         await Task.yield()
         try Task.checkCancellation()
         let result: String
-        if let snapshot {
+        if let personal {
+          result = try await useMemory(personal)
+        } else if let snapshot {
           result = try await describe(snapshot, query: query, profile: profile)
         } else {
           result = try await run(query, profile: profile)
         }
         try Task.checkCancellation()
+        if personal == nil, snapshot == nil, let app = Intent.appCommand(query),
+          let active = NSWorkspace.shared.frontmostApplication,
+          active.bundleURL == Desktop.findApp(app)
+        {
+          memory.recordLaunch(active.localizedName ?? app)
+        }
         if remember {
           let app = NSWorkspace.shared.frontmostApplication?.localizedName ?? "Mac"
           history += [
@@ -538,6 +565,7 @@ import SwiftUI
     let vision = profile.sendsDisplay
     var expectedPID = scopedPID ?? NSWorkspace.shared.frontmostApplication?.processIdentifier
     var redirected = false
+    var refreshedTarget = false
     for attempt in 0..<15 {
       try Task.checkCancellation()
       status = "Looking"
@@ -692,7 +720,9 @@ import SwiftUI
       }
       if match == nil && !vision && (!WindowInput.usable(controls, app: app) || missingPage) {
         if actions.isEmpty && Planner.isStandaloneQuestion(query) {
-          return try await Planner.chat(query: query, profile: profile)
+          return try await Planner.chat(
+            query: query, profile: profile,
+            preferences: memory.context(local: profile.provider == .device))
         }
         if !managed && !screenGranted && !trusted && WindowInput.observationOnly(plain) {
           throw Problem(
@@ -718,7 +748,7 @@ import SwiftUI
         }
         let context =
           managed
-          ? "Isolated connected browser"
+          ? "Isolated connected browser" + memory.context(local: profile.provider == .device)
           : planningContext(query, profile: profile, items: controls)
         step = try await Planner.next(
           query: query,
@@ -858,6 +888,18 @@ import SwiftUI
         if let target = controls[safe: step.target - 1], step.kind != .press, step.kind != .scroll,
           !Native.unchanged(target)
         {
+          // No event has been posted yet. Resolve a moving named button
+          // once more against the current window, never replay a sent click.
+          if !refreshedTarget, !strictReview, step.kind == .click, named != nil,
+            relation == nil, feed == nil, front.isActive
+          {
+            refreshedTarget = true
+            try await Task.sleep(for: .milliseconds(80))
+            guard front.isActive, Native.window(front.processIdentifier) == observedWindow else {
+              throw Problem("The window changed before I could use that control.")
+            }
+            continue
+          }
           throw Problem("That control changed before input. No action taken.")
         }
       }

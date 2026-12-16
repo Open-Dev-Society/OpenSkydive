@@ -90,6 +90,7 @@ struct Orb: View {
 struct PanelView: View {
   @ObservedObject var s: Session
   let geometry: NotchGeometry
+  @FocusState private var focused: Bool
   @Environment(\.accessibilityReduceMotion) private var reduced
   var body: some View {
     let size = geometry.frame(bodyHeight: s.bodyHeight).size
@@ -140,7 +141,26 @@ struct PanelView: View {
       }
       if s.screenSetup { ScreenCard(s: s) } else if s.accessNeeded { AccessCard(s: s) }
       if let shot = s.attachment { SharePreview(attachment: shot, session: s, profiles: s.models) }
-      if s.review.isEmpty {
+      if s.review.isEmpty { commandBar }
+    }
+  }
+
+  private var commandBar: some View {
+    HStack(spacing: 9) {
+      if s.typing {
+        TextField("Ask OpenSkydive…", text: $s.draft, axis: .vertical)
+          .textFieldStyle(.plain).font(.system(size: 15)).lineLimit(1...5)
+          .fixedSize(horizontal: false, vertical: true)
+          .focused($focused).onAppear { focused = true }
+          .accessibilityLabel("Command")
+          .onGeometryChange(for: CGFloat.self) {
+            ceil($0.size.height)
+          } action: { height in
+            guard s.typing else { return }
+            s.inputHeight = min(108, max(44, height + 20))
+          }
+          .transition(.opacity)
+      } else {
         Button {
           s.toggleMicrophone()
         } label: {
@@ -152,42 +172,58 @@ struct PanelView: View {
                 Capsule().fill(s.listening ? Color.cyan : Color.white.opacity(0.46))
                   .frame(width: 2.5, height: 3 + gain * power)
               }
-            }
-            .animation(reduced ? nil : .linear(duration: 0.085), value: s.level)
-            .accessibilityHidden(true)
+            }.animation(reduced ? nil : .linear(duration: 0.085), value: s.level)
+              .accessibilityHidden(true)
             Text(verbatim: s.listening ? voiceText : "Click to speak")
-              .font(.system(size: 14, weight: .medium))
-              .lineLimit(1).truncationMode(.head)
-              .foregroundStyle(.white.opacity(s.listening && s.transcript.isEmpty ? 0.75 : 1))
+              .font(.system(size: 15, weight: .medium)).lineLimit(1).truncationMode(.head)
               .frame(maxWidth: .infinity, alignment: .leading)
-            if s.listening {
-              HStack(spacing: 5) {
-                Image(systemName: "stop.fill").font(.system(size: 9))
-                Text("Mic off").font(.system(size: 13, weight: .semibold))
-              }
-              .foregroundStyle(.black).padding(.horizontal, 11).frame(height: 32)
-              .background(Color.cyan, in: Capsule())
-            } else {
-              Image(systemName: "mic.fill").font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.white).frame(width: 32, height: 32)
-                .background(Color.white.opacity(0.10), in: Circle())
-            }
-          }
-          .padding(.leading, 14).padding(.trailing, 5).frame(height: 42)
-          .background(.white.opacity(0.095), in: Capsule())
-          .overlay(
-            Capsule().strokeBorder(
-              s.listening ? Color.cyan.opacity(0.65) : Color.white.opacity(0.12))
-          )
-          .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .help(micTitle).accessibilityLabel(micTitle)
-        .accessibilityValue(s.listening ? voiceText : "")
-        .animation(reduced ? nil : .easeInOut(duration: 0.16), value: s.listening)
-        .frame(height: 48)
+          }.frame(height: 40).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityLabel(micTitle)
+          .accessibilityValue(s.listening ? voiceText : "")
+      }
+      Button {
+        if s.typing { s.switchToVoice() } else { s.toggleMicrophone() }
+      } label: {
+        Image(systemName: s.listening ? "stop.fill" : "mic.fill")
+          .font(.system(size: s.listening ? 11 : 15, weight: .semibold))
+          .foregroundStyle(s.listening ? Color.black : Color.white)
+          .frame(width: 34, height: 34)
+          .background(s.listening ? Color.cyan : Color.white.opacity(0.09), in: Circle())
+      }.buttonStyle(.plain).help(micTitle).accessibilityLabel(micTitle)
+      if s.typing {
+        Button {
+          s.sendDraft()
+        } label: {
+          Image(systemName: "arrow.up").font(.system(size: 16, weight: .bold))
+            .foregroundStyle(.black).frame(width: 34, height: 34)
+            .background(.cyan, in: Circle())
+        }.buttonStyle(.plain).disabled(
+          s.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        )
+        .accessibilityLabel("Run command").help("Return to run · Shift-Return for a new line")
+      } else {
+        Button {
+          s.showInput()
+        } label: {
+          Image(systemName: "keyboard").font(.system(size: 16, weight: .medium))
+            .frame(width: 34, height: 34).contentShape(Rectangle())
+        }.buttonStyle(.plain).disabled(s.busy)
+          .help(s.listening ? "Stop listening and type" : "Type a command")
+          .accessibilityLabel(s.listening ? "Stop listening and type" : "Type a command")
       }
     }
+    .padding(.leading, 16).padding(.trailing, 7)
+    .frame(height: s.barHeight)
+    .background(
+      Color.white.opacity(0.095), in: RoundedRectangle(cornerRadius: 22, style: .continuous)
+    )
+    .overlay(
+      RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(
+        s.listening || s.typing ? Color.cyan.opacity(0.56) : Color.white.opacity(0.14))
+    )
+    .animation(reduced ? nil : .easeInOut(duration: 0.15), value: s.typing)
+    .animation(reduced ? nil : .easeInOut(duration: 0.13), value: s.barHeight)
+    .frame(height: s.barHeight + 4)
   }
 }
 

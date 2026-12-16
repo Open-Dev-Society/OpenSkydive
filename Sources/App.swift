@@ -8,6 +8,7 @@ import SwiftUI
   var prefs: NSWindow?
   var item: NSStatusItem!
   var hotKey: EventHotKeyRef?
+  var typingKey: EventHotKeyRef?
   let message = DesktopMessage()
   var shortcut = ""
   let inputShortcuts: [(String, Int, Int)] = [
@@ -171,6 +172,7 @@ import SwiftUI
     _ = add(
       (session.compact ? "Show microphone    " : "Collapse notch    ") + shortcut, #selector(toggle)
     )
+    _ = add(typingKey == nil ? "Type a command…" : "Type a command…    ⌃⌥T", #selector(typeCommand))
     _ = add(session.listening ? "Stop listening" : "Start listening", #selector(microphone))
     if !session.answer.isEmpty {
       _ = add("Show last answer", #selector(showLast))
@@ -279,6 +281,7 @@ import SwiftUI
   }
   @objc func toggleReview() { session.strictReview.toggle() }
   @objc func clear() {
+    session.draft = ""
     session.lastWebsite = nil
     session.preferredBrowser = nil
     session.lastRequest = ""
@@ -294,7 +297,8 @@ import SwiftUI
         styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
       win.isReleasedWhenClosed = false
       win.title = "OpenSkydive"
-      win.contentView = NSHostingView(rootView: Preferences(models: session.models))
+      win.contentView = NSHostingView(
+        rootView: Preferences(models: session.models, memory: session.memory))
       win.center()
       prefs = win
       NotificationCenter.default.addObserver(
@@ -317,6 +321,7 @@ import SwiftUI
     panel.collapse()
   }
   @objc func cancelActions() { session.cancelActions() }
+  @objc func typeCommand() { panel.openInput() }
   @objc func microphone() { session.toggleMicrophone() }
   @objc func showLast() { message.show(session.failed ? .error : .answer, text: session.answer) }
   @objc func speakLast() { session.readReply() }
@@ -331,8 +336,13 @@ import SwiftUI
   }
   func handleHotKey(_ id: UInt32, down: Bool) {
     if id == 1 && down { toggle() }
+    if id == 2 && down { typeCommand() }
   }
   func handleEsc(_ event: NSEvent) {
+    if session.typing {
+      hide()
+      return
+    }
     if session.active {
       if event.timestamp - lastEsc < 1 { stop() }
       lastEsc = event.timestamp
@@ -388,6 +398,9 @@ import SwiftUI
         DispatchQueue.main.async { (NSApp.delegate as? App)?.handleHotKey(id, down: down) }
         return noErr
       }, 2, &events, nil, nil)
+    _ = RegisterEventHotKey(
+      UInt32(kVK_ANSI_T), UInt32(controlKey | optionKey),
+      EventHotKeyID(signature: 0x534B_5944, id: 2), GetApplicationEventTarget(), 0, &typingKey)
     let chosen = UserDefaults.standard.string(forKey: "inputShortcut") ?? ""
     if !registerInput(chosen) {
       for (title, _, _) in inputShortcuts where title != chosen {

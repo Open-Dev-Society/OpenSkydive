@@ -22,11 +22,13 @@
 
 # OpenSkydive
 
-**Speak a request, watch your Mac carry it out, and interrupt when you need to.** OpenSkydive is a native SwiftUI assistant that lives in the Mac notch. It can find text on a page, type into a focused field, click a labeled control, or point to something you can't find.
+**Give your Mac setup a name. Open it tomorrow by voice or text.** OpenSkydive is a native SwiftUI assistant that lives in the Mac notch. It can find text on a page, type into a focused field, click a labeled control, or point to something you can't find.
 
-> “Open Vivaldi and search for jazz on YouTube.”<br>
-> “Where is the captions button?”<br>
-> “Click it.”
+> “Remember my setup is Notes then Calculator.”<br>
+> “Open my setup.”<br>
+> “What do you remember?”
+
+This example runs locally without a provider account. [Install from source](#install) · [See how memory works](docs/guide.md#memory)
 
 OpenSkydive can open the browser and point to a uniquely labeled button locally. When a request needs context, it asks your chosen model for the next step. You can use Apple Intelligence, run a model through Ollama, or connect an existing AI account.
 
@@ -37,14 +39,20 @@ OpenSkydive can open the browser and point to a uniquely labeled button locally.
 ## Watch a task run
 
 <p align="center">
-  <img src="docs/images/notch.png" width="100%" alt="Click to speak, compact listening waveform, working microphone ring and Mic off button." />
+  <img src="docs/images/memory.gif" width="100%" alt="The notch accepts an app setup, recalls it after a fresh session and forgets it on request." />
 </p>
 
-Hover over the notch or press **Control–Space**. Choose **Click to speak** once. OpenSkydive starts acting as it recognizes complete instructions and keeps listening for your next one. A cyan waveform means the mic is on. A spinning ring around the mic means it is listening and working at the same time.
+[16-second walkthrough](docs/images/memory.mp4) rendered from the app’s views with sample data.
 
-Click the waveform or choose **Mic off** to stop listening. Tasks already accepted continue. Say **Cancel task** to stop the current action sequence and queued requests. **Esc twice** stops both the microphone and pending work.
+**Type** with **Control–Option–T** or the keyboard button. Return runs the command. Shift–Return adds a line. Switching to typing stops listening.
+
+**Speak** by hovering over the notch or pressing **Control–Space**. Choose **Click to speak** once. OpenSkydive starts acting as it recognizes complete instructions and keeps listening for your next one. A cyan waveform means the mic is on. A spinning ring around the mic means it is listening and working at the same time.
+
+Click the waveform or click the stop icon to stop listening. Tasks already accepted continue. Say **Cancel task** to stop the current action sequence and queued requests. **Esc twice** stops both the microphone and pending work.
 
 The pointer follows your mouse while you speak and moves to controls when a task runs. Hover to see the current phrase or task. Progress and answers appear on the desktop. Try **Explain this page**, then **What does number two do?**
+
+**Memory** stays on this Mac. By default, direct preference statements and pairs of app launches you request can be saved. Review or turn off learning in **Personal AI → Memory**. Sharing saved preferences or the broader list of running apps with an external planner is opt-in.
 
 ## Install
 

@@ -137,9 +137,11 @@ enum Planner {
         #"\b(my|this|that|it|here|these|those|screen|window|settings|controls?|click|on screen|display|tab|app|button|page|see|available|visible|selected|open|enabled|disabled|change|toggle|current|currently)\b"#,
       options: .regularExpression) == nil
   }
-  static func chat(query: String, profile: Profile) async throws -> String {
+  static func chat(query: String, profile: Profile, preferences: String = "") async throws -> String
+  {
     let instruction =
       "Answer the standalone question in plain language. Use no tools or desktop context. Do not claim to have inspected a device."
+      + preferences
     if profile.provider == .device {
       guard SystemLanguageModel.default.isAvailable else {
         throw Problem("Choose an available model in Personal AI.")

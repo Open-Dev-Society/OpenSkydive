@@ -3,6 +3,8 @@ import SwiftUI
 
 struct Preferences: View {
   @ObservedObject var models: Profiles
+  @ObservedObject var memory: PersonalMemory
+  @State private var memoryOpen = false
   @State var editing: UUID?
   @State private var instructionsOpen = false
   @AppStorage("assistantPreferences") private var instructions = ""
@@ -14,6 +16,7 @@ struct Preferences: View {
           VStack(spacing: 3) {
             ForEach(models.all) { p in
               Button {
+                memoryOpen = false
                 editing = p.id
               } label: {
                 HStack(spacing: 9) {
@@ -25,11 +28,20 @@ struct Preferences: View {
                   }
                 }.padding(9).contentShape(Rectangle())
               }.buttonStyle(.plain).background(
-                (editing ?? models.selected) == p.id ? Color.accentColor.opacity(0.16) : .clear,
+                !memoryOpen && (editing ?? models.selected) == p.id
+                  ? Color.accentColor.opacity(0.16) : .clear,
                 in: RoundedRectangle(cornerRadius: 9))
             }
           }
         }
+        Button {
+          memoryOpen = true
+        } label: {
+          Label("Memory", systemImage: "brain").frame(maxWidth: .infinity, alignment: .leading)
+            .padding(10).background(
+              memoryOpen ? Color.accentColor.opacity(0.16) : .clear,
+              in: RoundedRectangle(cornerRadius: 9))
+        }.buttonStyle(.plain)
         Button {
           instructionsOpen = true
         } label: {
@@ -59,6 +71,7 @@ struct Preferences: View {
             Button(kind.rawValue) {
               var p = Profile(kind)
               p.name = "My " + kind.rawValue
+              memoryOpen = false
               models.all.append(p)
               models.persist()
               editing = p.id
@@ -69,7 +82,9 @@ struct Preferences: View {
         }.menuStyle(.borderlessButton).padding(10)
       }.padding(12).frame(width: 216).background(.thinMaterial)
       Divider()
-      if let p = models.all.first(where: { $0.id == (editing ?? models.selected) }) {
+      if memoryOpen {
+        MemorySettings(memory: memory)
+      } else if let p = models.all.first(where: { $0.id == (editing ?? models.selected) }) {
         ProfileForm(
           models: models, profile: p,
           remove: {

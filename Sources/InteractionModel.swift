@@ -12,6 +12,23 @@ actor InteractionModel {
   private func words(_ s: String) -> Set<String> {
     Set(s.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init))
   }
+  // Only local, user-owned memory is searched here. A semantic match can
+  // display a note, never launch an app or authorize an action.
+  func recall(_ topic: String, rows: [String]) -> [String] {
+    let query = topic.lowercased()
+    let exact = rows.filter { $0.localizedCaseInsensitiveContains(query) }
+    if !exact.isEmpty { return Array(exact.prefix(5)) }
+    let terms = words(query).subtracting(["my", "a", "the", "of", "me"])
+    guard !terms.isEmpty else { return [] }
+    let ranked = rows.compactMap { row -> (String, Double)? in
+      let common = words(row).intersection(terms)
+      let distance = embedding?.distance(between: query, and: row.lowercased()) ?? 2
+      guard !common.isEmpty || distance < 0.8 else { return nil }
+      return (row, distance - Double(common.count))
+    }
+    return ranked.sorted { $0.1 < $1.1 }.prefix(3).map { $0.0 }
+  }
+
   func match(_ query: String, in controls: [Control], app: String) -> Step? {
     let q = Intent.clean(query).lowercased()
     let kind: Kind

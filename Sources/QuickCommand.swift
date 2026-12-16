@@ -27,7 +27,7 @@ enum QuickCommand {
     }
     // Only split on an explicit action boundary. Quoted dictation stays literal.
     let pattern =
-      #"(?i),?\s+(?:and then|then|and)\s+(?=(?:click|tap|type|insert text|scroll|select all|(?:open |create |make )?(?:a )?new (?:tab|document))\b)"#
+      #"(?i),?\s+(?:and then|then|and)\s+(?=(?:click|tap|press|type|insert text|scroll|select all|(?:open |create |make )?(?:a )?new (?:tab|document))\b)"#
     guard let regex = try? NSRegularExpression(pattern: pattern) else { return [text] }
     var start = text.startIndex
     var result = [String]()
@@ -61,6 +61,10 @@ enum QuickCommand {
   }
 
   static let keys = [
+    "press enter": "return", "press return": "return", "press tab": "tab",
+    "press escape": "escape", "press space": "space", "press spacebar": "space",
+    "press down arrow": "down", "press up arrow": "up", "press left arrow": "left",
+    "press right arrow": "right", "press command l": "cmd+l", "press command f": "cmd+f",
     "select all": "cmd+a", "new tab": "cmd+t", "open a new tab": "cmd+t",
     "open new tab": "cmd+t", "new document": "cmd+n", "open a new document": "cmd+n",
     "create a new document": "cmd+n", "make a new document": "cmd+n",
@@ -172,6 +176,7 @@ extension Session {
     var expected = NSWorkspace.shared.frontmostApplication?.processIdentifier
     for (index, part) in parts.enumerated() {
       try Task.checkCancellation()
+      status = "Step \(index + 1) of \(parts.count)"
       guard expected == NSWorkspace.shared.frontmostApplication?.processIdentifier else {
         throw Problem("The foreground app changed. Stopped before the next action.")
       }
@@ -192,6 +197,19 @@ extension Session {
       }
       if index + 1 < parts.count {
         try await Task.sleep(for: .milliseconds(45))
+        if let pid = expected, case .type = LocalRequest.parse(parts[index + 1]), permissions.ready
+        {
+          let root = AXUIElementCreateApplication(pid)
+          for _ in 0..<20 {
+            try Native.verify(pid)
+            if let field: AXUIElement = Native.attr(root, kAXFocusedUIElementAttribute),
+              Native.isEditable(field)
+            {
+              break
+            }
+            try await Task.sleep(for: .milliseconds(35))
+          }
+        }
       }
     }
     return result
@@ -231,6 +249,6 @@ extension Session {
       }
       throw Problem("I couldn’t verify a new editable document in TextEdit.")
     }
-    return "Selected all."
+    return key == "cmd+a" ? "Selected all." : "Pressed " + key + "."
   }
 }
