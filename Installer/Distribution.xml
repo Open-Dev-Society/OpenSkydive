@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<installer-gui-script minSpecVersion="2">
+  <title>OpenSkydive for Mac</title>
+  <organization>org.opendevsociety</organization>
+  <options customize="never" require-scripts="false" hostArchitectures="arm64"/>
+  <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+  <volume-check>
+    <allowed-os-versions>
+      <os-version min="26.0"/>
+    </allowed-os-versions>
+  </volume-check>
+  <welcome file="Welcome.rtf" mime-type="text/rtf"/>
+  <conclusion file="Conclusion.rtf" mime-type="text/rtf"/>
+  <choices-outline>
+    <line choice="app"/>
+  </choices-outline>
+  <choice id="app" title="OpenSkydive" visible="false" start_selected="true">
+    <pkg-ref id="org.opendevsociety.openskydive.installer"/>
+  </choice>
+  <pkg-ref id="org.opendevsociety.openskydive.installer">OpenSkydiveComponent.pkg</pkg-ref>
+</installer-gui-script>

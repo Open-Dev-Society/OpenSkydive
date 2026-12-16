@@ -219,3 +219,7 @@ For an optional desktop integration check, run `npm run test:interaction` on an 
 OpenSkydive is licensed under the [GNU Affero General Public License v3.0](LICENSE). Third-party components retain their [own licenses](THIRD_PARTY.md).
 
 Built by [Open Dev Society](https://github.com/Open-Dev-Society).
+
+## Releases
+
+See the [Mac installer and update release workflow](docs/releases.md).

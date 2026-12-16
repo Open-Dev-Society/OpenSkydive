@@ -1,25 +1,28 @@
-# Distributing OpenSkydive for Apple silicon
+# Build and publish OpenSkydive for Mac
 
-The disk image script packages the committed source at HEAD in a temporary directory. Changes in your working tree stay out of the build. It leaves the local installation and its permissions alone. Start from an Apple silicon Mac with the [source build prerequisites](../README.md#build-from-source) and CMake. Check the version in Info.plist before tagging.
+The app menu puts listening, typing and the notch at the top. Open **Updates** to check manually, change scheduled checks or view release notes.
 
-## Early previews
+## Preview installer
 
-Run `bash Scripts/package-dmg.sh --preview`. This creates an ad-hoc signed app with an Applications shortcut in a compressed disk image. The app has no Apple notarization and Gatekeeper may block it. Only distribute this as a clearly marked preview, with that warning wherever you offer it. Never ask users to disable Gatekeeper.
-
-## Developer ID distribution
-
-Install a Developer ID Application signing identity with its private key and store notarization credentials in a named Keychain profile using `xcrun notarytool store-credentials`. Keep keys and credentials outside the repository. Review [Apple’s notarization requirements](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).
+Run `bash build.sh --release` to build a separate app in `build/release-build`. To package it, run:
 
 ```sh
-DEVELOPER_ID='Developer ID Application: YOUR ORGANIZATION (TEAMID)' \
-NOTARY_PROFILE='OpenSkydive' bash Scripts/package-dmg.sh --notarize
+bash Scripts/package-pkg.sh build/release-build/OpenSkydive.app
 ```
 
-This option sends the signed image to Apple. It signs the nested executables and main app with the hardened runtime, grants the main app the audio input entitlement, signs the image, requests notarization and validates the stapled ticket. Check a quarantined download on a separate clean Mac before marketing it as ready for general distribution.
+The package includes a welcome screen and installs a single app in Applications on Apple silicon with macOS 26 or later. Quit any running copy first. The preview package is unsigned and the app is ad-hoc signed. The packaging scripts generate a SHA-256 file alongside each package or disk image.
 
-## Publish a version
+Preview builds check the Open Dev Society GitHub releases once a day by default. An available update changes the menu bar icon and adds a release link to **Updates**. Installation is manual. Replacing an ad-hoc signed copy can require granting Device Control again. Turn off **Check automatically** in the Updates menu to disable scheduled checks.
 
-1. Check the reported commit, image and matching SHA-256 file in `build/releases/`. Mount the image, verify its app signature and check the Applications link. Confirm the app launches on a clean test Mac with the expected permission prompts. Test both speech engines and a follow-up voice command.
-2. Create a GitHub release targeting that exact source commit. Include the DMG and checksum. Preserve previous release URLs. Include hardware, minimum system, signing status, optional dependencies and a source link.
-3. Compare a fresh public download with the original. Update the repository README, home page, installation guide, software metadata and sitemap before deploying the website.
-4. The disk image carries the Whisper worker. Weights stay separate. The [local model guide](https://openskydive.opendevsociety.org/local-whisper/) includes the checksum and setup instructions.
+## Signed releases and automatic installation
+
+Use a **Developer ID Application** certificate for the app. A signed package also needs a **Developer ID Installer** certificate and a notarytool Keychain profile. Keep the application identifier and signing team consistent across releases. [Apple’s packaging guide](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution)
+
+1. Increment `CFBundleVersion` in Info.plist for every distributed build. Update `CFBundleShortVersionString` and `OpenSkydiveReleaseTag` to match the release.
+2. Run `bash Scripts/fetch-sparkle.sh` to fetch the pinned Sparkle release. Generate a dedicated key with `build/sparkle/bin/generate_keys --account OpenSkydive`. Export just the public key as `OPEN_SKYDIVE_SPARKLE_PUBLIC_KEY`. Keep the private key in the signing Keychain.
+3. Set `OPEN_SKYDIVE_SPARKLE_APPCAST` to the HTTPS URL where `appcast.xml` will be published. Build with `bash Scripts/package-dmg.sh --notarize`, using `DEVELOPER_ID` and `NOTARY_PROFILE`. The app will embed Sparkle, verify the signed feed and verify the archive before extraction. Keep those fields and the public key consistent across releases.
+4. Use that notarized DMG as the Sparkle update archive. Put current and previous archives in a release directory, set `SPARKLE_DOWNLOAD_PREFIX` to the HTTPS base URL for their filenames, and run `bash Scripts/make-appcast.sh /path/to/archives`. Upload the archives first. Publish the generated, signed appcast and any linked release notes at the configured URLs. Re-run the generator if you edit the feed.
+5. To offer a notarized package, use `Scripts/package-pkg.sh` with the Developer ID-signed app and set `DEVELOPER_ID_INSTALLER` and `NOTARY_PROFILE`. The .pkg is for fresh installations. The Sparkle feed uses an app-bearing DMG or ZIP.
+6. Verify a clean installation and an update from the last distributed build on a Mac. Check that the update leaves saved routines intact and that Device Control still works. Automatic installation is opt-in under **Updates → Install automatically**.
+
+[Setting up Sparkle](https://sparkle-project.org/documentation/) · [Producing a signed appcast](https://sparkle-project.org/documentation/publishing/)

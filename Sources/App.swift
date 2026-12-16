@@ -3,6 +3,7 @@ import SwiftUI
 
 @MainActor final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
   let session = Session()
+  private lazy var updates = Updates()
   var panel: NotchPanel!
   let feedback = Feedback()
   var prefs: NSWindow?
@@ -68,6 +69,11 @@ import SwiftUI
     let menu = NSMenu()
     menu.delegate = self
     item.menu = menu
+    updates.start { [weak self] available in
+      self?.item.button?.image = NSImage(
+        systemSymbolName: available ? "arrow.down.circle" : "cursorarrow.rays",
+        accessibilityDescription: available ? "OpenSkydive update available" : "OpenSkydive")
+    }
     setupKeys()
     session.voice.prepareWhisper()
     UserDefaults.standard.set(
@@ -176,87 +182,135 @@ import SwiftUI
     return true
   }
   func menuNeedsUpdate(_ menu: NSMenu) {
+    rebuildMenu(menu)
+  }
+
+  func rebuildMenu(_ menu: NSMenu) {
     menu.removeAllItems()
-    func add(_ label: String, _ action: Selector) -> NSMenuItem {
-      let row = menu.addItem(withTitle: label, action: action, keyEquivalent: "")
+    func add(
+      _ label: String, _ action: Selector, in targetMenu: NSMenu,
+      symbol: String? = nil, shortcut: String = "", modifiers: NSEvent.ModifierFlags = []
+    ) -> NSMenuItem {
+      let row = targetMenu.addItem(withTitle: label, action: action, keyEquivalent: shortcut)
       row.target = self
+      row.keyEquivalentModifierMask = modifiers
+      if let symbol { row.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
       return row
     }
-    _ = add(
-      (session.compact ? "Show microphone    " : "Collapse notch    ") + shortcut, #selector(toggle)
-    )
-    let typeTitle = session.typing ? "Close input" : "Type a command…"
-    _ = add(typeTitle + (typingKey == nil ? "" : "    ⌃⌥T"), #selector(typeCommand))
-    let micTitle = session.listening ? "Stop listening" : "Start listening"
-    _ = add(micTitle + (voiceKey == nil ? "" : "    ⌃⌥V"), #selector(microphone))
-    if !session.answer.isEmpty {
-      _ = add("Show last answer", #selector(showLast))
-      _ = add("Read aloud", #selector(speakLast))
+    func group(_ name: String, _ symbol: String, in parent: NSMenu) -> NSMenu {
+      let submenu = NSMenu(title: name)
+      let item = parent.addItem(withTitle: name, action: nil, keyEquivalent: "")
+      item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+      item.submenu = submenu
+      return submenu
     }
-    if session.cards.displayed > 0 { _ = add("Clear annotations", #selector(clearMarks)) }
-    let keyMenu = NSMenu()
+
+    _ = add(
+      session.listening ? "Stop listening" : "Start listening", #selector(microphone), in: menu,
+      symbol: session.listening ? "stop.circle" : "mic",
+      shortcut: voiceKey == nil ? "" : "v", modifiers: [.control, .option])
+    _ = add(
+      session.typing ? "Close input" : "Type a command…", #selector(typeCommand), in: menu,
+      symbol: "keyboard", shortcut: typingKey == nil ? "" : "t", modifiers: [.control, .option])
+    let notchKey = inputShortcuts.first { $0.0 == shortcut }
+    _ = add(
+      session.compact ? "Show microphone" : "Collapse notch", #selector(toggle), in: menu,
+      symbol: "rectangle.topthird.inset.filled",
+      shortcut: hotKey == nil ? "" : (notchKey?.1 == kVK_ANSI_S ? "s" : " "),
+      modifiers: notchKey?.2 == controlKey ? [.control] : [.control, .option])
+    if session.busy { _ = add("Cancel task", #selector(cancelActions), in: menu, symbol: "xmark.circle") }
+    if session.active { _ = add("Stop everything", #selector(stop), in: menu, symbol: "stop.circle") }
+
+    menu.addItem(.separator())
+    let conversation = group("Conversation", "bubble.left.and.bubble.right", in: menu)
+    _ = add("New conversation", #selector(clear), in: conversation)
+    if !session.answer.isEmpty {
+      _ = add("Show last answer", #selector(showLast), in: conversation)
+      _ = add("Read aloud", #selector(speakLast), in: conversation)
+    }
+    if session.cards.displayed > 0 {
+      _ = add("Clear annotations", #selector(clearMarks), in: conversation)
+    }
+
+    let workspace = group("Workspace", "macwindow", in: menu)
+    _ = add("Share Window…", #selector(share), in: workspace)
+    _ = add("Open connected Vivaldi window", #selector(webOpen), in: workspace)
+    if session.web.connected { _ = add("Close connected window", #selector(webClose), in: workspace) }
+    workspace.addItem(.separator())
+    let review = add("Review every step", #selector(toggleReview), in: workspace)
+    review.state = session.strictReview ? .on : .off
+
+    let models = group("Personal AI", "sparkles", in: menu)
+    _ = add("Manage models and memory…", #selector(settings), in: models)
+    models.addItem(.separator())
+    for profile in session.models.all {
+      let row = add(profile.title, #selector(selectProfile(_:)), in: models)
+      row.representedObject = profile.id
+      row.state = session.models.selected == profile.id ? .on : .off
+    }
+
+    let preferences = group("Preferences", "gearshape", in: menu)
+    let keyMenu = group("Notch shortcut", "keyboard", in: preferences)
     for (title, _, _) in inputShortcuts {
-      let row = keyMenu.addItem(
-        withTitle: title, action: #selector(changeInputShortcut(_:)), keyEquivalent: "")
-      row.target = self
+      let row = add(title, #selector(changeInputShortcut(_:)), in: keyMenu)
       row.state = title == shortcut ? .on : .off
     }
-    menu.addItem(withTitle: "Notch shortcut", action: nil, keyEquivalent: "").submenu = keyMenu
-    if session.busy { _ = add("Cancel task", #selector(cancelActions)) }
-    if session.active { _ = add("Stop everything    Esc Esc", #selector(stop)) }
-    let recognition = NSMenu()
+    let recognition = group("Transcription", "waveform", in: preferences)
     for (index, label) in ["Whisper Turbo · English", "Apple Speech"].enumerated() {
-      let row = recognition.addItem(
-        withTitle: label, action: #selector(changeRecognizer(_:)), keyEquivalent: "")
-      row.target = self
+      let row = add(label, #selector(changeRecognizer(_:)), in: recognition)
       row.tag = index
-      row.state = (LocalWhisper.enabled == (index == 0)) ? .on : .off
+      row.state = LocalWhisper.enabled == (index == 0) ? .on : .off
       if index == 0 && !LocalWhisper.installed {
         row.title += " (not installed)"
         row.action = nil
       }
     }
-    menu.addItem(withTitle: "Transcription", action: nil, keyEquivalent: "").submenu = recognition
-    let replyMenu = NSMenu()
+    let replies = group("Spoken replies", "speaker.wave.2", in: preferences)
     for mode in SpeechMode.allCases {
-      let row = replyMenu.addItem(
-        withTitle: mode.rawValue, action: #selector(changeSpeech(_:)), keyEquivalent: "")
-      row.target = self
+      let row = add(mode.rawValue, #selector(changeSpeech(_:)), in: replies)
       row.state = session.speechMode == mode ? .on : .off
     }
-    menu.addItem(withTitle: "Spoken replies", action: nil, keyEquivalent: "").submenu = replyMenu
-    let pace = NSMenu()
+    let pace = group("Cursor speed", "cursorarrow", in: preferences)
     for option in CursorSpeed.allCases {
-      let row = pace.addItem(
-        withTitle: option.rawValue, action: #selector(setPace(_:)), keyEquivalent: "")
-      row.target = self
+      let row = add(option.rawValue, #selector(setPace(_:)), in: pace)
       row.state = CursorSpeed.current == option ? .on : .off
     }
-    menu.addItem(withTitle: "Cursor speed", action: nil, keyEquivalent: "").submenu = pace
-    _ = add("New conversation", #selector(clear))
-    _ = add("Share Window…", #selector(share))
-    _ = add("Open connected Vivaldi window", #selector(webOpen))
-    if session.web.connected { _ = add("Close connected window", #selector(webClose)) }
-    let review = add("Review every step", #selector(toggleReview))
-    review.state = session.strictReview ? .on : .off
-    menu.addItem(.separator())
-    _ = add("Personal AI…", #selector(settings))
-    for p in session.models.all {
-      let row = add(p.title, #selector(selectProfile(_:)))
-      row.representedObject = p.id
-      row.state = session.models.selected == p.id ? .on : .off
-    }
-    menu.addItem(.separator())
-    let device = add("Device Control and Data Access…", #selector(access))
+    let permissions = group("Permissions", "lock.shield", in: menu)
+    let device = add("Device Control and Data Access…", #selector(access), in: permissions)
     device.state = AXIsProcessTrusted() ? .on : .off
-    let screen = add("Screen Recording…", #selector(capture))
+    let screen = add("Screen Recording…", #selector(capture), in: permissions)
     screen.state = CGPreflightScreenCaptureAccess() ? .on : .off
-    let read = add("Read active window text", #selector(toggleScreen))
+    let read = add("Read active window text", #selector(toggleScreen), in: permissions)
     read.state = session.readWindowText ? .on : .off
-    _ = add("Show in Finder", #selector(reveal))
+    _ = add("Show in Finder", #selector(reveal), in: permissions)
+
     menu.addItem(.separator())
-    _ = add("Quit OpenSkydive", #selector(quit))
+    let updateMenu = group(
+      updates.pendingVersion == nil ? "Updates" : "Update available",
+      "arrow.down.circle", in: menu)
+    updateMenu.autoenablesItems = false
+    let check = add("Check for Updates…", #selector(checkUpdates), in: updateMenu)
+    check.isEnabled = updates.canCheck
+    let automatic = add("Check automatically", #selector(toggleUpdateChecks), in: updateMenu)
+    automatic.state = updates.automaticallyChecks ? .on : .off
+    if updates.canInstallAutomatically {
+      let install = add("Install automatically", #selector(toggleUpdateInstalls), in: updateMenu)
+      install.state = updates.automaticallyInstalls ? .on : .off
+      install.isEnabled = updates.automaticallyChecks
+    }
+    updateMenu.addItem(.separator())
+    _ = add(
+      updates.pendingVersion.map { "View \($0) on GitHub" } ?? "View release notes",
+      #selector(openReleases), in: updateMenu)
+    updateMenu.addItem(.sectionHeader(title: "Installed \(updates.currentVersion)"))
+    _ = add("Quit OpenSkydive", #selector(quit), in: menu, symbol: "power", shortcut: "q", modifiers: .command)
   }
+
+  @objc private func checkUpdates() { updates.checkNow() }
+  @objc private func openReleases() { updates.openReleases() }
+  @objc private func toggleUpdateChecks() { updates.automaticallyChecks.toggle() }
+  @objc private func toggleUpdateInstalls() { updates.automaticallyInstalls.toggle() }
+
   @objc func setPace(_ sender: NSMenuItem) {
     if let pace = CursorSpeed(rawValue: sender.title) {
       UserDefaults.standard.set(pace.rawValue, forKey: "cursorSpeed")

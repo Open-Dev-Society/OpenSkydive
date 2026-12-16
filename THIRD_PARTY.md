@@ -16,3 +16,5 @@ Apple frameworks, Vivaldi, external AI accounts, CLI tools, and model weights ar
 ## Website
 
 The [landing page](site/README.md) uses Inter Variable 5.3.2 and Instrument Serif 5.3.1 from Fontsource under the SIL Open Font License. The [Inter](site/public/inter-license.txt) and [Instrument Serif](site/public/serif-license.txt) licenses are served with the font files. The Apple and GitHub SVG icons come from [Simple Icons 16.41.0](https://github.com/simple-icons/simple-icons/tree/16.41.0). The brands belong to their respective owners.
+
+Signed update builds use [Sparkle](https://sparkle-project.org/) under its upstream license. The build verifies the pinned archive checksum and includes the license in the app bundle.

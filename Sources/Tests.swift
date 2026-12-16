@@ -378,6 +378,23 @@ import SwiftUI
   }
 
   static func run() async throws {
+    guard let previousPreview = ReleaseVersion("v0.1.0-preview.2"),
+      let currentPreview = ReleaseVersion("v0.1.0-preview.3"),
+      let stable = ReleaseVersion("v0.1.0"),
+      let nextPreview = ReleaseVersion("v0.1.1-preview.1"),
+      previousPreview < currentPreview, currentPreview < stable, stable < nextPreview,
+      ReleaseVersion("latest") == nil, ReleaseVersion("v0.1.0-preview.-1") == nil
+    else { throw Problem("Release ordering failed.") }
+    let appMenu = NSMenu()
+    App().rebuildMenu(appMenu)
+    for title in ["Conversation", "Workspace", "Personal AI", "Preferences", "Permissions", "Updates"] {
+      guard appMenu.item(withTitle: title)?.submenu != nil else {
+        throw Problem("Missing menu group " + title)
+      }
+    }
+    guard appMenu.items.first?.title == "Start listening",
+      appMenu.item(withTitle: "Updates")?.submenu?.item(withTitle: "Check for Updates…") != nil
+    else { throw Problem("Missing quick actions or update check.") }
     try await checkPersonalMemory()
     try checkDesktopReplies()
     try await checkInteractionModel()

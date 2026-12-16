@@ -35,7 +35,7 @@ cp LICENSE THIRD_PARTY.md "$resources/"
 echo "https://github.com/Open-Dev-Society/OpenSkydive/tree/$commit" > "$resources/SOURCE.txt"
 for exe in "$app"/Contents/MacOS/*; do
   lipo -verify_arch arm64 "$exe"
-  if otool -L "$exe" | tail -n +2 | grep -Ev '^[[:space:]]+/(System/Library|usr/lib)/'; then
+  if otool -L "$exe" | tail -n +2 | grep -Ev '^[[:space:]]+(/(System/Library|usr/lib)/|@rpath/Sparkle.framework/Versions/B/Sparkle[[:space:]])'; then
     echo "Unexpected runtime dependency in $exe" >&2
     exit 1
   fi
@@ -44,6 +44,9 @@ if [[ $mode == notarized ]]; then
   for bin in agent-desktop agent-desktop-macos-helper WhisperWorker; do
     codesign --force --sign "$DEVELOPER_ID" --options runtime --timestamp "$app/Contents/MacOS/$bin"
   done
+  if [[ -d "$app/Contents/Frameworks/Sparkle.framework" ]]; then
+    bash Scripts/sign-sparkle.sh "$app/Contents/Frameworks/Sparkle.framework" "$DEVELOPER_ID"
+  fi
   codesign --force --sign "$DEVELOPER_ID" --options runtime --timestamp \
     --entitlements Scripts/Release.entitlements "$app"
 else
