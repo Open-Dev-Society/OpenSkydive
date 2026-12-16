@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenSkydive vs. OpenAI Skydive on Mac | Open Dev Society</title>
+  <meta name="description" content="Compare Open Dev Society’s open-source Mac assistant with OpenAI Skydive on speech, model choice, screen access, installation and real-world task speed.">
+  <link rel="canonical" href="https://openskydive.opendevsociety.org/openai-skydive-alternative/">
+  <link rel="icon" href="/favicon.png" type="image/png">
+  <meta name="theme-color" content="#205bc0">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="OpenSkydive">
+  <meta property="og:url" content="https://openskydive.opendevsociety.org/openai-skydive-alternative/">
+  <meta property="og:title" content="OpenSkydive vs. OpenAI Skydive on Mac">
+  <meta property="og:description" content="Compare Open Dev Society’s open-source Mac assistant with OpenAI Skydive on speech, model choice, screen access, installation and real-world task speed.">
+  <meta property="og:image" content="https://openskydive.opendevsociety.org/share.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="preload" href="/inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/guide.css">
+  <script type="application/ld+json">{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://openskydive.opendevsociety.org/#publisher",
+      "name": "Open Dev Society",
+      "url": "https://opendevsociety.org/",
+      "sameAs": [
+        "https://github.com/Open-Dev-Society"
+      ]
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://openskydive.opendevsociety.org/#site",
+      "name": "OpenSkydive",
+      "alternateName": "OpenSkydive by Open Dev Society",
+      "url": "https://openskydive.opendevsociety.org/",
+      "publisher": {
+        "@id": "https://openskydive.opendevsociety.org/#publisher"
+      }
+    },
+    {
+      "@type": "TechArticle",
+      "headline": "OpenSkydive vs. OpenAI Skydive on Mac",
+      "description": "Compare Open Dev Society’s open-source Mac assistant with OpenAI Skydive on speech, model choice, screen access, installation and real-world task speed.",
+      "url": "https://openskydive.opendevsociety.org/openai-skydive-alternative/",
+      "mainEntityOfPage": "https://openskydive.opendevsociety.org/openai-skydive-alternative/",
+      "dateModified": "2026-12-16",
+      "datePublished": "2026-12-16",
+      "image": "https://openskydive.opendevsociety.org/share.jpg",
+      "author": {
+        "@id": "https://openskydive.opendevsociety.org/#publisher"
+      },
+      "publisher": {
+        "@id": "https://openskydive.opendevsociety.org/#publisher"
+      },
+      "isPartOf": {
+        "@id": "https://openskydive.opendevsociety.org/#site"
+      },
+      "about": {
+        "@type": "SoftwareApplication",
+        "name": "OpenSkydive",
+        "url": "https://openskydive.opendevsociety.org/"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "OpenSkydive",
+          "item": "https://openskydive.opendevsociety.org/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "OpenSkydive vs. Skydive",
+          "item": "https://openskydive.opendevsociety.org/openai-skydive-alternative/"
+        }
+      ]
+    }
+  ]
+}</script>
+</head>
+<body class="manual">
+  <a href="#content" class="skip">Skip to guide</a>
+  <div class="sky">
+    <header class="wrap">
+      <a class="brand" href="/"><img width="36" height="36" src="/icon.png" alt="">OpenSkydive</a>
+      <a href="https://github.com/Open-Dev-Society/OpenSkydive" class="git"><img width="19" height="19" src="/github.svg" alt="">GitHub</a>
+    </header>
+    <div class="wrap mast"><a href="/">OpenSkydive</a> <span aria-hidden="true"> / </span> OpenSkydive vs. Skydive
+      <h1>OpenSkydive vs. OpenAI Skydive on Mac</h1>
+    </div>
+  </div>
+  <main id="content" class="wrap">
+    <article>
+      <p class="intro-copy">OpenSkydive by Open Dev Society is an independent, open-source alternative to OpenAI Skydive for macOS. It lets you choose a speech engine and a planning provider separately. OpenAI offers Skydive inside ChatGPT for Mac.</p>
+      <h2>How does each one see the screen?</h2>
+<p><a href="https://openai.com/index/meet-skydive/">OpenAI describes Skydive</a> as streaming desktop video and, in voice mode, audio to its model. It can begin working while you speak.</p>
+<p>OpenSkydive reads macOS accessibility controls and can use visible text recognition or optional screenshots. While local Whisper transcribes a command, the app can prepare the current window’s control list. After input, accessibility notifications can prompt an earlier look at the window. An app with sparse controls can still require visual recognition.</p>
+<h2>Which models can I use?</h2>
+<p>OpenSkydive supports Apple Speech and optional local Whisper Turbo for transcription. Direct commands can run locally. For more complex instructions you can select Apple Intelligence, Ollama, Claude, Codex or another supported provider. Some integrations require a separate account. Read the <a href="https://github.com/Open-Dev-Society/OpenSkydive/blob/main/docs/guide.md#personal-ai">provider guide</a> before sharing screen data.</p>
+<h2>Which one should I try?</h2>
+<p>Choose <a href="https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac">OpenAI Skydive</a> if you have access in ChatGPT and want its integrated voice and screen experience. Consider OpenSkydive if you want to inspect or change the Swift code, use a local speech model or keep an editable dictionary of recurring recognition mistakes. The <a href="https://github.com/Open-Dev-Society/OpenSkydive/blob/main/LICENSE">AGPLv3 source</a> is available to build on macOS 26 or later.</p>
+<h2>How fast is OpenSkydive?</h2>
+<p>We have no head-to-head speed result. OpenAI’s reported 17× reaction-time improvement compares two implementations of its own system. That figure does not apply to OpenSkydive.</p>
+<p>For a meaningful comparison, use a spare document and the same request in each app. Change one input between runs. Time until the correct result appears, record any intervention and check whether the text was entered exactly once. Include failed attempts in the report.</p>
+<p><a href="/voice-commands/">Choose a reproducible task</a> or <a href="https://github.com/Open-Dev-Society/OpenSkydive/issues/new/choose">report a problem</a> with your app version and expected result. Remove private data before sharing screenshots.</p>
+    </article>
+    <aside aria-label="More guides"><h2>More guides</h2><ul><li><a href="/install/">Install OpenSkydive on Mac <span aria-hidden="true">↗</span></a></li><li><a href="/local-whisper/">Local voice recognition <span aria-hidden="true">↗</span></a></li><li><a href="/voice-commands/">Voice commands and drawings <span aria-hidden="true">↗</span></a></li></ul>
+      <a href="/#demo" class="sample">Try the interactive demo →</a>
+    </aside>
+  </main>
+  <footer><div class="wrap">
+    <a class="brand" href="/"><img src="/icon.png" alt="" width="30" height="30">OpenSkydive</a>
+    <a href="https://github.com/Open-Dev-Society">Open Dev Society</a>
+    <a href="https://github.com/Open-Dev-Society/OpenSkydive/issues/new/choose">Report an issue</a>
+    <a href="/LICENSE.txt">AGPLv3</a>
+  </div></footer>
+</body>
+</html>

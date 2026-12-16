@@ -1,1 +1,8 @@
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://openskydive.opendevsociety.org/</loc></url></urlset>
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://openskydive.opendevsociety.org/</loc><lastmod>2026-12-16</lastmod></url>
+  <url><loc>https://openskydive.opendevsociety.org/install/</loc><lastmod>2026-12-16</lastmod></url>
+  <url><loc>https://openskydive.opendevsociety.org/local-whisper/</loc><lastmod>2026-12-16</lastmod></url>
+  <url><loc>https://openskydive.opendevsociety.org/voice-commands/</loc><lastmod>2026-12-16</lastmod></url>
+  <url><loc>https://openskydive.opendevsociety.org/openai-skydive-alternative/</loc><lastmod>2026-12-16</lastmod></url>
+</urlset>

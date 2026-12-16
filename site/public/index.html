@@ -3,11 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>OpenSkydive — Open-source alternative to OpenAI Skydive for Mac</title>
-  <meta name="description" content="Control your Mac by voice. OpenSkydive is an independent, open-source alternative inspired by OpenAI Skydive. Run locally or bring your own AI.">
+  <title>OpenSkydive by Open Dev Society | Open-source Mac AI agent</title>
+  <meta name="description" content="OpenSkydive is an open-source Mac assistant by Open Dev Society. Control apps by voice or text, use local Whisper and save workflows. Build for macOS 26+.">
   <link rel="canonical" href="https://openskydive.opendevsociety.org/">
   <meta name="theme-color" content="#205bc0">
   <link rel="icon" type="image/png" href="favicon.png">
+  <meta property="og:site_name" content="OpenSkydive by Open Dev Society">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://openskydive.opendevsociety.org/">
   <meta property="og:title" content="OpenSkydive — Your Mac, by voice.">
@@ -19,11 +20,69 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preload" href="inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="serif.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="sky.webp" as="image" fetchpriority="high">
   <link rel="stylesheet" href="style.css">
   <script defer src="app.js"></script>
-  <script type="application/ld+json">
-    {"@context":"https://schema.org","@type":"SoftwareSourceCode","name":"OpenSkydive","description":"Open-source voice control for Mac.","programmingLanguage":"Swift","runtimePlatform":"macOS 26 or later","url":"https://openskydive.opendevsociety.org/","codeRepository":"https://github.com/Open-Dev-Society/OpenSkydive","license":"https://github.com/Open-Dev-Society/OpenSkydive/blob/main/LICENSE","author":{"@type":"Organization","name":"Open Dev Society","url":"https://github.com/Open-Dev-Society"}}
-  </script>
+  <script type="application/ld+json">{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://openskydive.opendevsociety.org/#publisher",
+      "name": "Open Dev Society",
+      "url": "https://opendevsociety.org/",
+      "sameAs": [
+        "https://github.com/Open-Dev-Society"
+      ]
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://openskydive.opendevsociety.org/#site",
+      "name": "OpenSkydive",
+      "alternateName": "OpenSkydive by Open Dev Society",
+      "url": "https://openskydive.opendevsociety.org/",
+      "publisher": {
+        "@id": "https://openskydive.opendevsociety.org/#publisher"
+      }
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://openskydive.opendevsociety.org/#app",
+      "url": "https://openskydive.opendevsociety.org/",
+      "name": "OpenSkydive",
+      "operatingSystem": "macOS 26 or later",
+      "applicationCategory": "ProductivityApplication",
+      "author": {
+        "@id": "https://openskydive.opendevsociety.org/#publisher"
+      },
+      "license": "https://github.com/Open-Dev-Society/OpenSkydive/blob/main/LICENSE",
+      "image": "https://openskydive.opendevsociety.org/icon.png",
+      "isAccessibleForFree": true,
+      "description": "A native, open-source Mac voice assistant with local speech recognition, editable voice corrections, named workflows and on-screen annotations.",
+      "featureList": [
+        "Voice and typed commands",
+        "Local Whisper transcription",
+        "App control",
+        "Temporary diagrams",
+        "Personal vocabulary"
+      ]
+    },
+    {
+      "@type": "SoftwareSourceCode",
+      "name": "OpenSkydive",
+      "codeRepository": "https://github.com/Open-Dev-Society/OpenSkydive",
+      "url": "https://github.com/Open-Dev-Society/OpenSkydive",
+      "programmingLanguage": "Swift",
+      "targetProduct": {
+        "@id": "https://openskydive.opendevsociety.org/#app"
+      },
+      "license": "https://github.com/Open-Dev-Society/OpenSkydive/blob/main/LICENSE",
+      "author": {
+        "@id": "https://openskydive.opendevsociety.org/#publisher"
+      }
+    }
+  ]
+}</script>
 </head>
 <body>
   <a href="#demo" class="skip">Skip to demo</a>
@@ -36,8 +95,8 @@
       </header>
       <section class="hero wrap" aria-labelledby="heading">
         <div class="intro">
-          <h1 id="heading">Your Mac,<br><em>by voice.</em></h1>
-          <p>An open-source alternative to OpenAI Skydive. Say what you want and watch your Mac click, type, and navigate across apps.</p>
+          <h1 id="heading"><span class="sr-only">OpenSkydive by Open Dev Society. </span>Your Mac,<br><em>by voice.</em></h1>
+          <p>OpenSkydive is an open-source Mac assistant by Open Dev Society. Use your voice or keyboard to click, type and move between apps.</p>
           <div class="actions">
             <a href="#install" class="button"><img src="apple.svg" width="20" height="20" alt="">Get OpenSkydive</a>
             <a href="#demo" class="watch"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="12" stroke="currentColor" stroke-width="1.4" fill="none"/><path d="M10.5 7.8 18.4 13l-7.9 5.2z" fill="currentColor"/></svg>Try the demo</a>
@@ -120,7 +179,7 @@
           </div>
         </div>
         <h3>Click to <em>talk.</em></h3>
-        <p>Click once and keep talking. OpenSkydive starts working as it hears complete instructions. A waveform in the notch shows when the mic is on.</p>
+        <p>Press ⌃⌥V to speak or ⌃⌥T to type. The floating waveform shows when the mic is live. <a class="command-link" href="/voice-commands/">Try voice commands →</a></p>
       </article>
       <article>
         <div class="models art">
@@ -151,10 +210,11 @@
         </svg>
       </div>
       <div class="answers">
-        <details open><summary>Is this part of OpenAI Skydive?</summary><p>OpenSkydive is an independent, open-source Mac app from <a href="https://github.com/Open-Dev-Society">Open Dev Society</a>. We took inspiration from <a href="https://openai.com/index/meet-skydive/">OpenAI’s Skydive</a>. OpenSkydive reads the active window between actions and uses your choice of AI provider.</p></details>
-        <details><summary>What can I ask it to do?</summary><p>Try “Open Vivaldi”, “Type pick up the books” in an editable field, or “Annotate this screen”. The last one draws numbered arrows beside visible controls. You can then say “Click number two”. Support varies by app and by the controls macOS exposes. See <a href="https://github.com/Open-Dev-Society/OpenSkydive/blob/main/docs/feature-coverage.md">feature coverage</a>.</p></details>
+        <details open><summary>Is this part of OpenAI Skydive?</summary><p>OpenSkydive is an independent, open-source Mac app from <a href="https://github.com/Open-Dev-Society">Open Dev Society</a>. We took inspiration from <a href="https://openai.com/index/meet-skydive/">OpenAI’s Skydive</a>. OpenSkydive reads the active window between actions and uses your choice of AI provider. <a href="/openai-skydive-alternative/">Compare the two Mac assistants</a>.</p></details>
+        <details><summary>What can I ask it to do?</summary><p>Try “Open Vivaldi”, “Type pick up the books” in an editable field, or “Annotate this screen”. The last one draws numbered arrows beside visible controls. You can then say “Click number two”. Support varies by app and by the controls macOS exposes. Explore <a href="/voice-commands/">voice commands and drawing examples</a>.</p></details>
         <details><summary>Do I need a paid AI account?</summary><p>Opening apps and many direct commands work locally. You can use Apple Intelligence on a supported Mac, run Ollama, or connect ChatGPT through Codex, Claude, Antigravity, OpenCode or a compatible API. External providers may charge for usage.</p></details>
-        <details><summary>What can it see and hear?</summary><p>Speech is transcribed on your Mac after you click the microphone. It keeps listening while it works. Click the waveform to stop listening. Device Control lets OpenSkydive inspect controls and send input. Screen Recording enables optional visual recognition. External models may receive window text, recent actions and, if enabled, screenshots.</p></details>
+        <details><summary>What can it see and hear?</summary><p>Speech is transcribed on your Mac when you start voice mode. It keeps listening while it works. Click the waveform to stop listening. Device Control lets OpenSkydive inspect controls and send input. Screen Recording enables optional visual recognition. External models may receive window text, recent actions and, if enabled, screenshots.</p></details>
+        <details><summary>Can I use Whisper on my Mac?</summary><p>Yes. You can build OpenSkydive with Whisper Turbo for English commands. If it keeps missing a name, save the spelling in Voice corrections. <a href="/local-whisper/">Set up local transcription</a>.</p></details>
         <details><summary>How do I stop a task?</summary><p>Say “Cancel task” to stop current and queued work, or press Escape twice to stop listening too. Turning the mic off leaves accepted tasks running. Enable “Review every step” to check planned input first. Stopping cannot undo input already sent.</p></details>
       </div>
     </section>
@@ -176,7 +236,7 @@
         </div>
         <div class="install-links">
           <a class="github" href="https://github.com/Open-Dev-Society/OpenSkydive"><img src="github.svg" alt="" width="20" height="20">Star on GitHub</a>
-          <a class="guide" href="https://github.com/Open-Dev-Society/OpenSkydive/blob/main/docs/guide.md">Setup guide</a>
+          <a class="guide" href="/install/">Setup guide</a>
         </div>
       </div>
     </section>
@@ -187,6 +247,7 @@
       <a href="https://github.com/Open-Dev-Society">Open Dev Society</a>
       <a href="https://github.com/Open-Dev-Society/OpenSkydive/blob/main/CONTRIBUTING.md">Contribute</a>
       <a href="https://github.com/Open-Dev-Society/OpenSkydive/issues/new/choose">Report an issue</a>
+      <a href="/local-whisper/">Local Whisper</a>
       <a href="LICENSE.txt">AGPLv3</a>
     </div>
   </footer>

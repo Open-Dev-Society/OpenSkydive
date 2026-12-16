@@ -299,3 +299,5 @@ footer .brand{margin-right:auto;color:white;font-size:20px}
   .signal{opacity:.56}
   .setup{box-shadow:inset 0 100px 85px -55px var(--paper)}
 }
+
+.command-link{color:var(--link);font-weight:530;white-space:nowrap}.command-link:hover{text-decoration:underline;text-underline-offset:.2em}

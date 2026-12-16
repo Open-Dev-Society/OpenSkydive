@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Install OpenSkydive on macOS 26+ | Open Dev Society</title>
+  <meta name="description" content="Build OpenSkydive from source, grant microphone and device access on your Mac, then try a first voice command. Learn what to do if a permission keeps returning.">
+  <link rel="canonical" href="https://openskydive.opendevsociety.org/install/">
+  <link rel="icon" href="/favicon.png" type="image/png">
+  <meta name="theme-color" content="#205bc0">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="OpenSkydive">
+  <meta property="og:url" content="https://openskydive.opendevsociety.org/install/">
+  <meta property="og:title" content="How to install OpenSkydive on macOS 26 and later">
+  <meta property="og:description" content="Build OpenSkydive from source, grant microphone and device access on your Mac, then try a first voice command. Learn what to do if a permission keeps returning.">
+  <meta property="og:image" content="https://openskydive.opendevsociety.org/share.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="preload" href="/inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/guide.css">
+  <script type="application/ld+json">{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://openskydive.opendevsociety.org/#publisher",
+      "name": "Open Dev Society",
+      "url": "https://opendevsociety.org/",
+      "sameAs": [
+        "https://github.com/Open-Dev-Society"
+      ]
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://openskydive.opendevsociety.org/#site",
+      "name": "OpenSkydive",
+      "alternateName": "OpenSkydive by Open Dev Society",
+      "url": "https://openskydive.opendevsociety.org/",
+      "publisher": {
+        "@id": "https://openskydive.opendevsociety.org/#publisher"
+      }
+    },
+    {
+      "@type": "TechArticle",
+      "headline": "How to install OpenSkydive on macOS 26 and later",
+      "description": "Build OpenSkydive from source, grant microphone and device access on your Mac, then try a first voice command. Learn what to do if a permission keeps returning.",
+      "url": "https://openskydive.opendevsociety.org/install/",
+      "mainEntityOfPage": "https://openskydive.opendevsociety.org/install/",
+      "dateModified": "2026-12-16",
+      "datePublished": "2026-12-16",
+      "image": "https://openskydive.opendevsociety.org/share.jpg",
+      "author": {
+        "@id": "https://openskydive.opendevsociety.org/#publisher"
+      },
+      "publisher": {
+        "@id": "https://openskydive.opendevsociety.org/#publisher"
+      },
+      "isPartOf": {
+        "@id": "https://openskydive.opendevsociety.org/#site"
+      },
+      "about": {
+        "@type": "SoftwareApplication",
+        "name": "OpenSkydive",
+        "url": "https://openskydive.opendevsociety.org/"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "OpenSkydive",
+          "item": "https://openskydive.opendevsociety.org/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Install OpenSkydive on Mac",
+          "item": "https://openskydive.opendevsociety.org/install/"
+        }
+      ]
+    }
+  ]
+}</script>
+</head>
+<body class="manual">
+  <a href="#content" class="skip">Skip to guide</a>
+  <div class="sky">
+    <header class="wrap">
+      <a class="brand" href="/"><img width="36" height="36" src="/icon.png" alt="">OpenSkydive</a>
+      <a href="https://github.com/Open-Dev-Society/OpenSkydive" class="git"><img width="19" height="19" src="/github.svg" alt="">GitHub</a>
+    </header>
+    <div class="wrap mast"><a href="/">OpenSkydive</a> <span aria-hidden="true"> / </span> Install OpenSkydive on Mac
+      <h1>How to install OpenSkydive on macOS 26 and later</h1>
+    </div>
+  </div>
+  <main id="content" class="wrap">
+    <article>
+      <p class="intro-copy">OpenSkydive is a native Mac app from Open Dev Society. This early preview runs on macOS 26 or later. You build it on your Mac from the public Swift source.</p>
+      <h2>What do I need?</h2>
+<p>Install Xcode with the macOS 26 SDK or newer, Git and Node.js with npm. The project uses Node 24 in its macOS build workflow. For the optional Whisper speech model, install CMake too. You can start with Apple Speech without downloading Whisper.</p>
+<h2>Build the app</h2>
+<p>Open Terminal and run these commands in a folder where you keep projects. The first installation downloads software dependencies. Review the <a href="https://github.com/Open-Dev-Society/OpenSkydive/blob/main/THIRD_PARTY.md">dependency list</a> before giving the app control of your Mac.</p>
+<pre><code>git clone https://github.com/Open-Dev-Society/OpenSkydive.git
+cd OpenSkydive
+npm ci
+npm run build
+npm start</code></pre>
+<p>For <a href="/local-whisper/">Whisper Turbo</a>, replace <code>npm run build</code> with <code>bash Scripts/install-whisper.sh</code>. It builds the app with the optional worker included. Later, use <code>npm start</code> or open <code>build/OpenSkydive.app</code> in Finder.</p>
+<h2>Run a first command</h2>
+<p>Press <kbd>⌃ ⌥ T</kbd>, enter “Open Calculator” and press Return. To try voice, press <kbd>⌃ ⌥ V</kbd> and allow the microphone. Apple Speech also needs speech recognition permission. Once the waveform says Listening, say “Open Downloads”. Use the same shortcut again to stop recording.</p>
+<h2>Which permissions do I need?</h2>
+<dl><dt>Device Control and Data Access</dt><dd>Lets the app read accessible controls and send clicks and keystrokes. Some macOS versions call it Accessibility. Enable it for the running copy in System Settings → Privacy &amp; Security.</dd>
+<dt>Screen &amp; System Audio Recording</dt><dd>Enables reading visible text where apps expose few controls. Check the AI profile before enabling screenshots. A remote provider can receive screen content.</dd></dl>
+<h2>Why does permission come back after a build?</h2>
+<p>A local build can have a different code signature after the source changes. Use Show in Finder from the OpenSkydive menu to locate the running copy. Quit old copies, allow that app and reopen it. Keep using the same build for everyday work. If you maintain the app, use a consistent signing identity.</p>
+<p>Supervise commands. Turn on Review every step for planned input and press Escape twice to stop work and listening. An action that already went through cannot be undone by stopping.</p>
+    </article>
+    <aside aria-label="More guides"><h2>More guides</h2><ul><li><a href="/local-whisper/">Local voice recognition <span aria-hidden="true">↗</span></a></li><li><a href="/voice-commands/">Voice commands and drawings <span aria-hidden="true">↗</span></a></li><li><a href="/openai-skydive-alternative/">OpenSkydive vs. Skydive <span aria-hidden="true">↗</span></a></li></ul>
+      <a href="/#demo" class="sample">Try the interactive demo →</a>
+    </aside>
+  </main>
+  <footer><div class="wrap">
+    <a class="brand" href="/"><img src="/icon.png" alt="" width="30" height="30">OpenSkydive</a>
+    <a href="https://github.com/Open-Dev-Society">Open Dev Society</a>
+    <a href="https://github.com/Open-Dev-Society/OpenSkydive/issues/new/choose">Report an issue</a>
+    <a href="/LICENSE.txt">AGPLv3</a>
+  </div></footer>
+</body>
+</html>

@@ -3,6 +3,26 @@
   "compatibility_date": "2026-01-01",
   "workers_dev": false,
   "preview_urls": false,
-  "routes": [{ "pattern": "openskydive.opendevsociety.org", "custom_domain": true }],
-  "assets": { "directory": "./public" }
+  "routes": [
+    {
+      "pattern": "openskydive.opendevsociety.org",
+      "custom_domain": true
+    }
+  ],
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/",
+      "/install",
+      "/install/",
+      "/local-whisper",
+      "/local-whisper/",
+      "/openai-skydive-alternative",
+      "/openai-skydive-alternative/",
+      "/voice-commands",
+      "/voice-commands/"
+    ]
+  },
+  "main": "worker.js"
 }

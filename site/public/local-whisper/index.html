@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Local Whisper voice control for Mac | OpenSkydive</title>
+  <meta name="description" content="Run Whisper Turbo locally in OpenSkydive. Switch speech engines, correct recurring name errors and understand which information can reach your AI provider.">
+  <link rel="canonical" href="https://openskydive.opendevsociety.org/local-whisper/">
+  <link rel="icon" href="/favicon.png" type="image/png">
+  <meta name="theme-color" content="#205bc0">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="OpenSkydive">
+  <meta property="og:url" content="https://openskydive.opendevsociety.org/local-whisper/">
+  <meta property="og:title" content="Use local Whisper speech recognition on your Mac">
+  <meta property="og:description" content="Run Whisper Turbo locally in OpenSkydive. Switch speech engines, correct recurring name errors and understand which information can reach your AI provider.">
+  <meta property="og:image" content="https://openskydive.opendevsociety.org/share.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="preload" href="/inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/guide.css">
+  <script type="application/ld+json">{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://openskydive.opendevsociety.org/#publisher",
+      "name": "Open Dev Society",
+      "url": "https://opendevsociety.org/",
+      "sameAs": [
+        "https://github.com/Open-Dev-Society"
+      ]
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://openskydive.opendevsociety.org/#site",
+      "name": "OpenSkydive",
+      "alternateName": "OpenSkydive by Open Dev Society",
+      "url": "https://openskydive.opendevsociety.org/",
+      "publisher": {
+        "@id": "https://openskydive.opendevsociety.org/#publisher"
+      }
+    },
+    {
+      "@type": "TechArticle",
+      "headline": "Use local Whisper speech recognition on your Mac",
+      "description": "Run Whisper Turbo locally in OpenSkydive. Switch speech engines, correct recurring name errors and understand which information can reach your AI provider.",
+      "url": "https://openskydive.opendevsociety.org/local-whisper/",
+      "mainEntityOfPage": "https://openskydive.opendevsociety.org/local-whisper/",
+      "dateModified": "2026-12-16",
+      "datePublished": "2026-12-16",
+      "image": "https://openskydive.opendevsociety.org/share.jpg",
+      "author": {
+        "@id": "https://openskydive.opendevsociety.org/#publisher"
+      },
+      "publisher": {
+        "@id": "https://openskydive.opendevsociety.org/#publisher"
+      },
+      "isPartOf": {
+        "@id": "https://openskydive.opendevsociety.org/#site"
+      },
+      "about": {
+        "@type": "SoftwareApplication",
+        "name": "OpenSkydive",
+        "url": "https://openskydive.opendevsociety.org/"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "OpenSkydive",
+          "item": "https://openskydive.opendevsociety.org/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Local voice recognition",
+          "item": "https://openskydive.opendevsociety.org/local-whisper/"
+        }
+      ]
+    }
+  ]
+}</script>
+</head>
+<body class="manual">
+  <a href="#content" class="skip">Skip to guide</a>
+  <div class="sky">
+    <header class="wrap">
+      <a class="brand" href="/"><img width="36" height="36" src="/icon.png" alt="">OpenSkydive</a>
+      <a href="https://github.com/Open-Dev-Society/OpenSkydive" class="git"><img width="19" height="19" src="/github.svg" alt="">GitHub</a>
+    </header>
+    <div class="wrap mast"><a href="/">OpenSkydive</a> <span aria-hidden="true"> / </span> Local voice recognition
+      <h1>Use local Whisper speech recognition on your Mac</h1>
+    </div>
+  </div>
+  <main id="content" class="wrap">
+    <article>
+      <p class="intro-copy">OpenSkydive can transcribe English commands with Whisper large-v3-turbo on your Mac. The optional worker processes audio locally and passes text to the app. You can choose a separate model for planning tasks.</p>
+      <h2>Install Whisper Turbo</h2>
+<p>Follow the <a href="/install/">Mac installation guide</a> through <code>npm ci</code>. Quit the app if it is open, then run these commands in the OpenSkydive folder. Skip the first line if CMake is already installed.</p>
+<pre><code>brew install cmake
+bash Scripts/install-whisper.sh
+npm start</code></pre>
+<p>The installer downloads a <a href="https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-large-v3-turbo-q5_0.bin">574 MB quantized model</a> and builds <a href="https://github.com/ggml-org/whisper.cpp/tree/v1.9.6">whisper.cpp</a> with Metal support. It checks both downloads against pinned SHA-256 hashes. The model stays under <code>~/Library/Application Support/OpenSkydive/Models</code>.</p>
+<h2>Start and stop listening</h2>
+<p>Check <strong>Transcription → Whisper Turbo</strong> in the OpenSkydive menu. Press <kbd>⌃ ⌥ V</kbd>. The waveform reacts to microphone volume. Leave a short pause after each command. Whisper waits for roughly half a second of quiet to separate requests. The first one can take longer while the model loads.</p>
+<p>Click the waveform to stop listening. This leaves accepted commands running. Press Escape twice to stop both. For another on-device language, switch to Apple Speech and start voice again.</p>
+<h2>Correct a name once</h2>
+<p>Suppose the model hears the song title “Taare” as “Tare”. Press <kbd>⌃ ⌥ T</kbd> and enter <strong>Voice correction Tare means Taare</strong>. Next time you say “Search for Taare in Spotify”, OpenSkydive can replace that spelling before it interprets the request.</p>
+<p>Open Personal AI → Memory → Voice corrections to edit or remove a spelling. Use short names. Corrections skip the first command word and direct dictation that starts with “type”.</p>
+<h2>Does everything stay on my Mac?</h2>
+<p>The speech worker uses private pipes and does not save recordings. Your AI profile decides what happens next. A hosted planner may receive corrected text, window details and optional screenshots. A search sends your terms to the selected service. Direct actions such as opening an installed app work without an AI account.</p>
+<p>Read the <a href="https://github.com/Open-Dev-Society/OpenSkydive/blob/main/SECURITY.md">data handling notes</a> and the <a href="https://github.com/Open-Dev-Society/OpenSkydive/blob/main/Sources/LocalWhisper.swift">speech pipeline source</a>.</p>
+    </article>
+    <aside aria-label="More guides"><h2>More guides</h2><ul><li><a href="/install/">Install OpenSkydive on Mac <span aria-hidden="true">↗</span></a></li><li><a href="/voice-commands/">Voice commands and drawings <span aria-hidden="true">↗</span></a></li><li><a href="/openai-skydive-alternative/">OpenSkydive vs. Skydive <span aria-hidden="true">↗</span></a></li></ul>
+      <a href="/#demo" class="sample">Try the interactive demo →</a>
+    </aside>
+  </main>
+  <footer><div class="wrap">
+    <a class="brand" href="/"><img src="/icon.png" alt="" width="30" height="30">OpenSkydive</a>
+    <a href="https://github.com/Open-Dev-Society">Open Dev Society</a>
+    <a href="https://github.com/Open-Dev-Society/OpenSkydive/issues/new/choose">Report an issue</a>
+    <a href="/LICENSE.txt">AGPLv3</a>
+  </div></footer>
+</body>
+</html>
