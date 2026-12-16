@@ -46,32 +46,51 @@
 <body class="manual comparison">
   <a class="skip" href="#content">Skip to comparison</a>
   <div class="sky">
-    <header class="wrap">
-      <a class="brand" href="/"><img width="36" height="36" src="/icon.png" alt="">OpenSkydive</a>
-      <a href="https://github.com/Open-Dev-Society/OpenSkydive" class="git"><img width="19" height="19" src="/github.svg" alt="">GitHub</a>
+    <header class="wrap guide-header">
+      <a class="brand" href="/"><img width="34" height="34" src="/icon.png" alt="">OpenSkydive</a>
+      <div class="guide-nav" role="navigation" aria-label="Main">
+        <a href="/#demo">Demo</a>
+        <a href="/compare/" aria-current="page">Compare</a>
+        <a href="https://github.com/Open-Dev-Society/OpenSkydive">GitHub</a>
+      </div>
+      <a class="guide-download" href="/#install">Download for Mac</a>
     </header>
-    <div class="wrap mast">
-      <a href="/">OpenSkydive</a> <span aria-hidden="true">/</span> Compare
-      <h1>Which Mac assistant <em>fits your day?</em></h1>
-      <p>OpenSkydive alongside 12 alternatives, from real-time desktop agents to dedicated dictation apps.</p>
+    <div class="wrap mast compare-mast">
+      <div class="compare-intro">
+        <h1>Compare Mac assistants.</h1>
+        <p>See how OpenSkydive fits alongside 12 tools for controlling your Mac, dictating text and getting work done.</p>
+        <div class="compare-actions">
+          <a class="compare-primary" href="#alternatives">Explore the comparison</a>
+          <a href="/#demo">Try the demo</a>
+        </div>
+      </div>
+      <div class="compare-art" aria-hidden="true">
+        <img src="/compare/cursor-parachute.svg" alt="" width="640" height="520" fetchpriority="high">
+      </div>
     </div>
   </div>
   <main class="wrap" id="content">
-    <section class="best">
-      <h2>Where OpenSkydive <em>fits best.</em></h2>
-      <div>
-        <p>Choose OpenSkydive if you repeat the same steps across Mac apps and want to teach your assistant the names you use. You can keep speech recognition on your Mac and choose which AI handles harder requests.</p>
-        <p>Try “Remember my setup is Notes then Calculator.” Tomorrow, say “Open my setup” to launch both. With Calculator in front, say “Annotate this screen.” If number two marks the button you want, say “Click number two.” OpenSkydive rechecks the window and control before it clicks.</p>
-        <a href="/#demo">Try the simulated demo</a>
+    <section class="routine-feature" aria-labelledby="routine-title">
+      <div class="routine-copy">
+        <h2 id="routine-title">Save a routine.<br>Open it by voice.</h2>
+        <p>Give a group of apps one name. Save Notes and Calculator as “my setup” and open both with one phrase.</p>
+        <a href="/voice-commands/">Explore voice commands</a>
       </div>
+      <figure class="routine-sample">
+        <blockquote><img src="/icon.png" alt="" width="28" height="28">“Open my setup.”</blockquote>
+        <figcaption>Notes opens first, then Calculator.</figcaption>
+      </figure>
     </section>
-    <div class="jump" role="navigation" aria-label="Comparison categories">
-      <a href="#agents">Desktop agents</a>
-      <a href="#projects">Open-source projects</a>
-      <a href="#voice">Voice and productivity</a>
-      <a href="#preview">Preview limits</a>
-    </div>
-    <p class="method">Open Dev Society reviewed the product documentation linked in each row on <time datetime="2026-12-17">December 17, 2026</time>. Features overlap. We haven’t benchmarked these apps against one another.</p>
+    <section class="compare-list" id="alternatives" aria-labelledby="alternatives-title">
+      <h2 id="alternatives-title">Find the right tool.</h2>
+      <div class="jump" role="navigation" aria-label="Comparison categories">
+        <a href="#agents">Desktop agents</a>
+        <a href="#projects">Open source</a>
+        <a href="#voice">Voice and productivity</a>
+        <a href="#preview">Preview and privacy</a>
+      </div>
+      <p class="method">Based on product documentation reviewed by Open Dev Society on <time datetime="2026-12-17">December 17, 2026</time>.</p>
+    </section>
     <section id="agents">
       <h2>Desktop agents</h2>
       <table aria-label="Compare desktop agents">
@@ -158,12 +177,12 @@
       </table>
     </section>
     <section id="preview" class="best">
-      <h2>Before you <em>dive in.</em></h2>
+      <h2>Before you download.</h2>
       <div>
         <p>The Preview 2 DMG requires Apple silicon and macOS 26 or later. It’s ad-hoc signed and lacks Apple notarization. macOS may block the first launch.</p>
         <p>App control depends on permissions and what each window exposes. A label read from pixels can guide you, but you can’t click it by number. Actions run immediately by default. Turn on <strong>Review every step</strong> for more control or press Escape twice to stop listening and cancel pending work.</p>
         <p>Local transcription covers speech. A remote AI can receive the resulting text, window context and optional screenshots. Check <a href="https://github.com/Open-Dev-Society/OpenSkydive/blob/main/SECURITY.md">what gets shared</a> before connecting a provider.</p>
-        <a href="/install/">Get the Mac preview</a> · <a href="/voice-commands/">Try your first commands</a>
+        <div class="preview-actions"><a class="compare-primary" href="/#install">Get the Mac preview</a><a href="/voice-commands/">Try your first commands</a></div>
       </div>
     </section>
   </main>

@@ -128,45 +128,47 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l7 18 3-8 8-3zM16 5l3-3M19 7h3M13 2v2"/></svg>Point it out
         </button>
       </div>
-      <div class="device">
-        <div class="bezel">
-          <div class="screen" id="screen" data-scene="music" aria-hidden="true">
-            <div class="menubar">
-              <img src="apple.svg" alt=""><b id="appname">Music</b><span>File</span><span>Edit</span><span>View</span>
-              <svg class="system" viewBox="0 0 80 16"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.45"><rect width="19" height="10" x="1" y="3" rx="2.5"/><path d="M22 7v2M31 6q7-7 14 0m-12 2q5-5 10 0m-8 2q3-3 6 0m-3 2h.2M65 11l4 4"/><circle cx="62" cy="8" r="4.5"/></g><rect x="3" y="5" width="15" height="6" rx="1"/></svg>
-              <time>9:41 AM</time>
-            </div>
-            <div class="notch"><img src="icon.png" alt=""><span></span></div>
-            <div class="window">
-              <div class="bar"><i></i><i></i><i></i>
-                <div class="history"><svg viewBox="0 0 36 16"><path d="m8 2-6 6 6 6m18-12 6 6-6 6"/></svg></div>
-                <div class="search"><svg viewBox="0 0 20 20"><circle cx="8" cy="8" r="6"/><path d="m13 13 5 5"/></svg>Search</div>
+      <div class="demo-stage">
+        <div class="device">
+          <div class="bezel">
+            <div class="screen" id="screen" data-scene="music" aria-hidden="true">
+              <div class="menubar">
+                <img src="apple.svg" alt=""><b id="appname">Music</b><span>File</span><span>Edit</span><span>View</span>
+                <svg class="system" viewBox="0 0 80 16"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.45"><rect width="19" height="10" x="1" y="3" rx="2.5"/><path d="M22 7v2M31 6q7-7 14 0m-12 2q5-5 10 0m-8 2q3-3 6 0m-3 2h.2M65 11l4 4"/><circle cx="62" cy="8" r="4.5"/></g><rect x="3" y="5" width="15" height="6" rx="1"/></svg>
+                <time>9:41 AM</time>
               </div>
-              <div class="music">
-                <div class="album"><em>Blue Hour</em><small>DAYBREAK</small></div>
-                <div class="tracks">
-                  <small>PLAYLIST</small>
-                  <strong>Morning light</strong>
-                  <span class="byline"><span>3 songs, 11 minutes</span><span>Playing Blue Hour · Daybreak</span></span>
-                  <div class="song first"><span class="play"></span><span>Blue Hour</span><time>3:42</time></div>
-                  <div class="song"><span>2</span><span>On the Horizon</span><time>4:06</time></div>
-                  <div class="song"><span>3</span><span>Slow Motion</span><time>3:15</time></div>
+              <div class="notch"><img src="icon.png" alt=""><span></span></div>
+              <div class="window">
+                <div class="bar"><i></i><i></i><i></i>
+                  <div class="history"><svg viewBox="0 0 36 16"><path d="m8 2-6 6 6 6m18-12 6 6-6 6"/></svg></div>
+                  <div class="search"><svg viewBox="0 0 20 20"><circle cx="8" cy="8" r="6"/><path d="m13 13 5 5"/></svg>Search</div>
+                </div>
+                <div class="music">
+                  <div class="album"><em>Blue Hour</em><small>DAYBREAK</small></div>
+                  <div class="tracks">
+                    <small>PLAYLIST</small>
+                    <strong>Morning light</strong>
+                    <span class="byline"><span>3 songs, 11 minutes</span><span>Playing Blue Hour · Daybreak</span></span>
+                    <div class="song first"><span class="play"></span><span>Blue Hour</span><time>3:42</time></div>
+                    <div class="song"><span>2</span><span>On the Horizon</span><time>4:06</time></div>
+                    <div class="song"><span>3</span><span>Slow Motion</span><time>3:15</time></div>
+                  </div>
+                </div>
+                <div class="notes">
+                  <div class="folders"><b>iCloud</b><span>Notes</span><span>Personal</span><span>Trips</span></div>
+                  <div class="paper"><small>Saturday at 9:41 AM</small><strong>Weekend plans</strong><span>Meet Sam for coffee</span><span>Walk through the park</span><span id="note"></span></div>
                 </div>
               </div>
-              <div class="notes">
-                <div class="folders"><b>iCloud</b><span>Notes</span><span>Personal</span><span>Trips</span></div>
-                <div class="paper"><small>Saturday at 9:41 AM</small><strong>Weekend plans</strong><span>Meet Sam for coffee</span><span>Walk through the park</span><span id="note"></span></div>
+              <div class="annotation">
+                <span>Search</span>
+                <svg viewBox="0 0 90 60" fill="none"><path d="M4 32Q42 9 84 33m-16-20 16 20-24 4" stroke-linejoin="round" stroke-linecap="round" stroke-width="4" stroke="white"/></svg>
               </div>
+              <div class="pointer"><svg viewBox="0 0 32 36"><path d="M3 5Q2 1 6 3l22 14q3 2-1 3l-10 1-7 10q-2 3-3-1Z" fill="#061335" stroke="white" stroke-width="1.8"/></svg></div>
+              <div class="command"><span class="bars"><i></i><i></i><i></i><i></i><i></i></span><span id="command">“Play the first song”</span></div>
             </div>
-            <div class="annotation">
-              <span>Search</span>
-              <svg viewBox="0 0 90 60" fill="none"><path d="M4 32Q42 9 84 33m-16-20 16 20-24 4" stroke-linejoin="round" stroke-linecap="round" stroke-width="4" stroke="white"/></svg>
-            </div>
-            <div class="pointer"><svg viewBox="0 0 32 36"><path d="M3 5Q2 1 6 3l22 14q3 2-1 3l-10 1-7 10q-2 3-3-1Z" fill="#061335" stroke="white" stroke-width="1.8"/></svg></div>
-            <div class="command"><span class="bars"><i></i><i></i><i></i><i></i><i></i></span><span id="command">“Play the first song”</span></div>
           </div>
+          <div class="base"></div>
         </div>
-        <div class="base"></div>
       </div>
       <div class="caption"><span>Interactive simulation · No microphone needed</span>
         <button id="replay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6m-6 0a9 9 0 1 1 1.5 7"/></svg>Replay</button>

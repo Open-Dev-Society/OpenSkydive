@@ -482,3 +482,25 @@ footer .brand{margin-right:auto;color:white;font-size:20px}
     font-size: 13px;
   }
 }
+
+/* Frame the product demo with a little room around the screen. */
+.demo-stage {
+  max-width: 1110px;
+  margin-inline: auto;
+  padding: clamp(26px, 4.2vw, 64px) clamp(18px, 3vw, 49px);
+  border: 1px solid var(--line);
+  border-radius: clamp(20px, 2.5vw, 34px);
+  background: radial-gradient(ellipse at 53% 12%, var(--paper), transparent 79%), var(--tint);
+}
+
+.demo-stage .device {
+  width: 100%;
+  margin: auto;
+}
+
+@media (max-width: 700px) {
+  .demo-stage {
+    padding: 20px 0;
+    margin-inline: -2%;
+  }
+}

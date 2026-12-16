@@ -32,3 +32,69 @@
  .manual pre{padding:17px;font-size:14px}
  .manual .brand{font-size:20px}
 }
+
+/* Shared guide navigation */
+.manual .sky {
+  background: linear-gradient(125deg, #081425ed, #142e4ac9), url(/night.webp) center 38% / cover;
+}
+
+.manual .guide-header {
+  gap: clamp(12px, 3vw, 36px);
+  padding-block: 19px;
+  min-height: 72px;
+  border-bottom: 1px solid #ffffff24;
+}
+
+.guide-download {
+  display: inline-flex;
+  align-items: center;
+  min-height: 42px;
+  padding: 0 17px;
+  border-radius: 30px;
+  background: #f7faff;
+  color: #101a29;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background .2s;
+}
+
+.guide-download:hover {
+  background: #dbeaff;
+}
+
+.guide-nav {
+  display: flex;
+  align-items: center;
+  gap: clamp(16px, 3vw, 36px);
+  margin-left: auto;
+  font-size: 14px;
+  color: #dbe5f2;
+}
+
+.guide-nav a:hover,
+.guide-nav [aria-current="page"] {
+  color: white;
+  text-decoration: underline;
+  text-underline-offset: .3em;
+}
+
+@media (max-width: 699px) {
+  .manual .guide-header {
+    padding-block: 13px;
+    min-height: 65px;
+  }
+
+  .guide-nav {
+    display: none;
+  }
+
+  .manual .guide-header .brand {
+    font-size: clamp(17px, 4.5vw, 21px);
+  }
+
+  .guide-download {
+    padding-inline: 12px;
+    font-size: 13px;
+  }
+}

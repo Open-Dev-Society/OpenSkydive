@@ -1,43 +1,376 @@
-.comparison main{display:block;padding-top:0;padding-bottom:0}
-.comparison h1{max-width:16ch;font-size:clamp(48px,6.2vw,86px)}
-.comparison h1 em{white-space:nowrap}
-.mast p{margin-top:24px;max-width:50ch;font-size:clamp(17px,1.45vw,21px);font-weight:440;text-wrap:pretty}
-.comparison h2{margin:0 0 20px}
-.comparison section{scroll-margin-top:26px}
-.comparison main a{font-weight:540;text-decoration:underline;text-underline-offset:.2em;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent)}
-.comparison main a:hover{text-decoration-color:currentColor}
-.best{display:grid;grid-template-columns:.85fr 1.15fr;gap:7%;padding-block:clamp(46px,6vw,86px);font-size:clamp(17px,1.3vw,19px);color:var(--secondary)}
-.best p{margin-bottom:1em}
-.best p:first-child{font-size:1.18em;line-height:1.45;color:var(--ink);letter-spacing:-.033em}
-.best h2{font-size:clamp(40px,4vw,57px);letter-spacing:-.065em;line-height:1.07;text-wrap:balance}
-.best h2 em{display:block}
-.jump{display:flex;flex-wrap:wrap;justify-content:space-between;gap:15px;padding:22px 0;border-block:1px solid var(--line)}
-.method,.comparison section>p{max-width:78ch;color:var(--secondary);margin:20px 0;font-size:15px}
-.comparison section+section:not(.best),.method+section{margin-top:clamp(40px,6vw,78px)}
-table{border-spacing:0;width:100%;text-align:left;color:var(--secondary);font-size:clamp(16px,1.2vw,18px);line-height:1.55;letter-spacing:-.017em}
-th,td{padding:24px;vertical-align:top;border-bottom:1px solid var(--line)}
-th{font-weight:580;color:var(--ink)}
-thead th{background:var(--tint);font-size:15px;padding-block:16px}
-thead th:first-child{width:23%;border-radius:14px 0 0}
-thead th:nth-child(2){width:35%}
-thead th:last-child{border-radius:0 14px 0 0;color:var(--link)}
-th small{display:block;font-weight:450;color:var(--secondary);margin-top:4px}
-@media(max-width:960px){
-  th,td{padding:18px 12px}
-  .best{grid-template-columns:1fr;gap:5px}
-  .best h2 em{display:inline}
+.comparison main {
+  display: block;
+  padding-block: 0;
 }
-@media(max-width:760px){
-  .jump{display:grid;grid-template-columns:1fr 1fr;font-size:14px}
-  thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-  table,tbody,tr,th,td{display:block}
-  tr{border-top:1px solid var(--line);padding:22px 0}
-  th,td{padding:0;border:none}
-  tbody th{font-size:20px}
-  th small{font-size:14px}
-  td{margin-top:12px}
-  td::before{display:block;margin-bottom:2px;color:var(--ink);font-weight:590;font-size:14px;content:"Choose it when…"}
-  td:last-child::before{content:"Why choose OpenSkydive?";color:var(--link)}
-  .comparison section+section:not(.best){margin-top:28px}
-  .best:last-child{border-top:1px solid var(--line)}
+
+.comparison .sky {
+  background: radial-gradient(ellipse at 86% 64%, #183959 0, transparent 43%), #0a1423;
+}
+
+.compare-mast {
+  display: grid;
+  grid-template-columns: minmax(0, 1.04fr) minmax(0, .96fr);
+  gap: clamp(24px, 5vw, 78px);
+  align-items: center;
+  padding-block: clamp(48px, 6vw, 90px);
+}
+
+.comparison .compare-intro h1 {
+  max-width: 13ch;
+  margin: 0;
+  font-size: clamp(52px, 6.1vw, 88px);
+  line-height: .99;
+  font-weight: 540;
+  letter-spacing: -.066em;
+  text-shadow: none;
+}
+
+.compare-intro p {
+  max-width: 37ch;
+  margin-top: 19px;
+  color: #cad7e7;
+  font-size: clamp(17px, 1.5vw, 21px);
+  font-weight: 420;
+  text-wrap: pretty;
+}
+
+.compare-actions,
+.preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 22px;
+  margin-top: 29px;
+  font-size: 15px;
+  font-weight: 550;
+}
+
+.compare-actions a:not(.compare-primary):hover {
+  text-decoration: underline;
+  text-underline-offset: .23em;
+}
+
+.compare-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 30px;
+  min-height: 48px;
+  padding: 10px 19px;
+  background: #eff6ff;
+  color: #102038;
+  font-weight: 570;
+  transition: background .2s;
+}
+
+.compare-primary:hover {
+  background: #d6e9ff;
+}
+
+.compare-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  aspect-ratio: 1.34;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid #c4e3ff53;
+  border-radius: 24px;
+  background: radial-gradient(ellipse at 55% 33%, #eff9ff, #a9d0f3 57%, #82addd 100%);
+}
+
+.compare-art img {
+  display: block;
+  width: 88%;
+  height: auto;
+  transform: translateY(2%) rotate(-4deg);
+  filter: drop-shadow(0 14px 24px #14599126);
+}
+
+.comparison main a:not(.compare-primary) {
+  font-weight: 540;
+  text-decoration: underline;
+  text-underline-offset: .22em;
+  text-decoration-color: color-mix(in srgb, currentColor 32%, transparent);
+}
+
+.comparison main a:hover {
+  text-decoration-color: currentColor;
+}
+
+.comparison section {
+  scroll-margin-top: 24px;
+}
+
+.comparison h2 {
+  margin: 0 0 17px;
+  font-size: clamp(30px, 4vw, 48px);
+  font-weight: 560;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+
+.routine-feature {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .88fr);
+  gap: clamp(22px, 6vw, 78px);
+  align-items: center;
+  padding: clamp(27px, 4.5vw, 58px);
+  margin-block: clamp(44px, 5vw, 72px) clamp(52px, 6.5vw, 92px);
+  background: var(--tint);
+  border-radius: 22px;
+}
+
+.routine-copy p, .routine-sample figcaption {
+  color: var(--secondary);
+  font-size: clamp(16px, 1.4vw, 19px);
+  text-wrap: pretty;
+}
+
+.routine-copy a {
+  display: inline-block;
+  margin-top: 15px;
+  font-size: 15px;
+}
+
+.routine-sample {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  margin: 0;
+  text-align: center;
+}
+
+.routine-sample blockquote {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  margin: 0;
+  padding: 12px 18px;
+  background: #101826;
+  color: white;
+  border: 1px solid #8996b65c;
+  border-radius: 32px;
+  box-shadow: 0 8px 16px #101c3920;
+  font-size: clamp(18px, 2vw, 23px);
+  letter-spacing: -.039em;
+}
+
+.routine-sample figcaption {
+  font-size: 14px;
+}
+
+.compare-list {
+  margin-bottom: 36px;
+}
+
+.jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.comparison main .jump a {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  padding: 6px 15px;
+  background: var(--tint);
+  border: 1px solid var(--line);
+  border-radius: 25px;
+  color: var(--ink);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.comparison main .jump a:hover {
+  border-color: var(--link);
+  color: var(--link);
+}
+
+.method, .comparison #projects > p {
+  max-width: 75ch;
+  margin-block: 14px 20px;
+  color: var(--secondary);
+  font-size: 14px;
+}
+
+.comparison #agents + section,
+.comparison #projects + section {
+  margin-top: clamp(46px, 6vw, 78px);
+}
+
+.comparison table {
+  width: 100%;
+  border-spacing: 0;
+  text-align: left;
+  color: var(--secondary);
+  font-size: clamp(16px, 1.28vw, 18px);
+  line-height: 1.6;
+  letter-spacing: -.023em;
+}
+
+.comparison th,
+.comparison td {
+  padding: clamp(14px, 2vw, 26px);
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+}
+
+.comparison th {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.comparison thead th {
+  padding-block: 14px;
+  background: var(--tint);
+  font-size: 15px;
+}
+
+.comparison thead th:first-child {
+  width: 23%;
+  border-radius: 12px 0 0;
+}
+
+.comparison thead th:nth-child(2) {
+  width: 36%;
+}
+
+.comparison thead th:last-child {
+  border-radius: 0 12px 0 0;
+  color: var(--link);
+}
+
+.comparison tbody th a {
+  color: var(--ink);
+}
+
+.comparison th small {
+  display: block;
+  margin-top: 3px;
+  color: var(--secondary);
+  font-size: 13px;
+  font-weight: 450;
+}
+
+.best {
+  display: grid;
+  grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
+  gap: 6%;
+  margin-block: clamp(45px, 7vw, 90px);
+  padding: clamp(27px, 4vw, 56px);
+  background: var(--tint);
+  border-radius: 22px;
+  color: var(--secondary);
+}
+
+.best .compare-primary {
+  background: var(--ink);
+  color: var(--paper);
+  text-decoration: none;
+}
+
+.best .compare-primary:hover {
+  background: color-mix(in srgb, var(--ink) 86%, var(--paper));
+}
+
+@media (max-width: 760px) {
+  .compare-mast {
+    grid-template-columns: 1fr;
+    gap: 30px;
+    padding-block: 43px 32px;
+  }
+
+  .comparison .compare-intro h1 {
+    font-size: clamp(44px, 10.9vw, 62px);
+  }
+
+  .compare-intro p {
+    margin-top: 15px;
+  }
+
+  .compare-actions {
+    gap: 10px 16px;
+    margin-top: 22px;
+    font-size: 14px;
+  }
+
+  .compare-primary {
+    min-height: 44px;
+    padding-inline: 14px;
+  }
+
+  .compare-art {
+    aspect-ratio: 1.68;
+    border-radius: 17px;
+  }
+
+  .compare-art img {
+    width: min(69%, 300px);
+  }
+
+  .best, .routine-feature {
+    grid-template-columns: 1fr;
+    gap: 23px;
+  }
+
+  .routine-sample {
+    justify-items: start;
+    text-align: left;
+  }
+
+  .jump {
+    gap: 7px;
+  }
+
+  .comparison main .jump a {
+    padding-inline: 10px;
+    font-size: 13px;
+  }
+
+  .comparison thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .comparison :is(table, tbody, tr, th, td) {
+    display: block;
+  }
+
+  .comparison tr {
+    border-top: 1px solid var(--line);
+    padding-block: 19px;
+  }
+
+  .comparison th, .comparison td {
+    padding: 0;
+    border: 0;
+  }
+
+  .comparison tbody th {
+    font-size: 21px;
+  }
+
+  .comparison td {
+    margin-top: 12px;
+  }
+
+  .comparison td::before {
+    display: block;
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 590;
+    content: "Choose it when";
+  }
+
+  .comparison td:last-child::before {
+    color: var(--link);
+    content: "Why choose OpenSkydive";
+  }
 }
