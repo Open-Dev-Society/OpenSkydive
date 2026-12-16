@@ -12,6 +12,7 @@
 <p align="center">
   <a href="https://openskydive.opendevsociety.org/"><strong>Website</strong></a> ·
   <a href="https://openskydive.opendevsociety.org/#demo">Interactive demo</a> ·
+  <a href="https://openskydive.opendevsociety.org/compare/">Compare alternatives</a> ·
   <a href="#install"><strong>Install</strong></a> ·
   <a href="#first-run">First run</a> ·
   <a href="#choose-your-ai">AI providers</a> ·
@@ -34,7 +35,7 @@ OpenSkydive can open the browser and point to a uniquely labeled button locally.
 
 [Open Dev Society](https://github.com/Open-Dev-Society) builds OpenSkydive independently. The project takes inspiration from [OpenAI’s Skydive](https://openai.com/index/meet-skydive/). OpenAI describes a continuous stream of desktop video and voice. This implementation transcribes speech on the Mac and observes the window between actions. It has no affiliation with OpenAI.
 
-**[Download the early preview for Apple silicon](https://github.com/Open-Dev-Society/OpenSkydive/releases/download/v0.1.0-preview.1/OpenSkydive-0.1.0-preview-arm64.dmg)** · macOS 26+ · 11 MB · [Release notes](https://github.com/Open-Dev-Society/OpenSkydive/releases/tag/v0.1.0-preview.1) · [SHA-256](https://github.com/Open-Dev-Society/OpenSkydive/releases/download/v0.1.0-preview.1/OpenSkydive-0.1.0-preview-arm64.dmg.sha256)
+**[Download the early preview for Apple silicon](https://github.com/Open-Dev-Society/OpenSkydive/releases/download/v0.1.0-preview.2/OpenSkydive-0.1.0-preview-arm64.dmg)** · macOS 26+ · 11 MB · [Release notes](https://github.com/Open-Dev-Society/OpenSkydive/releases/tag/v0.1.0-preview.2) · [SHA-256](https://github.com/Open-Dev-Society/OpenSkydive/releases/download/v0.1.0-preview.2/OpenSkydive-0.1.0-preview-arm64.dmg.sha256)
 
 **This preview is ad-hoc signed and has no Apple notarization. macOS may block the first launch.** Supervise actions. Support varies by app, model, language, and the controls macOS exposes.
 
@@ -58,7 +59,7 @@ The pointer follows your mouse while you speak and moves to controls when a task
 
 ## Install
 
-On Apple silicon with macOS 26 or later, you can [download the DMG](https://github.com/Open-Dev-Society/OpenSkydive/releases/download/v0.1.0-preview.1/OpenSkydive-0.1.0-preview-arm64.dmg). Read the [installation and trust notes](https://openskydive.opendevsociety.org/install/) first. Drag OpenSkydive to Applications, eject the image and open the app from Applications. The DMG includes the Whisper engine. [Install the optional model](https://openskydive.opendevsociety.org/local-whisper/) separately or use Apple Speech. The connected Vivaldi integration requires Node.js and Vivaldi.
+On Apple silicon with macOS 26 or later, you can [download the DMG](https://github.com/Open-Dev-Society/OpenSkydive/releases/download/v0.1.0-preview.2/OpenSkydive-0.1.0-preview-arm64.dmg). Read the [installation and trust notes](https://openskydive.opendevsociety.org/install/) first. Drag OpenSkydive to Applications, eject the image and open the app from Applications. The DMG includes the Whisper engine. [Install the optional model](https://openskydive.opendevsociety.org/local-whisper/) separately or use Apple Speech. The connected Vivaldi integration requires Node.js and Vivaldi.
 
 ### Build from source
 

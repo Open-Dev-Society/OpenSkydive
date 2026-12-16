@@ -12,7 +12,7 @@
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://openskydive.opendevsociety.org/">
   <meta property="og:title" content="OpenSkydive — Your Mac, by voice.">
-  <meta property="og:description" content="An open-source Mac assistant that lives in the notch. Built by Open Dev Society.">
+  <meta property="og:description" content="Control Mac apps by voice or text, save routines and choose your own AI. Open source by Open Dev Society.">
   <meta property="og:image" content="https://openskydive.opendevsociety.org/share.jpg">
   <meta property="og:image:alt" content="OpenSkydive icon descending through the clouds by parachute. Your Mac, by voice.">
   <meta property="og:image:width" content="1200">
@@ -52,8 +52,8 @@
       "name": "OpenSkydive",
       "operatingSystem": "macOS 26 or later",
       "applicationCategory": "ProductivityApplication",
-      "softwareVersion": "0.1.0-preview.1",
-      "downloadUrl": "https://github.com/Open-Dev-Society/OpenSkydive/releases/download/v0.1.0-preview.1/OpenSkydive-0.1.0-preview-arm64.dmg",
+      "softwareVersion": "0.1.0-preview.2",
+      "downloadUrl": "https://github.com/Open-Dev-Society/OpenSkydive/releases/download/v0.1.0-preview.2/OpenSkydive-0.1.0-preview-arm64.dmg",
       "processorRequirements": "Apple silicon",
       "author": {
         "@id": "https://openskydive.opendevsociety.org/#publisher"
@@ -93,18 +93,19 @@
     <div class="sky" id="top">
       <header class="wrap">
         <a href="#top" class="brand"><img width="38" height="38" src="icon.png" alt="">OpenSkydive</a>
-        <nav aria-label="Main"><a href="#demo">Demo</a><a href="#install">Install</a><a href="#faq">FAQ</a></nav>
+        <nav aria-label="Main"><a href="#demo">Demo</a><a href="/compare/">Compare</a><a href="#install">Install</a></nav>
         <a class="github" href="https://github.com/Open-Dev-Society/OpenSkydive"><img src="github.svg" alt="" width="19" height="19">Star on GitHub<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24"><path d="M12 2l3.15 6.56 7.35 1.05-5.29 5.12L18.46 22 12 18.55 5.54 22l1.25-7.27L1.5 9.61l7.35-1.05Z" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.8"/></svg></a>
       </header>
       <section class="hero wrap" aria-labelledby="heading">
         <div class="intro">
           <h1 id="heading"><span class="sr-only">OpenSkydive by Open Dev Society. </span>Your Mac,<br><em>by voice.</em></h1>
-          <p>OpenSkydive is an open-source Mac assistant by Open Dev Society. Use your voice or keyboard to click, type and move between apps.</p>
+          <p>Tell OpenSkydive which apps to open, where to click and what to type. Save your routines and bring your own AI to this open-source Mac assistant.</p>
           <div class="actions">
             <a href="#install" class="button"><img src="apple.svg" width="20" height="20" alt="">Get the DMG</a>
             <a href="#demo" class="watch"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="12" stroke="currentColor" stroke-width="1.4" fill="none"/><path d="M10.5 7.8 18.4 13l-7.9 5.2z" fill="currentColor"/></svg>Try the demo</a>
           </div>
           <small>macOS 26+ <b>·</b> Apple silicon · Early preview</small>
+          <a class="mobile-compare" href="/compare/">Compare Mac assistants</a>
         </div>
         <div class="drop" aria-hidden="true">
           <svg class="drift" viewBox="0 0 710 700" fill="none">
@@ -201,6 +202,39 @@
       </article>
     </section>
 
+    <section class="personal wrap" aria-labelledby="why">
+      <div>
+        <h2 id="why">Say it <em>your way.</em></h2>
+        <p>Give a group of apps a name, teach OpenSkydive a tricky spelling or ask it to number the controls in front of you. You choose what it remembers on your Mac.</p>
+        <a class="compare-link" href="/compare/">Compare OpenSkydive with 12 alternatives</a>
+      </div>
+      <fieldset class="examples">
+        <legend class="sr-only">Explore example commands</legend>
+        <div class="choices">
+          <label><input type="radio" name="example" id="routine" checked>Routines</label>
+          <label><input type="radio" name="example" id="names">Names</label>
+          <label><input type="radio" name="example" id="controls">Controls</label>
+        </div>
+        <div aria-live="polite" aria-atomic="true">
+          <div class="example">
+            <p>“Remember my setup is Notes then Calculator.”</p>
+            <p>“Open my setup.”</p>
+            <div><img src="icon.png" alt="" width="28" height="28">Notes opens first, then Calculator. Save up to six apps and sites in one routine.</div>
+          </div>
+          <div class="example">
+            <p>Type “Voice correction Tare means Taare.”</p>
+            <p>Say “Search for Taare in Spotify.”</p>
+            <div><img src="icon.png" alt="" width="28" height="28">If the mic hears “Tare”, OpenSkydive corrects the spelling before the search.</div>
+          </div>
+          <div class="example">
+            <p>“Annotate this screen.”</p>
+            <p>“Click number two.”</p>
+            <div><img src="icon.png" alt="" width="28" height="28">OpenSkydive checks the window and the numbered control again. Only enabled native controls can be clicked by number.</div>
+          </div>
+        </div>
+      </fieldset>
+    </section>
+
     <section id="faq" class="wrap faqs" aria-labelledby="questions">
       <div class="faq-title">
         <h2 id="questions">Questions<em>?</em></h2>
@@ -226,9 +260,9 @@
       <div class="wrap">
         <img class="app-icon" src="icon.png" alt="" width="96" height="96">
         <h2 id="setup-title">Ready to <em>dive in?</em></h2>
-        <p>Early preview · Apple silicon · macOS 26+<br>This build isn’t notarized by Apple. macOS may block the first launch.</p>
-        <a class="preview-download" href="https://github.com/Open-Dev-Society/OpenSkydive/releases/download/v0.1.0-preview.1/OpenSkydive-0.1.0-preview-arm64.dmg"><img src="apple.svg" width="21" height="21" alt="">Download DMG <span>11 MB</span></a>
-        <div class="preview-links"><a href="https://github.com/Open-Dev-Society/OpenSkydive/releases/tag/v0.1.0-preview.1">Release notes</a><a href="https://github.com/Open-Dev-Society/OpenSkydive/releases/download/v0.1.0-preview.1/OpenSkydive-0.1.0-preview-arm64.dmg.sha256">SHA-256</a><a href="/install/">Install guide</a></div>
+        <p>Preview 2 · Apple silicon · macOS 26+<br>This build isn’t notarized by Apple. macOS may block the first launch.</p>
+        <a class="preview-download" href="https://github.com/Open-Dev-Society/OpenSkydive/releases/download/v0.1.0-preview.2/OpenSkydive-0.1.0-preview-arm64.dmg"><img src="apple.svg" width="21" height="21" alt="">Download DMG <span>11 MB</span></a>
+        <div class="preview-links"><a href="https://github.com/Open-Dev-Society/OpenSkydive/releases/tag/v0.1.0-preview.2">Release notes</a><a href="https://github.com/Open-Dev-Society/OpenSkydive/releases/download/v0.1.0-preview.2/OpenSkydive-0.1.0-preview-arm64.dmg.sha256">SHA-256</a><a href="/install/">Install guide</a></div>
         <p class="build-option">Or build from source with Xcode, Git and Node.js.</p>
         <div class="terminal">
           <div class="bar"><i></i><i></i><i></i><span>Terminal</span>
@@ -254,6 +288,8 @@
       <a href="https://github.com/Open-Dev-Society/OpenSkydive/blob/main/CONTRIBUTING.md">Contribute</a>
       <a href="https://github.com/Open-Dev-Society/OpenSkydive/issues/new/choose">Report an issue</a>
       <a href="/local-whisper/">Local Whisper</a>
+      <a href="/compare/">Compare apps</a>
+      <a href="#faq">FAQ</a>
       <a href="LICENSE.txt">AGPLv3</a>
     </div>
   </footer>

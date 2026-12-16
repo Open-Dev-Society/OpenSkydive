@@ -10,6 +10,7 @@
 
 ## Guides
 
+- [Compare OpenSkydive with 12 alternatives](https://openskydive.opendevsociety.org/compare/) — How OpenSkydive compares with OpenAI Skydive, Freefall, Claude Cowork, other open-source agents and voice tools by task.
 - [How to install OpenSkydive on macOS 26 and later](https://openskydive.opendevsociety.org/install/) — Download the early OpenSkydive DMG for Apple silicon on macOS 26+, or build from source. Learn about launch warnings, permissions and your first voice command.
 - [Use local Whisper speech recognition on your Mac](https://openskydive.opendevsociety.org/local-whisper/) — Run Whisper Turbo locally in OpenSkydive. Switch speech engines, correct recurring name errors and understand which information can reach your AI provider.
 - [Mac voice commands for OpenSkydive](https://openskydive.opendevsociety.org/voice-commands/) — Try Mac voice commands for opening apps, switching between speech and typing, saving a workflow, circling buttons and drawing a flowchart on screen.

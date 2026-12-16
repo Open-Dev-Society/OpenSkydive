@@ -19,4 +19,4 @@ The demo, microphone illustration, album art, and two mountain landscapes are or
 
 ## Search and documentation
 
-The homepage and four guides are static HTML with independent canonical URLs. When adding a guide, link it from the homepage and relevant guides, update the list of document paths in `wrangler.jsonc`, include its canonical URL in `public/sitemap.xml` and add a short description in `public/llms.txt`. Keep modification dates tied to real content changes. Verify the live HTTP redirect, HTML and sitemap after Cloudflare finishes deploying.
+The homepage and five guides are static HTML with independent canonical URLs. When adding a guide, link it from the homepage and relevant guides, update the list of document paths in `wrangler.jsonc`, include its canonical URL in `public/sitemap.xml` and add a short description in `public/llms.txt`. Keep modification dates tied to real content changes. Verify the live HTTP redirect, HTML and sitemap after Cloudflare finishes deploying.

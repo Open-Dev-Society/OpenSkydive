@@ -1,0 +1,43 @@
+.comparison main{display:block;padding-top:0;padding-bottom:0}
+.comparison h1{max-width:16ch;font-size:clamp(48px,6.2vw,86px)}
+.comparison h1 em{white-space:nowrap}
+.mast p{margin-top:24px;max-width:50ch;font-size:clamp(17px,1.45vw,21px);font-weight:440;text-wrap:pretty}
+.comparison h2{margin:0 0 20px}
+.comparison section{scroll-margin-top:26px}
+.comparison main a{font-weight:540;text-decoration:underline;text-underline-offset:.2em;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent)}
+.comparison main a:hover{text-decoration-color:currentColor}
+.best{display:grid;grid-template-columns:.85fr 1.15fr;gap:7%;padding-block:clamp(46px,6vw,86px);font-size:clamp(17px,1.3vw,19px);color:var(--secondary)}
+.best p{margin-bottom:1em}
+.best p:first-child{font-size:1.18em;line-height:1.45;color:var(--ink);letter-spacing:-.033em}
+.best h2{font-size:clamp(40px,4vw,57px);letter-spacing:-.065em;line-height:1.07;text-wrap:balance}
+.best h2 em{display:block}
+.jump{display:flex;flex-wrap:wrap;justify-content:space-between;gap:15px;padding:22px 0;border-block:1px solid var(--line)}
+.method,.comparison section>p{max-width:78ch;color:var(--secondary);margin:20px 0;font-size:15px}
+.comparison section+section:not(.best),.method+section{margin-top:clamp(40px,6vw,78px)}
+table{border-spacing:0;width:100%;text-align:left;color:var(--secondary);font-size:clamp(16px,1.2vw,18px);line-height:1.55;letter-spacing:-.017em}
+th,td{padding:24px;vertical-align:top;border-bottom:1px solid var(--line)}
+th{font-weight:580;color:var(--ink)}
+thead th{background:var(--tint);font-size:15px;padding-block:16px}
+thead th:first-child{width:23%;border-radius:14px 0 0}
+thead th:nth-child(2){width:35%}
+thead th:last-child{border-radius:0 14px 0 0;color:var(--link)}
+th small{display:block;font-weight:450;color:var(--secondary);margin-top:4px}
+@media(max-width:960px){
+  th,td{padding:18px 12px}
+  .best{grid-template-columns:1fr;gap:5px}
+  .best h2 em{display:inline}
+}
+@media(max-width:760px){
+  .jump{display:grid;grid-template-columns:1fr 1fr;font-size:14px}
+  thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  table,tbody,tr,th,td{display:block}
+  tr{border-top:1px solid var(--line);padding:22px 0}
+  th,td{padding:0;border:none}
+  tbody th{font-size:20px}
+  th small{font-size:14px}
+  td{margin-top:12px}
+  td::before{display:block;margin-bottom:2px;color:var(--ink);font-weight:590;font-size:14px;content:"Choose it when…"}
+  td:last-child::before{content:"Why choose OpenSkydive?";color:var(--link)}
+  .comparison section+section:not(.best){margin-top:28px}
+  .best:last-child{border-top:1px solid var(--line)}
+}
