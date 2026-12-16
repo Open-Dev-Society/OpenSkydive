@@ -397,6 +397,31 @@ import SwiftUI
       else { throw Problem("Settings routing failed for " + q) }
     }
     precondition(SettingsDestination.match("turn off bluetooth", inside: true) == nil)
+    let browserToolbar: Object = [
+      "role": "toolbar",
+      "children": [["role": "link", "name": "Bookmark"]],
+    ]
+    let formOnlyPage: Object = [
+      "role": "window",
+      "children": [
+        browserToolbar,
+        [
+          "role": "AXWebArea",
+          "children": [["role": "button", "name": "Save"], ["role": "textfield", "name": "Title"]],
+        ],
+      ],
+    ]
+    let vivaldiChrome: Object = ["role": "AXWebArea", "children": [browserToolbar]]
+    let vivaldiWindow: Object = ["role": "AXWebArea", "children": [formOnlyPage]]
+    let pageControls = Control.flatten(vivaldiWindow, vivaldi: true)
+    precondition(!WindowInput.hasBrowserPage(Control.flatten(vivaldiChrome, vivaldi: true)))
+    precondition(WindowInput.hasBrowserPage(pageControls))
+    precondition(
+      !WindowInput.hasBrowserPage(pageControls.map { item in
+        var item = item
+        item.visible = false
+        return item
+      }))
     precondition(!WindowInput.usable([], app: "System Settings"))
     precondition(
       !WindowInput.usable(

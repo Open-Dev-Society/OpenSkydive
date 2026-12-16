@@ -193,6 +193,20 @@ struct SettingsDestination {
 }
 
 enum WindowInput {
+  static func isBrowserPageRole(_ role: String) -> Bool {
+    ["webarea", "axwebarea", "document", "axdocument"].contains(
+      role.lowercased().filter(\.isLetter))
+  }
+
+  static func hasBrowserPage(_ controls: [Control]) -> Bool {
+    controls.contains { item in
+      guard item.visible != false, !item.name.isEmpty else { return false }
+      return item.ref == "ocr"
+        || (item.inBrowserPage && !isBrowserPageRole(item.role)
+          && usableControl(item, app: ""))
+    }
+  }
+
   static func observationOnly(_ request: String) -> Bool {
     request.range(
       of:
@@ -201,22 +215,22 @@ enum WindowInput {
   }
   // No control list is ever sent as a successful observation of a Mac window.
   static func usable(_ controls: [Control], app: String) -> Bool {
-    controls.contains { item in
-      let role = item.label.split(separator: " ").first?.lowercased() ?? ""
-      let ignored = [
-        "window", "application", "group", "toolbar", "splitgroup", "scrollarea", "unknown",
-        "webarea",
-      ]
-      let normalized = role.hasPrefix("ax") ? String(role.dropFirst(2)) : String(role)
-      if ignored.contains(normalized) { return false }
-      if app == "System Settings"
-        && ["button close", "button minimize", "button zoom", "button full screen"].contains(
-          item.label.lowercased())
-      {
-        return false
-      }
-      return !item.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    controls.contains { usableControl($0, app: app) }
+  }
+
+  private static func usableControl(_ item: Control, app: String) -> Bool {
+    let ignored = [
+      "window", "application", "group", "toolbar", "splitgroup", "scrollarea", "unknown",
+      "webarea", "document",
+    ]
+    if ignored.contains(item.role) { return false }
+    if app == "System Settings"
+      && ["button close", "button minimize", "button zoom", "button full screen"].contains(
+        item.label.lowercased())
+    {
+      return false
     }
+    return !item.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
   }
   static func failure(app: String, trusted: Bool, issue: String, managed: Bool) -> String {
     if !trusted { return Native.access }

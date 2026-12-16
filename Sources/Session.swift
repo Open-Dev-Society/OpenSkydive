@@ -666,13 +666,13 @@ import SwiftUI
           }
         }
         let browser = Intent.browser(app) != nil
-        let missingLinks = browser && !controls.contains { $0.label.hasPrefix("Link ") }
+        let missingBrowserPage = browser && !WindowInput.hasBrowserPage(controls)
         if navigationMatch() == nil,
           try
             (relation != nil || feed != nil
             || QuickCommand.match(targetQuery, in: controls) == nil),
           feed?.candidates(controls).isEmpty != false,
-          !WindowInput.usable(controls, app: app) || missingLinks || controls.count < 4
+          !WindowInput.usable(controls, app: app) || missingBrowserPage || controls.count < 4
         {
           do {
             var fallback = try await Desktop.observe(app)
@@ -683,7 +683,9 @@ import SwiftUI
             }
             if WindowInput.usable(fallback, app: app)
               && (fallback.count > controls.count || !WindowInput.usable(controls, app: app)
-                || (missingLinks && fallback.contains { $0.label.lowercased().contains("link ") }))
+                || (missingBrowserPage && WindowInput.hasBrowserPage(fallback)))
+              && (!browser || !WindowInput.hasBrowserPage(controls)
+                || WindowInput.hasBrowserPage(fallback))
             {
               controls = fallback
             }
@@ -717,8 +719,7 @@ import SwiftUI
           !WindowInput.usable(controls, app: app)
           || controls.count < 6
           || named != nil
-          || (app == "Vivaldi"
-            && !controls.contains(where: { $0.label.lowercased().contains("link ") }))
+          || (app == "Vivaldi" && !WindowInput.hasBrowserPage(controls))
           || plain.range(
             of: #"\b(see|screen|visible|read|looking at|on my display|window)\b"#,
             options: .regularExpression) != nil
@@ -737,9 +738,7 @@ import SwiftUI
           }
         }
       }
-      let missingPage =
-        !managed && app == "Vivaldi"
-        && !controls.contains(where: { $0.ref == "ocr" || $0.label.lowercased().contains("link ") })
+      let missingPage = !managed && app == "Vivaldi" && !WindowInput.hasBrowserPage(controls)
       UserDefaults.standard.set(controls.count, forKey: "lastControlCount")
       guard managed || NSWorkspace.shared.frontmostApplication?.processIdentifier == expectedPID
       else {
@@ -770,10 +769,10 @@ import SwiftUI
             "No screen data for " + app
               + ". Use Share Window or check Screen Recording in the menu.")
         }
-        browserHelp = !managed && app == "Vivaldi" && lastWebsite != nil
-        if browserHelp {
+        if missingPage && trusted {
+          browserHelp = lastWebsite != nil
           throw Problem(
-            "No page controls were available. Use the separate connected window, or enable Device Control for your regular window."
+            "Vivaldi hasn’t exposed the controls in this tab. Try again once it loads, or use Share Window to read what’s visible."
           )
         }
         throw Problem(
@@ -854,7 +853,8 @@ import SwiftUI
         }
         if let canonical = Intent.application(step.value) { step.value = canonical }
       }
-      let (description, args, point) = try step.action(controls, app: app, vision: vision)
+      let (description, args, originalPoint) = try step.action(controls, app: app, vision: vision)
+      var point = originalPoint
       if managed && step.kind == .point {
         try await web.perform(step, controls)
         return description
@@ -932,22 +932,32 @@ import SwiftUI
             front.isActive, Native.window(front.processIdentifier) == observedWindow
           else { throw Problem("The requested row changed before input. No action taken.") }
         }
-        if let target = controls[safe: step.target - 1], step.kind != .press, step.kind != .scroll,
-          !Native.unchanged(target)
+        let targetIndex = step.target - 1
+        if let target = controls[safe: targetIndex],
+          step.kind != .press, step.kind != .scroll, like == nil
         {
-          // No event has been posted yet. Resolve a moving named button
-          // once more against the current window, never replay a sent click.
-          if !refreshedTarget, !strictReview, step.kind == .click, named != nil,
-            relation == nil, feed == nil, front.isActive
+          let followsNativeTarget = [.click, .rightClick, .type].contains(step.kind)
+          if let refreshed = Native.revalidate(
+            target, allowingMovementIn: followsNativeTarget ? observedWindow : nil)
           {
-            refreshedTarget = true
-            try await Task.sleep(for: .milliseconds(80))
-            guard front.isActive, Native.window(front.processIdentifier) == observedWindow else {
-              throw Problem("The window changed before I could use that control.")
+            controls[targetIndex] = refreshed
+            if refreshed.point != target.point, let newPoint = refreshed.point {
+              point = newPoint
+              marker(newPoint, step.kind == .type ? "Type here" : String(description.prefix(40)))
             }
-            continue
+          } else {
+            // This step has sent no input. Try resolving an explicit name once.
+            if !refreshedTarget, !strictReview, named != nil,
+              [.click, .type].contains(step.kind), relation == nil, feed == nil, front.isActive
+            {
+              refreshedTarget = true
+              guard Native.window(front.processIdentifier) == observedWindow else {
+                throw Problem("The window changed before I could use that control.")
+              }
+              continue
+            }
+            throw Problem("The control moved or changed before I could use it. Try again when it’s visible.")
           }
-          throw Problem("That control changed before input. No action taken.")
         }
       }
       let changes: ScreenChange?
@@ -984,7 +994,7 @@ import SwiftUI
           let original = try step.control(in: controls)
           let latest = try await Native.tree(pid, posts: true)
           let refreshed = latest[try like.index(in: latest)]
-          guard !refreshed.alreadyLiked,
+          guard Native.window(pid) == observedWindow, !refreshed.alreadyLiked,
             refreshed.post == original.post, refreshed.pageURL == original.pageURL,
             let element = refreshed.native, element == original.native
           else { throw Problem("The Like button changed. No action taken.") }

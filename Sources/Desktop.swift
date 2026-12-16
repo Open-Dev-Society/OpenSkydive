@@ -93,6 +93,7 @@ struct Control {
   var section = ""
   var row: InterfaceRow?
   var focused = false
+  var inBrowserPage = false
 
   static func attachPost(to items: inout [Control], from start: Int) {
     let range = start..<items.count
@@ -106,9 +107,12 @@ struct Control {
     if !text.isEmpty { items[i].post = String(text.prefix(3000)) }
   }
 
-  static func flatten(_ tree: Object) -> [Control] {
+  static func flatten(_ tree: Object, vivaldi: Bool = false) -> [Control] {
     var items = [Control]()
-    func visit(_ node: Object, section: String = "") {
+    func visit(
+      _ node: Object, section: String = "", inBrowserPage: Bool = false,
+      hasWebAreaAncestor: Bool = false
+    ) {
       guard items.count < 500 else { return }
       let role = node["role"] as? String ?? ""
       if role.lowercased().contains("secure") || role.lowercased().contains("password") { return }
@@ -130,10 +134,17 @@ struct Control {
             ref: ref, label: "\(role) \(name)", point: point,
             selected: node["pressed"] as? Bool == true || node["selected"] as? Bool == true,
             bounds: bounds, enabled: node["enabled"] as? Bool != false, section: section,
-            focused: node["focused"] as? Bool == true))
+            focused: node["focused"] as? Bool == true, inBrowserPage: inBrowserPage))
       }
       let context = InterfaceMap.section(role: role, name: words.first ?? "", parent: section)
-      for child in node["children"] as? [Object] ?? [] { visit(child, section: context) }
+      let isWebArea = WindowInput.isBrowserPageRole(role)
+      // Vivaldi wraps its own toolbar and tab strip in the outer web area.
+      let childrenInPage = inBrowserPage || (isWebArea && (!vivaldi || hasWebAreaAncestor))
+      for child in node["children"] as? [Object] ?? [] {
+        visit(
+          child, section: context, inBrowserPage: childrenInPage,
+          hasWebAreaAncestor: hasWebAreaAncestor || isWebArea)
+      }
       if InterfaceMap.isRow(role) {
         InterfaceMap.group(&items, from: start, title: words.first ?? "")
       }
@@ -199,7 +210,7 @@ enum Desktop {
     guard let tree = data["tree"] as? Object else {
       throw Problem("No accessible window in \(app).")
     }
-    return Control.flatten(tree)
+    return Control.flatten(tree, vivaldi: app == "Vivaldi")
   }
 
   // Ask Launch Services which app handles HTTPS. This only looks up the handler.

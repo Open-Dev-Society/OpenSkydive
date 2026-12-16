@@ -219,26 +219,52 @@ extension Native {
     return ""
   }
   static func unchanged(_ control: Control) -> Bool {
-    guard let node = control.native else { return true }
+    revalidate(control) != nil
+  }
+
+  // A moving native control can still be the same target. Accept its new
+  // position only if the hit test finds the exact element or its descendant.
+  static func revalidate(_ control: Control, allowingMovementIn window: AXUIElement? = nil)
+    -> Control?
+  {
+    guard let node = control.native else { return control }
     guard let role: String = attr(node, kAXRoleAttribute),
       String(role.dropFirst(2)).lowercased() == control.role,
       (attr(node, kAXEnabledAttribute) as Bool?) != false
-    else { return false }
+    else { return nil }
     if control.interactive && !isEditable(node),
       String(currentName(node).prefix(200)).lowercased().trimmingCharacters(
         in: .whitespacesAndNewlines) != control.name
     {
-      return false
+      return nil
     }
     if let row = control.row, let parent = row.element {
-      guard currentName(parent) == row.originalName else { return false }
+      guard currentName(parent) == row.originalName else { return nil }
     }
-    if let point = control.point {
-      guard let now = center(node), hypot(now.x - point.x, now.y - point.y) < 4 else {
-        return false
-      }
+    guard let point = control.point else { return control }
+    guard let now = center(node) else { return nil }
+    if hypot(now.x - point.x, now.y - point.y) < 4 { return control }
+    guard let window, control.visible != false,
+      let area = frame(window), area.contains(now), hits(node, at: now)
+    else { return nil }
+    var refreshed = control
+    refreshed.point = now
+    refreshed.bounds = frame(node)
+    return refreshed
+  }
+
+  static func hits(_ element: AXUIElement, at point: CGPoint) -> Bool {
+    var hit: AXUIElement?
+    guard
+      AXUIElementCopyElementAtPosition(
+        AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &hit) == .success
+    else { return false }
+    for _ in 0..<8 {
+      guard let node = hit else { break }
+      if node == element { return true }
+      hit = attr(node, kAXParentAttribute)
     }
-    return true
+    return false
   }
 }
 

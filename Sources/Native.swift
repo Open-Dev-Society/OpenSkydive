@@ -52,9 +52,9 @@ enum Native {
         ?? attr(root, kAXMainWindowAttribute)
     else { return [] }
     // Chromium can initially expose only the native title bar. Request its content tree.
-    if let bundle = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier,
-      !bundle.hasPrefix("com.apple.")
-    {
+    let bundle = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
+    let vivaldi = bundle?.hasPrefix("com.vivaldi.Vivaldi") == true
+    if let bundle, !bundle.hasPrefix("com.apple.") {
       _ = AXUIElementSetAttributeValue(root, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
       _ = AXUIElementSetAttributeValue(root, "AXManualAccessibility" as CFString, kCFBooleanTrue)
     }
@@ -70,7 +70,8 @@ enum Native {
     var count = 0
     let until = Date().addingTimeInterval(3)
     func walk(
-      _ node: AXUIElement, depth: Int, page: URL? = nil, section: String = "", clip: CGRect?
+      _ node: AXUIElement, depth: Int, page: URL? = nil, section: String = "", clip: CGRect?,
+      inBrowserPage: Bool = false, hasWebAreaAncestor: Bool = false
     ) {
       if Task.isCancelled || depth > 56 || count > 1800 || list.count > 480 || Date() > until {
         return
@@ -114,7 +115,7 @@ enum Native {
                     of: #"^(?:search|find|filter)\b"#,
                     options: [.regularExpression, .caseInsensitive]) != nil
                 }, bounds: bounds, enabled: fields[12] as? Bool != false, section: section,
-              focused: fields[13] as? Bool == true))
+              focused: fields[13] as? Bool == true, inBrowserPage: inBrowserPage))
         }
       }
       if let children = fields[7] as? [AXUIElement] {
@@ -123,8 +124,15 @@ enum Native {
         if ["AXScrollArea", "AXWebArea"].contains(role), let bounds {
           viewport = clip?.intersection(bounds) ?? bounds
         }
+        let isWebArea = WindowInput.isBrowserPageRole(role)
+        let url = fields[8] as? URL
+        let isVivaldiShell =
+          vivaldi && !hasWebAreaAncestor && (url == nil || url?.scheme == "chrome-extension")
+        let childrenInPage = inBrowserPage || (isWebArea && !isVivaldiShell)
         for child in children {
-          walk(child, depth: depth + 1, page: document, section: context, clip: viewport)
+          walk(
+            child, depth: depth + 1, page: document, section: context, clip: viewport,
+            inBrowserPage: childrenInPage, hasWebAreaAncestor: hasWebAreaAncestor || isWebArea)
         }
       }
       if InterfaceMap.isRow(role) || InterfaceMap.isRow(sub) {
@@ -157,21 +165,8 @@ enum Native {
       let window: AXUIElement = attr(element, kAXWindowAttribute), Native.window(pid) == window,
       let point = center(element), let area = frame(window), area.contains(point)
     else { throw Problem(failure) }
-    var hit: AXUIElement?
-    guard
-      AXUIElementCopyElementAtPosition(
-        AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &hit) == .success
-    else { throw Problem(failure) }
-    // A label inside a button is fine. An unrelated element over it is not.
-    for _ in 0..<8 {
-      guard let node = hit else { break }
-      if node == element {
-        try pointer(step, at: point, pid: pid)
-        return
-      }
-      hit = attr(node, kAXParentAttribute)
-    }
-    throw Problem(failure)
+    guard hits(element, at: point) else { throw Problem(failure) }
+    try pointer(step, at: point, pid: pid)
   }
 
   @MainActor static func act(_ step: Step, element: AXUIElement, pid: pid_t) throws {
