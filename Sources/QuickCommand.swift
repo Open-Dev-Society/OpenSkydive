@@ -196,19 +196,25 @@ extension Session {
         if result == "Cancelled." { return result }
       }
       if index + 1 < parts.count {
-        try await Task.sleep(for: .milliseconds(45))
         if let pid = expected, case .type = LocalRequest.parse(parts[index + 1]), permissions.ready
         {
           let root = AXUIElementCreateApplication(pid)
-          for _ in 0..<20 {
+          var ready = false
+          for delay in [12, 16, 24, 32, 45, 60, 80, 100, 120, 140, 160] {
+            try await Task.sleep(for: .milliseconds(delay))
             try Native.verify(pid)
             if let field: AXUIElement = Native.attr(root, kAXFocusedUIElementAttribute),
               Native.isEditable(field)
             {
+              ready = true
               break
             }
-            try await Task.sleep(for: .milliseconds(35))
           }
+          guard ready else {
+            throw Problem("The text field didn’t become ready. I stopped before typing.")
+          }
+        } else {
+          try await Task.sleep(for: .milliseconds(45))
         }
       }
     }

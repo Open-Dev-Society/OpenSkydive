@@ -54,13 +54,22 @@ Choose **Cursor speed** in the menu bar to adjust the animation. **Notch shortcu
 
 Typing, clicking or dragging in another app while OpenSkydive is working can stop pending actions. Give a new instruction to continue. During a review, use the review controls. Actions already sent cannot be undone by stopping.
 
+## Local transcription and spelling
+
+[Install Whisper](../README.md#local-whisper-voice-mode) to use an English speech model running in a separate process on your Mac. Choose **Transcription** in the menu bar to switch engines. Switching stops recording. Start voice again with **Control–Option–V**. Apple Speech can use available on-device languages.
+
+Whisper separates instructions after about half a second of quiet. It keeps listening. Leave a short pause between requests and keep each utterance under 27 seconds. Loud background noise can prevent detection of a pause. Whisper can still mishear a phrase. Use **Personal AI → Memory → Voice corrections** to save a spelling such as “Tare” to “Taare”. Corrections apply inside spoken requests, skip the leading command word and leave direct “type” commands alone. Choose **Clear memory** to remove all corrections, app pairs and saved entries.
+
+While Whisper decodes, the app can prepare a local accessibility tree for the focused window. The next action checks the foreground app again. During multi-step interaction, macOS notifications can wake up the next observation when a menu, field or value changes. The app still reads the result before treating a change notification as useful. Apps with limited accessibility support can require additional time.
+
 ## Annotate a window
 
 1. Bring a window with labeled controls to the front. Ask **Annotate this screen**. The app places up to four numbered arrows around controls in that window. This command runs locally. If fewer than two targets are available, **Read active window text** can add labels from visible text when Screen Recording is enabled.
 2. Look at the numbers before asking **Click number two**. OpenSkydive checks that the same window and control are still there. It can act on enabled native controls. For text recognized from pixels or a reaction button, name the control and the action explicitly. A moved control needs a new guide.
 3. Try **Circle the Play button in red**, **Draw a blue arrow to the Play button**, or **Write Start here at the top left in yellow on black**. The text is temporary. To edit a document, focus its text field and use **Type**.
-4. Try **Draw a clock showing three o’clock in the center of my screen**. Complex drawings and unresolved shape requests go to your chosen model. It can propose up to 12 drawing instructions. The renderer ignores computer actions and cannot change the document underneath.
-5. Say **Clear annotations**, press Escape while idle or use the close control that appears on hover. The marks also expire after about 30 seconds.
+4. Try **Draw a red circle around Search and an arrow to Explore**. Each name needs a visible match. For drawings independent of controls, try **Draw a flowchart from Request to Review to Release**, **Write hello on the screen**, or **Draw a blue circle in the center**. Drawings are temporary overlays. They do not edit the underlying document.
+5. Try **Draw a clock showing three o’clock in the center of my screen**. Complex drawings and unresolved shape requests go to your chosen model. It can propose up to 12 drawing instructions. The renderer ignores computer actions and cannot change the document underneath.
+6. Say **Clear annotations**, press Escape while idle or use the close control that appears on hover. The marks also expire after about two minutes.
 
 For more detail, ask **Explain this page** or **Show me how to change the layout**. Your model can place up to five numbered explanations beside visible controls. While a guide is visible, ask **What does number two do?** OpenSkydive compares the marks with a new observation of the same window. **Click it** works with one marked, enabled native control.
 
@@ -75,7 +84,7 @@ The same approach works with other named lists and tables. Try **Click Preview i
 - **Put a note on screen saying Review Friday’s draft** creates a temporary note locally.
 - **Label the Search field with Start here** places your text near the field. The target needs a visible position.
 - **Summarize this window in cards** asks your selected model for up to five short notes. The model receives visible window information under your current provider and screenshot settings. The card renderer accepts text only. It cannot execute actions returned by the model.
-- **Clear cards** removes the notes. They also disappear after about 30 seconds, on the next command, when the foreground app changes or when a tracked native target moves. They let clicks pass through to the underlying app.
+- **Clear cards** removes the notes. They also disappear after about two minutes, on the next command, when the foreground app changes or when a tracked native target moves. They let clicks pass through to the underlying app.
 
 ## Spoken replies
 
@@ -138,7 +147,7 @@ If the switches are on but the app still reports access off, use **Show in Finde
 
 OpenSkydive checks permissions while running. Setup panels appear only when requested, and close when the app detects access. A failed command can report missing access in its reply. Review prompts for individual actions are independent of these permissions. Drag its app icon into the macOS list if OpenSkydive is missing. Read controls and Keyboard indicate separate capabilities. Terminal permissions may differ from the app. In the OpenSkydive menu, select **Device Control and Data Access** (Accessibility on earlier systems). Add and enable the app if needed. **Show in Finder** reveals the running copy to drag into System Settings. Relaunch after granting access if macOS asks. The built copy is ad-hoc signed. Rebuilding it may require granting access again.
 
-Microphone and Speech Recognition are requested on first voice use. Enable Dictation and download a supported language if on-device speech is unavailable. Screen Recording is optional. The On Device, Claude and Codex profiles also have separate, optional primary-display capture settings.
+Both engines require the microphone. Apple Speech also requests Speech Recognition. Enable Dictation and download a supported language if on-device speech is unavailable. Screen Recording is optional. The On Device, Claude and Codex profiles also have separate, optional primary-display capture settings.
 
 ## Personal AI
 

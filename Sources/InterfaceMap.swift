@@ -242,7 +242,7 @@ extension Native {
   }
 }
 
-// Only overlap observation with a spoken command's end-of-speech timer.
+// Overlap observation with local transcription or the end-of-speech timer.
 // No screenshots, background polling or observation shared across commands.
 @MainActor final class SpeechObservation {
   private var task: Task<[Control]?, Never>?
@@ -279,10 +279,16 @@ extension Native {
     }
     self.task = nil
     window = nil
-    return await withTaskCancellationHandler {
+    let ownerPID = owner
+    let result = await withTaskCancellationHandler {
       await task.value
     } onCancel: {
       task.cancel()
     }
+    guard let ownerPID, !Task.isCancelled,
+      NSWorkspace.shared.frontmostApplication?.processIdentifier == ownerPID,
+      Native.window(ownerPID) == target
+    else { return nil }
+    return result
   }
 }

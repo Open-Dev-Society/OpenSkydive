@@ -208,7 +208,15 @@ extension Session {
         await arrive()
         try Native.verify(pid)
         try Native.act(Step(kind: .click, target: 1, value: ""), element: element, pid: pid)
-        try await Task.sleep(for: .milliseconds(65))
+        for delay in [10, 16, 24, 36, 60, 90, 140] {
+          try Native.verify(pid)
+          if let field: AXUIElement = Native.attr(root, kAXFocusedUIElementAttribute),
+            field == element
+          {
+            break
+          }
+          try await Task.sleep(for: .milliseconds(delay))
+        }
         try Native.verify(pid)
         guard let focused: AXUIElement = Native.attr(root, kAXFocusedUIElementAttribute),
           focused == element
@@ -241,8 +249,8 @@ extension Session {
           current == element
         else { throw Problem("The field changed. I stopped.") }
         try await Native.insert(terms, into: element, pid: pid)
-        for _ in 0..<8 {
-          try await Task.sleep(for: .milliseconds(50))
+        for delay in [0, 12, 22, 36, 50, 70, 90, 120] {
+          if delay > 0 { try await Task.sleep(for: .milliseconds(delay)) }
           try Native.verify(pid)
           if let actual: String = Native.attr(element, kAXValueAttribute), actual == terms {
             return "Entered “\(terms)” in \(app)’s search field."

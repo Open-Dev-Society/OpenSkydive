@@ -8,6 +8,9 @@ struct MemorySettings: View {
   @State private var value = ""
   @State private var problem = ""
   @State private var confirm = false
+  @State private var vocabularyOpen = false
+  @State private var heard = ""
+  @State private var intended = ""
 
   private func setting(_ key: WritableKeyPath<PersonalMemory.State, Bool>) -> Binding<Bool> {
     Binding(
@@ -30,6 +33,10 @@ struct MemorySettings: View {
       HStack {
         Text("Memory").font(.title2.bold())
         Spacer()
+        Button("Voice corrections…") {
+          problem = ""
+          vocabularyOpen = true
+        }
         Button("Add…") { edit(nil) }.buttonStyle(.borderedProminent)
       }
       Text(
@@ -94,13 +101,56 @@ struct MemorySettings: View {
         Text("Don’t store passwords or private keys.").font(.caption).foregroundStyle(.secondary)
         Spacer()
         Button("Clear memory…", role: .destructive) { confirm = true }
-          .disabled(memory.state.entries.isEmpty && memory.state.pairs.isEmpty)
+          .disabled(
+            memory.state.entries.isEmpty && memory.state.pairs.isEmpty && memory.vocabulary.isEmpty)
       }
     }.padding(20).frame(maxWidth: .infinity, maxHeight: .infinity)
       .confirmationDialog(
-        "Delete all saved entries and app pairs on this Mac?", isPresented: $confirm
+        "Delete all memories, app pairs and voice corrections on this Mac?", isPresented: $confirm
       ) {
         Button("Clear memory", role: .destructive) { memory.clear() }
+      }
+      .sheet(isPresented: $vocabularyOpen) {
+        VStack(alignment: .leading, spacing: 14) {
+          Text("Voice corrections").font(.title2.bold())
+          Text("Teach OpenSkydive how to spell names in spoken commands. Saved only on this Mac.")
+            .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+          HStack {
+            TextField("Heard, e.g. Tare", text: $heard)
+            Image(systemName: "arrow.right")
+            TextField("Use, e.g. Taare", text: $intended)
+            Button("Save") {
+              do {
+                try memory.teach(heard, intended)
+                heard = ""
+                intended = ""
+                problem = ""
+              } catch { problem = error.localizedDescription }
+            }.keyboardShortcut(.defaultAction).disabled(heard.isEmpty || intended.isEmpty)
+          }
+          if !problem.isEmpty { Text(problem).foregroundStyle(.orange) }
+          List(memory.vocabulary.keys.sorted(), id: \.self) { key in
+            HStack {
+              Text(key)
+              Image(systemName: "arrow.right").foregroundStyle(.secondary)
+              Text(memory.vocabulary[key] ?? "").bold()
+              Spacer()
+              Button("Edit") {
+                heard = key
+                intended = memory.vocabulary[key] ?? ""
+              }
+              Button {
+                memory.change { $0.vocabulary?[key] = nil }
+              } label: {
+                Image(systemName: "trash")
+              }.accessibilityLabel("Remove correction")
+            }.buttonStyle(.borderless)
+          }.frame(height: 166)
+          HStack {
+            Spacer()
+            Button("Done") { vocabularyOpen = false }.keyboardShortcut(.cancelAction)
+          }
+        }.padding(24).frame(width: 490)
       }
       .sheet(isPresented: $editing) {
         VStack(alignment: .leading, spacing: 12) {

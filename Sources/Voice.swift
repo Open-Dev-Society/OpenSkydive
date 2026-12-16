@@ -27,6 +27,37 @@ final class Voice {
   private var partial = ""
   private var hints = [String]()
 
+  var decoding: (() -> Void)?
+  private var whisper: LocalWhisper?
+  private var warmWorker: LocalWhisper?
+  private var warmup: Task<Void, Never>?
+
+  // Load Metal kernels without opening the microphone or observing the screen.
+  // An idle worker has never received user audio.
+  @MainActor func prepareWhisper() {
+    warmup?.cancel()
+    guard LocalWhisper.enabled, let worker = LocalWhisper.executable else {
+      warmWorker?.stop()
+      warmWorker = nil
+      return
+    }
+    guard whisper == nil, warmWorker == nil else { return }
+    warmWorker = try? LocalWhisper(
+      worker: worker, receive: { _, _ in },
+      failed: { [weak self] _ in
+        self?.warmWorker = nil
+      })
+  }
+
+  @MainActor func recycleWhisper() {
+    guard LocalWhisper.enabled else { return }
+    warmup?.cancel()
+    warmup = Task { [weak self] in
+      try? await Task.sleep(for: .milliseconds(250))
+      guard !Task.isCancelled else { return }
+      self?.prepareWhisper()
+    }
+  }
   private var engine: AVAudioEngine?
   private var task: SFSpeechRecognitionTask?
   private var request: SFSpeechAudioBufferRecognitionRequest?
@@ -51,6 +82,8 @@ final class Voice {
     failed = nil
     lastSound = -Double.infinity
     endCapture()
+    whisper?.stop()
+    whisper = nil
     task?.cancel()
     task = nil
     recognizer = nil
@@ -69,6 +102,25 @@ final class Voice {
       throw Problem("Allow Microphone access in System Settings.")
     }
     guard id == token else { return }
+    if LocalWhisper.enabled, let worker = LocalWhisper.executable {
+      warmup?.cancel()
+      if let ready = warmWorker {
+        warmWorker = nil
+        ready.receive = receive
+        ready.failed = failed
+        whisper = ready
+      } else {
+        whisper = try LocalWhisper(worker: worker, receive: receive, failed: failed)
+      }
+    } else {
+      try await prepareApple(id: id)
+    }
+    guard id == token else { return }
+    whisper?.decoding = decoding
+    try startAudio(id: id, receive: receive, level: level, failed: failed)
+  }
+
+  @MainActor private func prepareApple(id: UUID) async throws {
     var auth = SFSpeechRecognizer.authorizationStatus()
     if auth == .notDetermined {
       auth = await withCheckedContinuation { c in
@@ -96,26 +148,39 @@ final class Voice {
         "Open X dot com here", "In this tab",
         "Vivaldi", "Open Vivaldi", "Vivaldi browser", "OpenSkydive", "YouTube", "GitHub", "ChatGPT",
       ] + names.filter { $0.hasSuffix(".app") }.map { String($0.dropLast(4)) }).prefix(90))
+  }
+
+  @MainActor private func startAudio(
+    id: UUID, receive: @escaping (String, Bool) -> Void,
+    level: @escaping (Double) -> Void, failed: @escaping (String) -> Void
+  ) throws {
+    let usingWhisper = whisper != nil
     let engine = AVAudioEngine()
     let mic = engine.inputNode
     let format = mic.outputFormat(forBus: 0)
     guard format.sampleRate > 0, format.channelCount > 0 else {
       throw Problem("Choose an available microphone in Sound settings.")
     }
+    let rate = format.sampleRate
     let input = SpeechInput()
     self.input = input
     mic.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
-      input.append(buffer)
+      if !usingWhisper { input.append(buffer) }
       if buffer.frameLength > 0, let samples = buffer.floatChannelData?[0] {
         var energy: Float = 0
         for i in stride(from: 0, to: Int(buffer.frameLength), by: 8) {
           energy += samples[i] * samples[i]
         }
-        let volume = min(1, sqrt(Double(energy) / Double(max(1, buffer.frameLength / 8))) * 12)
+        let rms = sqrt(Double(energy) / Double(max(1, buffer.frameLength / 8)))
+        let volume = min(1, rms * 12)
+        let frame =
+          usingWhisper
+          ? Array(UnsafeBufferPointer(start: samples, count: Int(buffer.frameLength))) : []
         DispatchQueue.main.async { [weak self] in
           guard let self, self.token == id else { return }
           if volume > 0.16 { self.lastSound = ProcessInfo.processInfo.systemUptime }
           level(volume)
+          self.whisper?.append(frame, rate: rate, rms: rms)
         }
       }
     }

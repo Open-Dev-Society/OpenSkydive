@@ -34,6 +34,13 @@ extension Session {
     listeningTask = Task { [weak self] in
       guard let self, self.recordingID == id, self.listening else { return }
       do {
+        self.voice.decoding = { [weak self] in
+          guard let self, self.listening, self.recordingID == id, !self.busy, self.work == nil,
+            self.permissions.read, self.attachment == nil, !self.web.active,
+            let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier, pid != getpid()
+          else { return }
+          self.preview.prepare(pid)
+        }
         try await self.voice.begin(
           receive: { [weak self] text, final in
             guard let self, self.recordingID == id else { return }

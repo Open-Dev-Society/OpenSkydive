@@ -133,7 +133,7 @@ extension Session {
   func hear(_ fragment: String, final: Bool) {
     guard listening else { return }
     let before = liveSpeech.pending
-    let ready = liveSpeech.update(fragment, final: final)
+    let ready = liveSpeech.update(memory.correctSpeech(fragment), final: final)
     transcript = liveSpeech.pending
     for command in ready {
       guard listening else { return }

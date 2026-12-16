@@ -19,6 +19,7 @@ import SwiftUI
   struct State: Codable {
     var entries: [Entry] = []
     var pairs: [Pair] = []
+    var vocabulary: [String: String]?
     var learn = true
     var autoSave: Bool?
     var sharePreferences = false
@@ -71,7 +72,53 @@ import SwiftUI
     change {
       $0.entries = []
       $0.pairs = []
+      $0.vocabulary = nil
     }
+  }
+
+  var vocabulary: [String: String] { state.vocabulary ?? [:] }
+
+  func teach(_ heard: String, _ intended: String) throws {
+    let key = heard.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    let value = intended.trimmingCharacters(in: .whitespacesAndNewlines)
+    let valid = #"^[\p{L}\p{N}][\p{L}\p{N} .&'_-]{0,47}$"#
+    guard key != value, [key, value].allSatisfy({ Intent.group($0, valid) != nil }),
+      vocabulary.count < 64 || vocabulary[key] != nil,
+      !["stop", "cancel", "stop listening", "cancel task"].contains(key)
+    else {
+      throw Problem(
+        "Enter two short names, up to 48 characters each. Keep stop commands unchanged.")
+    }
+    var words = vocabulary
+    words[key] = value
+    if !change({ $0.vocabulary = words }) { throw Problem(issue) }
+  }
+
+  // Apply personal spellings once, to voice only. Never cascade substitutions
+  // or turn the first word of a command into a different action.
+  func correctSpeech(_ raw: String) -> String {
+    let words = vocabulary
+    let command = Intent.clean(raw).lowercased()
+    guard !words.isEmpty,
+      ![
+        "type ", "insert text ", "stop", "cancel", "remember ", "forget ", "when you hear ",
+        "voice correction",
+      ]
+      .contains(where: { command.hasPrefix($0) })
+    else { return raw }
+    let names = words.keys.sorted { $0.count > $1.count }.map(NSRegularExpression.escapedPattern)
+    let pattern = #"(?<![\p{L}\p{N}])(?:"# + names.joined(separator: "|") + #")(?![\p{L}\p{N}])"#
+    guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else {
+      return raw
+    }
+    let output = NSMutableString(string: raw)
+    for hit in regex.matches(in: raw, range: NSRange(raw.startIndex..., in: raw)).reversed() {
+      guard hit.range.location > 0,
+        let value = words[output.substring(with: hit.range).lowercased()]
+      else { continue }
+      output.replaceCharacters(in: hit.range, with: value)
+    }
+    return output as String
   }
 
   func recordLaunch(_ app: String, now: Date = Date()) {
@@ -167,6 +214,7 @@ import SwiftUI
   }
 
   enum Command {
+    case teach(String, String)
     case store(String, String)
     case forget(String)
     case list
@@ -179,6 +227,12 @@ import SwiftUI
   func command(_ raw: String) -> Command? {
     let query = Intent.clean(raw)
     let q = query.lowercased()
+    if let pair = Intent.group(
+      query,
+      #"^(?:voice correction|when you hear)[: ]+(.{1,48}?)(?:,? use | means |,? spell it )(.{1,48})$"#
+    ) {
+      return .teach(pair[0], pair[1])
+    }
     if ["what do you remember", "show memory", "show my memory", "list memories"].contains(q) {
       return .list
     }
@@ -237,7 +291,7 @@ import SwiftUI
     let pairs = state.pairs.filter { $0.count >= 2 }.map {
       "\($0.from) → \($0.to) (\($0.count) times)"
     }
-    let lines = entries + pairs
+    let lines = entries + pairs + vocabulary.keys.sorted().map { "\($0) → \(vocabulary[$0] ?? "")" }
     return lines.isEmpty
       ? "No saved preferences or repeated routines yet." : lines.joined(separator: "\n")
   }
@@ -246,6 +300,9 @@ import SwiftUI
 extension Session {
   func useMemory(_ command: PersonalMemory.Command) async throws -> String {
     switch command {
+    case .teach(let heard, let intended):
+      try memory.teach(heard, intended)
+      return "In spoken commands, I’ll use “\(intended)” for “\(heard)”."
     case .list: return memory.describe()
     case .summarize:
       let preferences = memory.state.entries.compactMap(\.preference)

@@ -22,7 +22,7 @@
 
 # OpenSkydive
 
-**Give your Mac setup a name. Open it tomorrow by voice or text.** OpenSkydive is a native SwiftUI assistant that lives in the Mac notch. It can find text on a page, type into a focused field, click a labeled control, or point to something you can't find.
+**Teach your Mac how you speak.** Save a spelling correction, name a group of apps and open it tomorrow by voice or text. OpenSkydive is a native SwiftUI assistant that lives in the Mac notch. It can find text on a page, type into a focused field, click a labeled control, or point to something you can't find.
 
 > “Remember my setup is Notes then Calculator.”<br>
 > “Open my setup.”<br>
@@ -69,6 +69,20 @@ npm start
 The build creates `build/OpenSkydive.app`. After the first build, you can open OpenSkydive from Finder or run `npm start` again.
 
 The first install needs internet access. The pinned `agent-desktop` package downloads its platform helpers during installation. Review [the dependencies](THIRD_PARTY.md) before granting desktop access.
+
+### Local Whisper voice mode
+
+The standard build uses on-device Apple Speech. For English commands with [Whisper large-v3-turbo](https://huggingface.co/openai/whisper-large-v3-turbo), install CMake and run the following from your checkout. Quit the running app first. On a fresh checkout you can replace `npm run build` with the install script.
+
+```sh
+brew install cmake
+bash Scripts/install-whisper.sh
+npm start
+```
+
+The script downloads a checksum-verified 574 MB model and builds a pinned [whisper.cpp](https://github.com/ggml-org/whisper.cpp/tree/v1.9.6) worker with Metal. Select **Transcription** in the menu bar to switch engines. Whisper warms up at launch and transcribes short phrases after a pause. The model uses memory while idle. Microphone access starts only when you start voice.
+
+If a name keeps coming out wrong, type **Voice correction Tare means Taare** once. Then say **Search for Taare in Spotify**. Inspect or remove the spelling under **Personal AI → Memory → Voice corrections**. The dictionary stays on this Mac. Corrected requests can still reach your selected AI and the app you ask to search.
 
 ## First run
 
@@ -158,7 +172,7 @@ CLI profiles use the tool’s active login. For Ollama, the default endpoint is 
 
 ## How it works
 
-1. [Voice](Sources/Voice.swift) transcribes on the Mac. [LiveSpeech](Sources/LiveSpeech.swift) recognizes complete instructions, tracks words already acted on and queues follow-ups while the current task runs.
+1. [Voice](Sources/Voice.swift) uses Apple Speech or [local Whisper](Sources/LocalWhisper.swift). [LiveSpeech](Sources/LiveSpeech.swift) recognizes complete instructions, tracks words already acted on and queues follow-ups while the current task runs.
 2. The [intent router](Sources/Intent.swift) handles direct commands. For short interactions, a [small on-device language model](Sources/InteractionModel.swift) ranks visible controls by comparing English sentence embeddings. Uncertain matches fall back to normal planning. Your selected AI still handles open-ended requests.
 3. For other requests, the assistant reads native [Accessibility controls](Sources/Native.swift) first. [Vercel’s agent-desktop](https://github.com/vercel-labs/agent-desktop) can fill gaps. The connected browser has its own [page adapter](Browser.cjs).
 4. The [interface map](Sources/InterfaceMap.swift) keeps the section, row, bounds, focus and state of controls together. It ranks controls before limiting the model input and preserves their original IDs. [Desktop cards](Sources/DesktopCards.swift) use the same positions to draw explanations beside a control.

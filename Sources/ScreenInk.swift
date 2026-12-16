@@ -22,7 +22,8 @@ struct ScreenInk {
     {
       return CGPoint(x: x, y: y)
     }
-    let key = name.lowercased().replacingOccurrences(of: "-", with: " ")
+    let key = name.lowercased().replacingOccurrences(of: "-", with: " ").replacingOccurrences(
+      of: "centre", with: "center")
     guard
       [
         "top left", "top", "top right", "left", "center", "middle", "right", "bottom left",
@@ -53,8 +54,16 @@ struct ScreenInk {
     }
     var result = [CardContent]()
     for line in plan.value.split(whereSeparator: \.isNewline).prefix(12) {
-      let fields = line.split(separator: "|", maxSplits: 3, omittingEmptySubsequences: false)
+      let clean = Intent.strip(String(line), #"^\s*(?:[-*]|\d+[.)])?\s*\|?|\|\s*$"#)
+      var fields = clean.split(separator: "|", maxSplits: 3, omittingEmptySubsequences: false)
         .map { $0.trimmingCharacters(in: .whitespaces) }
+      guard fields.count >= 3 else { continue }
+      fields[0] = fields[0].lowercased()
+      fields[1] = fields[1].lowercased()
+      fields[2] = fields[2].replacingOccurrences(
+        of: #"\s*,\s*"#, with: ",", options: .regularExpression
+      )
+      .replacingOccurrences(of: #"[()]"#, with: "", options: .regularExpression)
       guard fields.count >= 3, let tool = Tool(rawValue: fields[0]), palette[fields[1]] != nil
       else { continue }
       var ink = ScreenInk(tool: tool, color: fields[1])
@@ -90,16 +99,34 @@ enum InkRequest {
   case anchored(ScreenInk.Tool, String, String)
   case literal(ScreenInk)
   case compose
+  case batch([InkRequest])
 
-  init?(_ raw: String) {
+  init?(_ raw: String, split: Bool = true) {
     let q = Intent.clean(raw)
+    if split {
+      let parts = q.replacingOccurrences(
+        of:
+          #"(?i)(?:,?\s+(?:and then|and|then)\s+|,\s*)(?=(?:(?:draw|put|make|write|highlight|box|circle|arrow)\b|(?:a|an) (?:\w+ )?(?:circle|arrow|box)\b))"#,
+        with: "\n", options: .regularExpression
+      ).components(separatedBy: "\n")
+      if (2...8).contains(parts.count) {
+        let commands = parts.compactMap { part in
+          InkRequest(Intent.strip(part, #"^(?:an? )"#), split: false)
+        }
+        if commands.count == parts.count {
+          self = .batch(commands)
+          return
+        }
+      }
+    }
     let colors = "(" + ScreenInk.palette.keys.sorted().joined(separator: "|") + ")"
     let location =
       #"((?:top|bottom)(?:[ -](?:left|right))?|left|right|center|middle|\d{1,4}\s*,\s*\d{1,4})"#
     if let parts = Intent.group(
       q,
       #"^(?:write|put|show|display|draw (?:the )?text) (?:the text )?["“]?(.+?)["”]? (?:at|in|on) (?:the )?"#
-        + location + #"(?: (?:of |on )?(?:the |my )?(?:screen|window|display))?(?: in "# + colors
+        + location + #"(?: (?:of |on )?(?:the |my )?(?:screen|window|display|desktop))?(?: in "#
+        + colors
         + #")?(?: on (?:a )?"# + colors + #"(?: background)?)?$"#),
       let p = ScreenInk.position(parts[1])
     {
@@ -108,6 +135,10 @@ enum InkRequest {
           tool: .text, color: parts[2].isEmpty ? "white" : parts[2].lowercased(),
           background: parts[3].isEmpty ? "black" : parts[3].lowercased(), points: [p],
           text: String(parts[0].prefix(100))))
+      return
+    }
+    if let direct = Self.local(q) {
+      self = direct
       return
     }
     if let parts = Intent.group(
@@ -174,16 +205,24 @@ final class InkView: NSView {
     switch ink.tool {
     case .box, .highlight, .circle:
       guard !rect.isEmpty else { return nil }
-      outline =
-        ink.tool == .circle
-        ? NSBezierPath(ovalIn: rect) : NSBezierPath(roundedRect: rect, xRadius: 7, yRadius: 7)
+      if ink.tool == .circle {
+        let r =
+          target == nil && !ink.squareCanvas
+          ? CGRect(
+            x: rect.midX - min(rect.width, rect.height) / 2,
+            y: rect.midY - min(rect.width, rect.height) / 2,
+            width: min(rect.width, rect.height), height: min(rect.width, rect.height)) : rect
+        outline = NSBezierPath(ovalIn: r)
+      } else {
+        outline = NSBezierPath(roundedRect: rect, xRadius: 7, yRadius: 7)
+      }
     case .text:
       guard let p = points.first ?? target.map({ CGPoint(x: $0.midX, y: $0.minY - 26) }),
         !ink.text.isEmpty
       else { return nil }
       let compact = ink.squareCanvas && ink.text.count <= 4
       let style = NSMutableParagraphStyle()
-      style.lineBreakMode = .byTruncatingTail
+      style.lineBreakMode = .byWordWrapping
       style.alignment = .center
       let content = NSAttributedString(
         string: ink.text,
@@ -192,8 +231,11 @@ final class InkView: NSView {
           .paragraphStyle: style, .foregroundColor: color,
         ])
       text = content
-      let w = min(area.width, ceil(content.size().width) + (compact ? 14 : 28))
-      let h: CGFloat = compact ? 26 : 42
+      let w = min(area.width, 520, ceil(content.size().width) + (compact ? 14 : 28))
+      let bounds = content.boundingRect(
+        with: CGSize(width: max(1, w - 16), height: .greatestFiniteMagnitude),
+        options: [.usesLineFragmentOrigin, .usesFontLeading])
+      let h: CGFloat = compact ? 26 : min(area.height, max(42, ceil(bounds.height) + 18))
       let box = CGRect(
         x: min(max(area.minX, p.x - w / 2), area.maxX - w),
         y: min(max(area.minY, p.y - h / 2), area.maxY - h), width: w, height: h)
@@ -231,7 +273,8 @@ final class InkView: NSView {
       (ScreenInk.palette[background] ?? .black).withAlphaComponent(0.95).setFill()
       path.fill()
       let r = path.bounds
-      label.draw(in: r.insetBy(dx: 4, dy: max(0, (r.height - ceil(label.size().height)) / 2)))
+      let box = r.insetBy(dx: 6, dy: r.height == 26 ? 4 : 8)
+      label.draw(with: box, options: [.usesLineFragmentOrigin, .usesFontLeading])
       return
     }
     if ink.tool == .highlight {

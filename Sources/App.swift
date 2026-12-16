@@ -69,6 +69,9 @@ import SwiftUI
     menu.delegate = self
     item.menu = menu
     setupKeys()
+    session.voice.prepareWhisper()
+    UserDefaults.standard.set(
+      LocalWhisper.enabled ? "Whisper Turbo" : "Apple Speech", forKey: "installedTranscription")
     // Observe only the event kind and source. Never collect keys or pointer paths.
     NSEvent.addGlobalMonitorForEvents(matching: [
       .keyDown, .leftMouseDown, .rightMouseDown, .leftMouseDragged,
@@ -201,6 +204,19 @@ import SwiftUI
     menu.addItem(withTitle: "Notch shortcut", action: nil, keyEquivalent: "").submenu = keyMenu
     if session.busy { _ = add("Cancel task", #selector(cancelActions)) }
     if session.active { _ = add("Stop everything    Esc Esc", #selector(stop)) }
+    let recognition = NSMenu()
+    for (index, label) in ["Whisper Turbo · English", "Apple Speech"].enumerated() {
+      let row = recognition.addItem(
+        withTitle: label, action: #selector(changeRecognizer(_:)), keyEquivalent: "")
+      row.target = self
+      row.tag = index
+      row.state = (LocalWhisper.enabled == (index == 0)) ? .on : .off
+      if index == 0 && !LocalWhisper.installed {
+        row.title += " (not installed)"
+        row.action = nil
+      }
+    }
+    menu.addItem(withTitle: "Transcription", action: nil, keyEquivalent: "").submenu = recognition
     let replyMenu = NSMenu()
     for mode in SpeechMode.allCases {
       let row = replyMenu.addItem(
@@ -245,6 +261,13 @@ import SwiftUI
     if let pace = CursorSpeed(rawValue: sender.title) {
       UserDefaults.standard.set(pace.rawValue, forKey: "cursorSpeed")
     }
+  }
+  @objc func changeRecognizer(_ sender: NSMenuItem) {
+    guard (sender.tag == 1) == LocalWhisper.enabled else { return }
+    if session.listening { session.endListening() }
+    UserDefaults.standard.set(sender.tag == 1, forKey: "useAppleSpeech")
+    session.voice.prepareWhisper()
+    message.show(.answer, text: sender.title + " selected for the next voice session.")
   }
   @objc func changeSpeech(_ sender: NSMenuItem) {
     if let mode = SpeechMode(rawValue: sender.title) { session.speechMode = mode }

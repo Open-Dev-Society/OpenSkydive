@@ -32,8 +32,6 @@ enum CardRequest {
       #"^(?:what (?:am I looking at|does .+ do|is on (?:my|this|the) screen)|what.s on (?:my|this|the) screen|(?:describe|explain|walk me through) (?:this|the|my) (?:screen|page|window|app|interface|button|toolbar)|(?:where (?:do|can) I|show me how to|walk me through|how do I) .+)$"#
     ) != nil {
       self = .explain(text)
-    } else if let ink = InkRequest(query) {
-      self = .ink(ink, text)
     } else if let args = Intent.group(
       query,
       #"^(?:please )?(?:write|put|show|add|place) (?:a )?(?:note|card)(?: on (?:my |the )?(?:screen|desktop))?(?: saying| that says| reading|:)\s+(.+)$"#
@@ -44,6 +42,8 @@ enum CardRequest {
       #"^(?:please )?(?:label|annotate) (?:the )?(.+?)(?: button| field)? (?:with|saying) (.+)$"#)
     {
       self = .label(args[0], args[1])
+    } else if let ink = InkRequest(query) {
+      self = .ink(ink, text)
     } else if Intent.group(
       text,
       #"^(?:(?:summari[sz]e|explain|describe|show|outline|break down) .+ (?:in|on|with|as) (?:[a-z0-9]+ )?cards?|annotate (?:this|the|my) (?:window|screen|page|interface)(?: .*)?)$"#
@@ -200,7 +200,9 @@ private struct CardView: View {
       let c = note.anchor
       let point = c?.point.map { CGRect(x: $0.x - 6, y: $0.y - 6, width: 12, height: 12) }
       let rect = (c?.bounds ?? point).map { Self.flip($0, top: top) }
-      let owner = initial.map { Self.flip($0, top: top) } ?? primary.visibleFrame
+      let pointerDisplay =
+        NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? primary
+      let owner = initial.map { Self.flip($0, top: top) } ?? pointerDisplay.visibleFrame
       let screen =
         NSScreen.screens.first {
           $0.frame.contains(CGPoint(x: rect?.midX ?? owner.midX, y: rect?.midY ?? owner.midY))
@@ -274,7 +276,7 @@ private struct CardView: View {
       + panels.filter { ($0.contentView as? InkView)?.ink.tool == .text }
     panels.forEach { $0.orderFrontRegardless() }
     timer = Task { [weak self] in
-      for tick in 0..<300 {
+      for tick in 0..<1200 {
         try? await Task.sleep(for: .milliseconds(100))
         guard !Task.isCancelled else { return }
         self?.updateCloseButton()
@@ -303,8 +305,8 @@ extension Session {
     let window = AXIsProcessTrusted() ? Native.window(pid) : nil
     let notes: [CardContent]
     var guide = false
-    if case .ink(.literal(let mark), _) = request {
-      notes = [CardContent(anchor: nil, text: mark.text, ink: mark)]
+    if case .ink(let plan, _) = request, let local = plan.directNotes {
+      notes = local
     } else if case .note(let text) = request {
       notes = [CardContent(anchor: nil, text: String(text.prefix(320)))]
     } else {
@@ -316,7 +318,11 @@ extension Session {
         if let prepared = await preview.take(window), !prepared.isEmpty {
           items = prepared
         } else {
-          items = try await Native.tree(pid)
+          do { items = try await Native.tree(pid) } catch {
+            try Task.checkCancellation()
+            // A missing AX tree should still allow OCR or an independent drawing.
+            items = []
+          }
         }
       }
       var needsText = !WindowInput.usable(items, app: app.localizedName ?? "")
@@ -324,7 +330,13 @@ extension Session {
       case .guide:
         guide = true
         needsText = ScreenGuide.targets(items).count < 2
-      case .label(let name, _), .ink(.anchored(_, let name, _), _):
+      case .ink(let plan, _):
+        if case .compose = plan {
+          needsText = false
+        } else {
+          needsText = plan.resolve(items) == nil
+        }
+      case .label(let name, _):
         needsText = !items.contains { $0.visible != false && $0.name == name.lowercased() }
       default: break
       }
@@ -353,12 +365,8 @@ extension Session {
         }
       case .ink(let command, let query):
         items.removeAll { $0.visible == false }
-        if case .anchored(let tool, let name, let color) = command,
-          let step = try RowRequest("show me " + name)?.resolve(items)
-            ?? QuickCommand.match("show me " + name, in: items),
-          let item = try? step.control(in: items), item.point != nil
-        {
-          notes = [CardContent(anchor: item, text: "", ink: ScreenInk(tool: tool, color: color))]
+        if let resolved = command.resolve(items) {
+          notes = resolved
         } else {
           status = "Planning drawing"
           let step = try await Planner.next(

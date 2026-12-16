@@ -188,6 +188,7 @@ import SwiftUI
     lastAudio = nil
     liveSpeech = LiveSpeech()
     voice.stop()
+    voice.recycleWhisper()
     microphoneReady = false
     listening = false
     transcript = ""
@@ -598,8 +599,9 @@ import SwiftUI
       if managed {
         let page = try await web.snapshot(posts: requestedLike != nil)
         controls = page.1
-        if controls.isEmpty {
-          try await Task.sleep(for: .milliseconds(800))
+        for delay in [40, 100, 220, 440] {
+          if !controls.isEmpty { break }
+          try await Task.sleep(for: .milliseconds(delay))
           controls = try await web.snapshot(posts: requestedLike != nil).1
         }
       } else if trusted, let front {
@@ -908,6 +910,22 @@ import SwiftUI
           throw Problem("That control changed before input. No action taken.")
         }
       }
+      let changes: ScreenChange?
+      if !managed, nativeGranted, let front, step.kind != .launch, step.kind != .type,
+        named == nil || relation != nil || like != nil
+      {
+        changes = ScreenChange(front.processIdentifier)
+      } else {
+        changes = nil
+      }
+      defer { changes?.close() }
+      func waitForChange(_ milliseconds: Int) async throws {
+        if let changes {
+          try await changes.wait(maximum: milliseconds)
+        } else {
+          try await Task.sleep(for: .milliseconds(milliseconds))
+        }
+      }
       if step.kind == .launch {
         expectedPID = try await Desktop.launch(step.value)
       } else {
@@ -990,7 +1008,7 @@ import SwiftUI
         let title = row.title.components(separatedBy: " · ").first ?? ""
         let target = title.isEmpty ? "the requested row" : title
         if relation.action == "play" {
-          try await Task.sleep(for: .milliseconds(180))
+          try await waitForChange(180)
           var fresh = [Control]()
           if managed {
             fresh = (try? await web.snapshot().1) ?? []
@@ -1016,7 +1034,7 @@ import SwiftUI
       if let like {
         let original = try step.control(in: controls)
         for _ in 0..<3 {
-          try await Task.sleep(for: .milliseconds(160))
+          try await waitForChange(160)
           let latest: [Control]
           do {
             if managed {
@@ -1047,7 +1065,7 @@ import SwiftUI
         if managed { _ = try await web.snapshot() }
         return "Clicked \(controls[safe:step.target-1]?.label ?? step.value)."
       }
-      try await Task.sleep(for: .milliseconds(managed ? 120 : 70))
+      try await waitForChange(managed ? 120 : 70)
     }
     throw Problem("Paused after 15 steps. Check the result and tell me how to continue.")
   }
