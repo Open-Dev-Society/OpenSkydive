@@ -50,7 +50,20 @@ import SwiftUI
     s.microphoneReady = true
     s.level = 0.9
     snapshot("listening")
+    func indicator(_ file: String) {
+      let view = VoiceIndicator(session: s).padding(14)
+        .background(Color(red: 0.28, green: 0.33, blue: 0.45))
+      let host = NSHostingView(rootView: view)
+      host.frame = CGRect(origin: .zero, size: host.fittingSize)
+      host.layoutSubtreeIfNeeded()
+      let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
+      host.cacheDisplay(in: host.bounds, to: bitmap)
+      try! bitmap.representation(using: .png, properties: [:])!.write(
+        to: URL(fileURLWithPath: path + "/" + file + ".png"))
+    }
+    indicator("mic-live")
     s.status = "Working"
+    indicator("mic-busy")
     snapshot("running")
     s.expanded = true
     snapshot("live")
@@ -412,6 +425,16 @@ import SwiftUI
     voicePanel.hear("Ignored", final: true)
     precondition(voicePanel.transcript.isEmpty && voicePanel.compact)
     voicePanel.listening = true
+    precondition(voicePanel.showVoiceIndicator && voicePanel.micStatus == "Starting…")
+    voicePanel.microphoneReady = true
+    precondition(voicePanel.micStatus == "Listening")
+    voicePanel.previewingVoice = true
+    precondition(!voicePanel.showVoiceIndicator)
+    voicePanel.previewingVoice = false
+    let area = CGRect(x: -1440, y: 0, width: 1440, height: 860)
+    let hud = VoiceIndicator.frame(in: area, avoiding: nil)
+    let moved = VoiceIndicator.frame(in: area, avoiding: CGPoint(x: hud.midX, y: hud.midY))
+    precondition(area.contains(hud) && area.contains(moved) && !hud.intersects(moved))
     voicePanel.hear("Open Music and", final: false)
     precondition(voicePanel.work == nil && voicePanel.lastRequest.isEmpty)
     voicePanel.hear("Put a note saying Test", final: true)
@@ -421,6 +444,7 @@ import SwiftUI
     precondition(voicePanel.speechQueue == ["Clear annotations"])
     voicePanel.toggleMicrophone()
     precondition(!voicePanel.listening && voicePanel.busy && voicePanel.speechQueue.count == 1)
+    precondition(!voicePanel.showVoiceIndicator && !voicePanel.microphoneReady)
     voicePanel.stop()
     voicePanel.listening = true
     voicePanel.hear("Switch my", final: false)

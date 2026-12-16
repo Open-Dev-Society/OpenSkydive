@@ -9,6 +9,8 @@ import SwiftUI
   var item: NSStatusItem!
   var hotKey: EventHotKeyRef?
   var typingKey: EventHotKeyRef?
+  var voiceKey: EventHotKeyRef?
+  private var heldShortcuts = Set<UInt32>()
   let message = DesktopMessage()
   var shortcut = ""
   let inputShortcuts: [(String, Int, Int)] = [
@@ -56,7 +58,10 @@ import SwiftUI
     session.hide = { [weak self] in self?.hide() }
     feedback.attach(session)
     session.arrive = { [weak self] in await self?.feedback.arrive() }
-    session.marker = { [weak self] p, name in self?.feedback.mark(p, name) }
+    session.marker = { [weak self] p, name in
+      self?.panel.avoidTarget(p)
+      self?.feedback.mark(p, name)
+    }
     item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     item.button?.image = NSImage(
       systemSymbolName: "cursorarrow.rays", accessibilityDescription: "OpenSkydive")
@@ -68,10 +73,15 @@ import SwiftUI
     NSEvent.addGlobalMonitorForEvents(matching: [
       .keyDown, .leftMouseDown, .rightMouseDown, .leftMouseDragged,
     ]) { [weak self] event in
-      if event.type == .keyDown, event.modifierFlags.contains(.control),
-        [UInt16(kVK_Space), UInt16(kVK_ANSI_D), UInt16(kVK_ANSI_S)].contains(event.keyCode)
-      {
-        return
+      if event.type == .keyDown, event.modifierFlags.contains(.control) {
+        if [UInt16(kVK_Space), UInt16(kVK_ANSI_D), UInt16(kVK_ANSI_S)].contains(event.keyCode) {
+          return
+        }
+        if event.modifierFlags.contains(.option),
+          [UInt16(kVK_ANSI_T), UInt16(kVK_ANSI_V)].contains(event.keyCode)
+        {
+          return
+        }
       }
       guard let source = event.cgEvent?.getIntegerValueField(.eventSourceUnixProcessID),
         source != Int64(getpid()), event.type != .keyDown || event.keyCode != 53
@@ -172,8 +182,10 @@ import SwiftUI
     _ = add(
       (session.compact ? "Show microphone    " : "Collapse notch    ") + shortcut, #selector(toggle)
     )
-    _ = add(typingKey == nil ? "Type a command…" : "Type a command…    ⌃⌥T", #selector(typeCommand))
-    _ = add(session.listening ? "Stop listening" : "Start listening", #selector(microphone))
+    let typeTitle = session.typing ? "Close input" : "Type a command…"
+    _ = add(typeTitle + (typingKey == nil ? "" : "    ⌃⌥T"), #selector(typeCommand))
+    let micTitle = session.listening ? "Stop listening" : "Start listening"
+    _ = add(micTitle + (voiceKey == nil ? "" : "    ⌃⌥V"), #selector(microphone))
     if !session.answer.isEmpty {
       _ = add("Show last answer", #selector(showLast))
       _ = add("Read aloud", #selector(speakLast))
@@ -321,8 +333,12 @@ import SwiftUI
     panel.collapse()
   }
   @objc func cancelActions() { session.cancelActions() }
-  @objc func typeCommand() { panel.openInput() }
-  @objc func microphone() { session.toggleMicrophone() }
+  @objc func typeCommand() {
+    if session.typing { hide() } else { panel.openInput() }
+  }
+  @objc func microphone() {
+    if session.typing { session.switchToVoice() } else { session.toggleMicrophone() }
+  }
   @objc func showLast() { message.show(session.failed ? .error : .answer, text: session.answer) }
   @objc func speakLast() { session.readReply() }
   @objc func clearMarks() {
@@ -335,8 +351,17 @@ import SwiftUI
     session.cards.clear()
   }
   func handleHotKey(_ id: UInt32, down: Bool) {
-    if id == 1 && down { toggle() }
-    if id == 2 && down { typeCommand() }
+    if !down {
+      heldShortcuts.remove(id)
+      return
+    }
+    guard heldShortcuts.insert(id).inserted else { return }
+    switch id {
+    case 1: toggle()
+    case 2: typeCommand()
+    case 3: microphone()
+    default: break
+    }
   }
   func handleEsc(_ event: NSEvent) {
     if session.typing {
@@ -401,17 +426,28 @@ import SwiftUI
     _ = RegisterEventHotKey(
       UInt32(kVK_ANSI_T), UInt32(controlKey | optionKey),
       EventHotKeyID(signature: 0x534B_5944, id: 2), GetApplicationEventTarget(), 0, &typingKey)
+    _ = RegisterEventHotKey(
+      UInt32(kVK_ANSI_V), UInt32(controlKey | optionKey),
+      EventHotKeyID(signature: 0x534B_5944, id: 3), GetApplicationEventTarget(), 0, &voiceKey)
     let chosen = UserDefaults.standard.string(forKey: "inputShortcut") ?? ""
     if !registerInput(chosen) {
       for (title, _, _) in inputShortcuts where title != chosen {
         if registerInput(title) { break }
       }
     }
+    UserDefaults.standard.set(voiceKey != nil, forKey: "voiceShortcutAvailable")
+    UserDefaults.standard.set(typingKey != nil, forKey: "typingShortcutAvailable")
     NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
       guard let self,
         self.session.active || !self.session.compact || self.message.visible
           || self.session.cards.displayed > 0
       else { return e }
+      if self.session.typing, self.panel.isKeyWindow, e.keyCode == kVK_ANSI_D,
+        e.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command
+      {
+        if !e.isARepeat { self.microphone() }
+        return nil
+      }
       if e.keyCode == 53 {
         self.handleEsc(e)
         return nil

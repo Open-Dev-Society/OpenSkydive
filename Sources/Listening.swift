@@ -41,6 +41,8 @@ extension Session {
           },
           level: { [weak self] volume in
             guard let self, self.recordingID == id, self.listening else { return }
+            self.lastAudio = ProcessInfo.processInfo.systemUptime
+            if !self.microphoneReady { self.microphoneReady = true }
             self.level = volume
           },
           failed: { [weak self] message in
@@ -48,7 +50,27 @@ extension Session {
             self.speechError(message)
           })
         guard self.recordingID == id, self.listening else { return }
-        self.microphoneReady = true
+        // Engine startup can succeed before input is delivered. Silent buffers
+        // count as live audio. Losing the device must never leave a stale mic.
+        let start = ProcessInfo.processInfo.systemUptime
+        self.audioWatch = Task { [weak self] in
+          while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled, let self, self.recordingID == id, self.listening else {
+              return
+            }
+            let elapsed = ProcessInfo.processInfo.systemUptime - (self.lastAudio ?? start)
+            if elapsed >= 1.5, self.microphoneReady {
+              self.microphoneReady = false
+              self.level = 0
+            }
+            if elapsed >= 6 {
+              self.speechError(
+                "No audio from the microphone. Check your input device and start voice again.")
+              return
+            }
+          }
+        }
       } catch {
         if !Task.isCancelled && id == self.recordingID && self.listening {
           self.speechError(error.localizedDescription)

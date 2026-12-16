@@ -119,9 +119,9 @@ struct PanelView: View {
     s.listening ? "Stop listening" : "Start listening"
   }
   private var voiceText: String {
+    if !s.microphoneReady { return s.micStatus }
     if !s.transcript.isEmpty { return s.transcript }
-    if s.busy { return s.status }
-    return s.microphoneReady ? "Listening…" : "Starting microphone…"
+    return s.busy ? "Listening · " + s.status : s.micStatus
   }
   private var content: some View {
     VStack(spacing: 0) {
@@ -165,15 +165,13 @@ struct PanelView: View {
           s.toggleMicrophone()
         } label: {
           HStack(spacing: 12) {
-            HStack(spacing: 2) {
-              ForEach(0..<9, id: \.self) { i in
-                let gain = [0.23, 0.5, 0.8, 0.36, 1, 0.65, 0.43, 0.76, 0.28][i]
-                let power = s.listening && !reduced ? max(5, s.level * 25) : 15
-                Capsule().fill(s.listening ? Color.cyan : Color.white.opacity(0.46))
-                  .frame(width: 2.5, height: 3 + gain * power)
-              }
-            }.animation(reduced ? nil : .linear(duration: 0.085), value: s.level)
-              .accessibilityHidden(true)
+            if s.listening {
+              VoiceMeter(level: s.level, ready: s.microphoneReady)
+            } else {
+              Image(systemName: "waveform").font(.system(size: 18, weight: .medium))
+                .foregroundStyle(.white.opacity(0.52)).frame(width: 34)
+                .accessibilityHidden(true)
+            }
             Text(verbatim: s.listening ? voiceText : "Click to speak")
               .font(.system(size: 15, weight: .medium)).lineLimit(1).truncationMode(.head)
               .frame(maxWidth: .infinity, alignment: .leading)
@@ -184,8 +182,8 @@ struct PanelView: View {
       Button {
         if s.typing { s.switchToVoice() } else { s.toggleMicrophone() }
       } label: {
-        Image(systemName: s.listening ? "stop.fill" : "mic.fill")
-          .font(.system(size: s.listening ? 11 : 15, weight: .semibold))
+        Image(systemName: s.listening ? "mic.slash.fill" : "mic.fill")
+          .font(.system(size: s.listening ? 14 : 15, weight: .semibold))
           .foregroundStyle(s.listening ? Color.black : Color.white)
           .frame(width: 34, height: 34)
           .background(s.listening ? Color.cyan : Color.white.opacity(0.09), in: Circle())
@@ -201,6 +199,8 @@ struct PanelView: View {
           s.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         )
         .accessibilityLabel("Run command").help("Return to run · Shift-Return for a new line")
+      } else if s.listening && s.busy {
+        CancelVoiceTask(cancel: s.cancelActions)
       } else {
         Button {
           s.showInput()
@@ -218,7 +218,7 @@ struct PanelView: View {
       Color.white.opacity(0.095), in: RoundedRectangle(cornerRadius: 22, style: .continuous)
     )
     .overlay(
-      RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(
+      RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(
         s.listening || s.typing ? Color.cyan.opacity(0.56) : Color.white.opacity(0.14))
     )
     .animation(reduced ? nil : .easeInOut(duration: 0.15), value: s.typing)

@@ -112,7 +112,9 @@ struct Island: View {
         session.useRightControl()
       } label: {
         Group {
-          if session.listening && !session.busy {
+          if session.listening && !session.microphoneReady {
+            Image(systemName: "mic.badge.xmark").foregroundStyle(.orange)
+          } else if session.listening && !session.busy {
             HStack(spacing: 2) {
               ForEach(0..<5, id: \.self) { i in
                 let height = [7.0, 12, 17, 11, 6][i]

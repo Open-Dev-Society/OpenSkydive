@@ -116,6 +116,8 @@ import SwiftUI
   var showVoice: () -> Void = {}
   var recordingID = UUID()
   var listeningTask: Task<Void, Never>?
+  var audioWatch: Task<Void, Never>?
+  var lastAudio: TimeInterval?
   var settleSpeech: Task<Void, Never>?
   var liveSpeech = LiveSpeech()
   var speechQueue = [String]()
@@ -181,6 +183,9 @@ import SwiftUI
     if !busy { preview.cancel() }
     settleSpeech?.cancel()
     listeningTask?.cancel()
+    audioWatch?.cancel()
+    audioWatch = nil
+    lastAudio = nil
     liveSpeech = LiveSpeech()
     voice.stop()
     microphoneReady = false

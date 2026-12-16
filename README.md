@@ -44,11 +44,11 @@ OpenSkydive can open the browser and point to a uniquely labeled button locally.
 
 [16-second walkthrough](docs/images/memory.mp4) rendered from the app’s views with sample data.
 
-**Type** with **Control–Option–T** or the keyboard button. Return runs the command. Shift–Return adds a line. Switching to typing stops listening.
+**Control–Option–T** opens or closes typing. You can also click the keyboard button while listening. Switching to typing stops the microphone. Return runs the command and Shift–Return adds a line.
 
-**Speak** by hovering over the notch or pressing **Control–Space**. Choose **Click to speak** once. OpenSkydive starts acting as it recognizes complete instructions and keeps listening for your next one. A cyan waveform means the mic is on. A spinning ring around the mic means it is listening and working at the same time.
+**Control–Option–V** starts or stops voice. You can also hover over the notch or press **Control–Space** and choose **Click to speak**. With the notch collapsed, a floating waveform stays in the display area, including in full screen. It says **Listening** once audio starts arriving. Speech is transcribed on the Mac. Your selected AI may receive the resulting text.
 
-Click the waveform or click the stop icon to stop listening. Tasks already accepted continue. Say **Cancel task** to stop the current action sequence and queued requests. **Esc twice** stops both the microphone and pending work.
+Click the waveform to stop listening. Accepted tasks continue. The floating bar’s square stop button cancels the task and queued requests while keeping the mic on. You can also say **Cancel task**. **Esc twice** stops both the microphone and pending work.
 
 The pointer follows your mouse while you speak and moves to controls when a task runs. Hover to see the current phrase or task. Progress and answers appear on the desktop. Try **Explain this page**, then **What does number two do?**
 

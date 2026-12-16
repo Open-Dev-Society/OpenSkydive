@@ -106,7 +106,7 @@ final class Voice {
     self.input = input
     mic.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
       input.append(buffer)
-      if let samples = buffer.floatChannelData?[0] {
+      if buffer.frameLength > 0, let samples = buffer.floatChannelData?[0] {
         var energy: Float = 0
         for i in stride(from: 0, to: Int(buffer.frameLength), by: 8) {
           energy += samples[i] * samples[i]

@@ -28,6 +28,44 @@ final class NotchPanel: NSPanel {
   private var pointerInside = false
   private var pointerTimer: Timer?
   private var consumedHeaderDown = false
+  private let indicator = Feedback.overlay(interactive: true)
+  private var targetPoint: CGPoint?
+  private var pointerScreen: NSScreen? {
+    let point = NSEvent.mouseLocation
+    return NSScreen.screens.first { $0.frame.insetBy(dx: 0, dy: -1).contains(point) }
+  }
+
+  func avoidTarget(_ point: CGPoint?) {
+    targetPoint = point
+    positionIndicator()
+  }
+
+  private func positionIndicator(raise: Bool = false) {
+    guard let session, session.showVoiceIndicator,
+      let display = pointerScreen ?? screen ?? NSScreen.main
+    else {
+      if indicator.isVisible { indicator.orderOut(nil) }
+      return
+    }
+    var area = display.visibleFrame
+    let strip = NotchGeometry(screen: display).frame
+    let ceiling = session.compact ? strip.minY : frame.minY
+    area.size.height = min(area.maxY, ceiling) - area.minY
+    let target = targetPoint.map {
+      CGPoint(x: $0.x, y: (NSScreen.screens.first?.frame.maxY ?? 0) - $0.y)
+    }
+    let rect = VoiceIndicator.frame(in: area, avoiding: target)
+    if rect != indicator.frame { indicator.setFrame(rect, display: true) }
+    if raise || !indicator.isVisible || !indicator.isOnActiveSpace {
+      indicator.orderFrontRegardless()
+    }
+  }
+
+  private func followPointerScreen() {
+    if let display = pointerScreen, NotchGeometry(screen: display).frame != geometry?.frame {
+      mount(display)
+    }
+  }
 
   deinit { pointerTimer?.invalidate() }
 
@@ -48,6 +86,13 @@ final class NotchPanel: NSPanel {
     hidesOnDeactivate = false
     isReleasedWhenClosed = false
     isFloatingPanel = true
+    let indicatorHost = VoiceIndicatorHost(rootView: VoiceIndicator(session: session))
+    indicatorHost.sizingOptions = []
+    indicator.contentView = indicatorHost
+    indicator.level = .popUpMenu
+    indicator.collectionBehavior = collectionBehavior
+    indicator.isReleasedWhenClosed = false
+    indicator.hasShadow = true
     session.switchToVoice = { [weak self, weak session] in
       guard let self, let session else { return }
       session.typing = false
@@ -91,6 +136,7 @@ final class NotchPanel: NSPanel {
 
   func layoutNotch() {
     guard let session, let geometry else { return }
+    defer { positionIndicator() }
     if session.typing && !session.expanded {
       if isKeyWindow { resignKey() }
       session.typing = false
@@ -116,13 +162,19 @@ final class NotchPanel: NSPanel {
     pointerInside = false
     dismissed = false
     if session?.previewingVoice == true { session?.previewingVoice = false }
+    if session?.compact == true { followPointerScreen() }
     layoutNotch()
     orderFrontRegardless()
+    positionIndicator(raise: true)
     trackPointer()
   }
 
   private func trackPointer() {
     let point = NSEvent.mouseLocation
+    if session?.showVoiceIndicator == true {
+      if session?.compact == true { followPointerScreen() }
+      positionIndicator()
+    }
     if session?.compact == true,
       let screen = NSScreen.screens.first(where: {
         abs($0.frame.maxY - point.y) <= 36 && point.x >= $0.frame.minX && point.x < $0.frame.maxX
@@ -203,6 +255,7 @@ final class NotchPanel: NSPanel {
       return
     }
     transition?.cancel()
+    followPointerScreen()
     if session.listening { session.endListening() }
     session.expanded = true
     session.inputHeight = 44
@@ -220,6 +273,7 @@ final class NotchPanel: NSPanel {
   func openVoice() {
     guard let session else { return }
     transition?.cancel()
+    followPointerScreen()
     session.expanded = true
     orderFrontRegardless()
   }
