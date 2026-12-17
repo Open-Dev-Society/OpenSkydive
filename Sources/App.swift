@@ -4,6 +4,7 @@ import SwiftUI
 @MainActor final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
   let session = Session()
   private lazy var updates = Updates()
+  private var whisperDownload: Task<Void, Never>?
   var panel: NotchPanel!
   let feedback = Feedback()
   var prefs: NSWindow?
@@ -266,6 +267,11 @@ import SwiftUI
         row.action = nil
       }
     }
+    if whisperDownload != nil {
+      _ = add("Cancel Whisper download", #selector(cancelWhisperDownload), in: recognition)
+    } else if !LocalWhisper.installed && LocalWhisper.engineInstalled {
+      _ = add("Download Whisper Turbo (574 MB)", #selector(downloadWhisper), in: recognition)
+    }
     let replies = group("Spoken replies", "speaker.wave.2", in: preferences)
     for mode in SpeechMode.allCases {
       let row = add(mode.rawValue, #selector(changeSpeech(_:)), in: replies)
@@ -343,6 +349,24 @@ import SwiftUI
     session.voice.prepareWhisper()
     message.show(.answer, text: sender.title + " selected for the next voice session.")
   }
+  @objc func downloadWhisper() {
+    guard whisperDownload == nil, !LocalWhisper.installed, LocalWhisper.engineInstalled else { return }
+    message.show(.answer, text: "Downloading Whisper Turbo for offline transcription.")
+    whisperDownload = Task {
+      defer { whisperDownload = nil }
+      do {
+        try await WhisperDownload.install(at: LocalWhisper.downloadedModel)
+        UserDefaults.standard.set(false, forKey: "useAppleSpeech")
+        session.voice.prepareWhisper()
+        message.show(.answer, text: "Whisper Turbo is ready for the next voice session.")
+      } catch {
+        if !Task.isCancelled {
+          message.show(.error, text: "Whisper couldn’t be downloaded or verified. Try again from Transcription.")
+        }
+      }
+    }
+  }
+  @objc func cancelWhisperDownload() { whisperDownload?.cancel() }
   @objc func changeSpeech(_ sender: NSMenuItem) {
     if let mode = SpeechMode(rawValue: sender.title) { session.speechMode = mode }
   }
@@ -384,6 +408,7 @@ import SwiftUI
     NSApp.terminate(nil)
   }
   func applicationWillTerminate(_ notification: Notification) {
+    whisperDownload?.cancel()
     session.web.close()
     session.mute()
     session.caramel.unload()

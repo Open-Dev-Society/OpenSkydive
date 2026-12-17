@@ -14,6 +14,14 @@ The package includes a welcome screen and installs a single app in Applications 
 
 Preview builds check the Open Dev Society GitHub releases once a day by default. An available update changes the menu bar icon and adds a release link to **Updates**. Installation is manual. Replacing an ad-hoc signed copy can require granting Device Control again. Turn off **Check automatically** in the Updates menu to disable scheduled checks.
 
+## Compact preview DMG
+
+The compact preview includes the branded installer, the optional voice setup guide, the Whisper engine and an optional Caramel setup script. Users can start with macOS speech. They can download the verified Whisper Turbo weights from **Preferences → Transcription** or add the Caramel runtime and voices by following the guide.
+
+```sh
+bash Scripts/package-compact-dmg.sh
+```
+
 ## All-in-one offline DMG
 
 The offline image includes the same branded installer, the listening demo, and one app with the Whisper model, both Caramel-2 voices and a relocatable Python runtime. Open **Install OpenSkydive** in the image, then launch OpenSkydive from Applications. Find **Voice Studio** under **Preferences → Spoken replies → Reply voice**. It runs in your browser on loopback and writes WAV files to `~/Library/Application Support/OpenSkydive/Voice Studio`.

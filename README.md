@@ -59,7 +59,7 @@ The pointer follows your mouse while you speak and moves to controls when a task
 
 ## Install
 
-On Apple silicon with macOS 26 or later, you can [download the DMG](https://github.com/Open-Dev-Society/OpenSkydive/releases/download/v0.1.0-preview.2/OpenSkydive-0.1.0-preview-arm64.dmg). Read the [installation and trust notes](https://openskydive.opendevsociety.org/install/) first. Drag OpenSkydive to Applications, eject the image and open the app from Applications. The DMG includes the Whisper engine. [Install the optional model](https://openskydive.opendevsociety.org/local-whisper/) separately or use Apple Speech. The connected Vivaldi integration requires Node.js and Vivaldi.
+On Apple silicon with macOS 26 or later, see [installation and trust notes](https://openskydive.opendevsociety.org/install/) and the [available previews](https://github.com/Open-Dev-Society/OpenSkydive/releases). The compact preview uses macOS speech out of the box. Add Whisper or Caramel-2 whenever you need them. The connected Vivaldi integration requires Node.js and Vivaldi.
 
 ### Build from source
 
@@ -79,7 +79,9 @@ The first install needs internet access. The pinned `agent-desktop` package down
 
 ### Local Whisper voice mode
 
-The standard build uses on-device Apple Speech. For English commands with [Whisper large-v3-turbo](https://huggingface.co/openai/whisper-large-v3-turbo), install CMake and run the following from your checkout. Quit the running app first. On a fresh checkout you can replace `npm run build` with the install script.
+The compact installer includes the Whisper engine. Choose **OpenSkydive → Preferences → Transcription → Download Whisper Turbo (574 MB)**. The app checks the file before installing it and uses Whisper starting with the next voice session.
+
+To add the Whisper engine and [Whisper large-v3-turbo](https://huggingface.co/openai/whisper-large-v3-turbo) from source, install CMake and run the following from your checkout:
 
 ```sh
 brew install cmake
@@ -93,7 +95,14 @@ If a name keeps coming out wrong, type **Voice correction Tare means Taare** onc
 
 ### Local Caramel-2 voice
 
-[Caramel-2](https://github.com/naklecha/caramel-2) streams spoken replies offline in either of two English voices. On Apple silicon, install `uv` and allow about 4 GB of disk space. Then run this from the OpenSkydive checkout:
+[Caramel-2](https://github.com/naklecha/caramel-2) streams spoken replies offline in either of two English voices. On Apple silicon, install `uv` and allow about 4 GB of disk space for the download and local runtime. If you installed the compact preview in Applications, run:
+
+```sh
+brew install uv
+bash "/Applications/OpenSkydive.app/Contents/Resources/setup-caramel.sh"
+```
+
+From a source checkout, use the same setup script in the repository:
 
 ```sh
 bash Scripts/setup-caramel.sh

@@ -29,7 +29,7 @@ fi
 fingerprint() {
   { printf '%s\n' "$(uname -m)" "${SIGN_IDENTITY:--}" "$output" "$sparkle_key" "$sparkle_feed"
     if [[ -x "$worker" ]]; then shasum -a 256 "$worker" Speech/CMakeLists.txt Speech/build.sh Speech/whisper-worker.cpp; fi
-    shasum -a 256 build.sh Info.plist package-lock.json Browser.cjs Speech/*.py Sources/*.swift Notices/* Scripts/fetch-sparkle.sh Scripts/sign-sparkle.sh
+    shasum -a 256 build.sh Info.plist package-lock.json Browser.cjs Speech/*.py Sources/*.swift Notices/* Scripts/{fetch-sparkle,sign-sparkle,setup-caramel}.sh
   } | shasum -a 256 | cut -d ' ' -f 1
 }
 stamp="$output/.openskydive-build"
@@ -73,6 +73,7 @@ fi
 mkdir -p "$contents/Resources/node_modules"
 cp Browser.cjs "$contents/Resources/"
 cp Speech/*.py "$contents/Resources/"
+cp Scripts/setup-caramel.sh "$contents/Resources/"
 ditto node_modules/playwright-core "$contents/Resources/node_modules/playwright-core"
 cp Notices/* "$contents/Resources/"
 for bin in agent-desktop agent-desktop-macos-helper; do

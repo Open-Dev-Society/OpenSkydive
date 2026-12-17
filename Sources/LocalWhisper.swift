@@ -97,18 +97,22 @@ final class LocalWhisper {
     var text: String?
     var finalSamples: [Float]?
   }
+  static let modelName = "ggml-large-v3-turbo-q5_0"
+  static let downloadedModel = URL.applicationSupportDirectory.appendingPathComponent(
+    "OpenSkydive/Models/\(modelName).bin")
   static var model: URL {
-    let name = "ggml-large-v3-turbo-q5_0"
-    return Bundle.main.url(forResource: name, withExtension: "bin", subdirectory: "Models")
-      ?? URL.applicationSupportDirectory.appendingPathComponent("OpenSkydive/Models/\(name).bin")
+    Bundle.main.url(forResource: modelName, withExtension: "bin", subdirectory: "Models")
+      ?? downloadedModel
   }
   static var executable: URL? {
     Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent("WhisperWorker")
   }
   static var installed: Bool {
+    engineInstalled && FileManager.default.isReadableFile(atPath: model.path)
+  }
+  static var engineInstalled: Bool {
     guard let executable else { return false }
     return FileManager.default.isExecutableFile(atPath: executable.path)
-      && FileManager.default.isReadableFile(atPath: model.path)
   }
   static var enabled: Bool {
     installed && !UserDefaults.standard.bool(forKey: "useAppleSpeech")
