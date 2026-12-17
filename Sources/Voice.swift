@@ -21,6 +21,7 @@ final class Voice {
   private var receive: ((String, Bool) -> Void)?
   private var failed: ((String) -> Void)?
   private var lastSound = -Double.infinity
+  private(set) var replyAudioPlaying = false
   @MainActor var hearingSpeech: Bool {
     ProcessInfo.processInfo.systemUptime - lastSound < 0.22
   }
@@ -63,6 +64,18 @@ final class Voice {
   private var request: SFSpeechAudioBufferRecognitionRequest?
   private var token = UUID()
   private var recognizer: SFSpeechRecognizer?
+  @MainActor func pauseForReply() -> Bool {
+    guard !hearingSpeech, whisper?.hearingSpeech != true else { return false }
+    replyAudioPlaying = true
+    input.select(nil)
+    whisper?.resetTurn()
+    return true
+  }
+  @MainActor func resumeAfterReply() {
+    guard replyAudioPlaying else { return }
+    replyAudioPlaying = false
+    startSegment()
+  }
   func endCapture() {
     if engine == nil { token = UUID() }
     rotation?.cancel()
@@ -75,6 +88,7 @@ final class Voice {
     request = nil
   }
   func stop() {
+    replyAudioPlaying = false
     token = UUID()
     generation = UUID()
     partial = ""
@@ -184,6 +198,10 @@ final class Voice {
           ? Array(UnsafeBufferPointer(start: samples, count: Int(buffer.frameLength))) : []
         DispatchQueue.main.async { [weak self] in
           guard let self, self.token == id else { return }
+          if self.replyAudioPlaying {
+            level(0)
+            return
+          }
           if volume > 0.16 { self.lastSound = ProcessInfo.processInfo.systemUptime }
           level(volume)
           self.whisper?.append(frame, rate: rate, rms: rms)
@@ -208,7 +226,7 @@ final class Voice {
   // Keep the engine and its tap alive. Invalidate old callbacks before switching
   // audio to the new request, so the previous final cannot execute twice.
   @MainActor func startSegment() {
-    guard let recognizer, engine != nil, let receive, let failed else { return }
+    guard !replyAudioPlaying, let recognizer, engine != nil, let receive, let failed else { return }
     rotation?.cancel()
     generation = UUID()
     let id = generation
@@ -224,14 +242,14 @@ final class Voice {
     partial = ""
     rotation = Task { [weak self] in
       try? await Task.sleep(for: .seconds(54))
-      guard !Task.isCancelled, let self, self.generation == id else { return }
+      guard !Task.isCancelled, let self, self.generation == id, !self.replyAudioPlaying else { return }
       receive(self.partial, true)
       guard self.generation == id else { return }
       self.startSegment()
     }
     task = recognizer.recognitionTask(with: request) { [weak self] result, error in
       DispatchQueue.main.async {
-        guard let self, self.generation == id else { return }
+        guard let self, self.generation == id, !self.replyAudioPlaying else { return }
         if let result {
           let best = result.bestTranscription.formattedString
           var command = best

@@ -3,6 +3,11 @@ import Foundation
 // Collect one instruction at a time. Keep a short pre-roll for quiet initial
 // consonants. Silence separates turns without restarting the microphone.
 struct SpeechTurns {
+  enum Event {
+    case early([Float])
+    case final([Float], reuseEarly: Bool)
+  }
+
   private var samples = [Float]()
   private var voiced = 0
   private var quiet = 0
@@ -11,8 +16,11 @@ struct SpeechTurns {
   private var levelIndex = 0
   private var peak = 0.0
   private var overflow = false
+  private var triedEarly = false
+  private(set) var earlyValid = false
+  var hearingSpeech: Bool { voiced > 0 }
 
-  mutating func feed(_ frame: [Float], rate: Double, rms: Double) throws -> [Float]? {
+  mutating func feed(_ frame: [Float], rate: Double, rms: Double) throws -> Event? {
     guard !frame.isEmpty, rate > 0 else { return nil }
     // Re-estimate ambient sound even during a turn. A fan that starts
     // above the original threshold used to hold one recording open forever.
@@ -33,6 +41,7 @@ struct SpeechTurns {
     if loud {
       voiced += frame.count
       quiet = 0
+      earlyValid = false
     } else {
       quiet += frame.count
       if voiced == 0 { peak = 0 }
@@ -46,18 +55,32 @@ struct SpeechTurns {
     if samples.count > Int(rate * 27) { overflow = true }
     // Short requests settle quickly. Give longer dictation room for pauses.
     let pause = samples.count < Int(rate * 3.2) ? 0.36 : 0.53
-    guard quiet >= Int(rate * pause) else { return nil }
+    let hasSpeech = voiced >= Int(rate * 0.09) && peak > floor * 2.1
+    guard quiet >= Int(rate * pause) else {
+      if pause == 0.36, quiet >= Int(rate * 0.22), hasSpeech, !triedEarly {
+        triedEarly = true
+        earlyValid = true
+        return .early(mono16k(rate: rate))
+      }
+      return nil
+    }
     defer {
       samples.removeAll(keepingCapacity: true)
       quiet = 0
       voiced = 0
       overflow = false
       peak = 0
+      triedEarly = false
+      earlyValid = false
     }
     guard !overflow else {
       throw Problem("That instruction was too long. Split it into two shorter requests.")
     }
-    guard voiced >= Int(rate * 0.09), peak > floor * 2.1 else { return nil }
+    guard hasSpeech else { return nil }
+    return .final(mono16k(rate: rate), reuseEarly: earlyValid)
+  }
+
+  private func mono16k(rate: Double) -> [Float] {
     // Average each source interval into 16 kHz mono, preserving the duration
     // at both 44.1 and 48 kHz. No audio is written to disk.
     let scale = rate / 16000
@@ -70,6 +93,10 @@ struct SpeechTurns {
 }
 
 final class LocalWhisper {
+  private final class EarlyDecode {
+    var text: String?
+    var finalSamples: [Float]?
+  }
   static var model: URL {
     URL.applicationSupportDirectory.appendingPathComponent(
       "OpenSkydive/Models/ggml-large-v3-turbo-q5_0.bin")
@@ -92,6 +119,8 @@ final class LocalWhisper {
   private let queue = DispatchQueue(
     label: "org.opendevsociety.openskydive.whisper", qos: .userInitiated)
   private var turns = SpeechTurns()
+  private var earlyDecode: EarlyDecode?
+  var hearingSpeech: Bool { turns.hearingSpeech }
   var decoding: ((Bool) -> Void)?
   private var pending = 0
   private var stopped = false
@@ -122,7 +151,7 @@ final class LocalWhisper {
   // Never carry audio or a pending response across microphone sessions.
   func park(onFailure: @escaping (String) -> Void) -> Bool {
     guard !stopped, process.isRunning, pending == 0 else { return false }
-    turns = SpeechTurns()
+    resetTurn()
     decoding = nil
     receive = { _, _ in }
     failed = onFailure
@@ -136,14 +165,70 @@ final class LocalWhisper {
   }
   deinit { stop() }
 
+  func resetTurn() {
+    turns = SpeechTurns()
+    earlyDecode = nil
+  }
+
   func append(_ frame: [Float], rate: Double, rms: Double) {
     guard !stopped else { return }
     do {
-      guard let samples = try turns.feed(frame, rate: rate, rms: rms) else { return }
-      guard pending < 5 else { throw Problem("Whisper is falling behind. Start voice again.") }
-      decoding?(true)
-      exchange(samples)
+      switch try turns.feed(frame, rate: rate, rms: rms) {
+      case .early(let samples) where pending == 0:
+        let candidate = EarlyDecode()
+        earlyDecode = candidate
+        exchange(samples) { [weak self] text in
+          if let final = candidate.finalSamples {
+            self?.finishEarly(text, final: final)
+          } else {
+            candidate.text = text
+          }
+        }
+      case .final(let samples, let reuseEarly):
+        let candidate = reuseEarly ? earlyDecode : nil
+        earlyDecode = nil
+        if let candidate {
+          decoding?(true)
+          if let text = candidate.text {
+            finishEarly(text, final: samples)
+          } else {
+            candidate.finalSamples = samples
+          }
+        } else {
+          try decodeFinal(samples)
+        }
+      default:
+        if !turns.earlyValid { earlyDecode = nil }
+      }
     } catch { failed(error.localizedDescription) }
+  }
+
+  private func decodeFinal(_ samples: [Float]) throws {
+    guard pending < 5 else { throw Problem("Whisper is falling behind. Start voice again.") }
+    decoding?(true)
+    exchange(samples) { [weak self] text in self?.deliver(text) }
+  }
+
+  private func finishEarly(_ text: String, final: [Float]) {
+    // Reuse a complete result only if no speech resumed. Give an empty
+    // or incomplete result the full clip and its longer silence tail.
+    let command = Self.singleTurn(text)
+    if !text.isEmpty,
+      !text.hasPrefix("["), LiveSpeech.complete(command)
+    {
+      deliver(command)
+    } else {
+      do { try decodeFinal(final) } catch { failed(error.localizedDescription) }
+    }
+  }
+
+  private func deliver(_ text: String) {
+    decoding?(pending > 0)
+    let lower = text.lowercased()
+    guard !lower.contains("[blank_audio]"), !lower.hasPrefix("[music]"),
+      !lower.contains("openskydive, vivaldi, spotify, youtube"), !text.isEmpty
+    else { return }
+    receive(Self.singleTurn(text), true)
   }
 
   // Guard against model loops in one clip. Never deduplicate across turns.
@@ -169,7 +254,7 @@ final class LocalWhisper {
   }
 
   // One in-order response per audio frame. A cancelled session drops all late results.
-  private func exchange(_ samples: [Float]?) {
+  private func exchange(_ samples: [Float]?, completion: ((String) -> Void)? = nil) {
     pending += 1
     if pending == 1 { watch() }
     let reader = output.fileHandleForReading
@@ -191,14 +276,7 @@ final class LocalWhisper {
           guard let self, !self.stopped else { return }
           self.pending -= 1
           self.watch()
-          if samples != nil {
-            self.decoding?(self.pending > 0)
-            let lower = text.lowercased()
-            guard !lower.contains("[blank_audio]"), !lower.hasPrefix("[music]"),
-              !lower.contains("openskydive, vivaldi, spotify, youtube")
-            else { return }
-            if !text.isEmpty { self.receive(Self.singleTurn(text), true) }
-          }
+          completion?(text)
         }
       } catch {
         DispatchQueue.main.async { [weak self] in

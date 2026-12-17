@@ -87,9 +87,19 @@ bash Scripts/install-whisper.sh
 npm start
 ```
 
-The script downloads a checksum-verified 574 MB model and builds a pinned [whisper.cpp](https://github.com/ggml-org/whisper.cpp/tree/v1.9.6) worker with Metal. Select **Transcription** in the menu bar to switch engines. Whisper warms up at launch and transcribes short phrases after a pause. The model uses memory while idle. Microphone access starts only when you start voice.
+The script downloads a checksum-verified 574 MB model and builds a pinned [whisper.cpp](https://github.com/ggml-org/whisper.cpp/tree/v1.9.6) worker with Metal. Select **Transcription** in the menu bar to switch engines. Whisper can start decoding a short command during the pause and waits for the pause to settle before delivering it. If speech resumes, it discards that early result. This follows [Opensky’s published voice approach](https://github.com/saadkamal/opensky/blob/main/docs/fast-voice.md). Microphone access starts only when you start voice.
 
 If a name keeps coming out wrong, type **Voice correction Tare means Taare** once. Then say **Search for Taare in Spotify**. Inspect or remove the spelling under **Personal AI → Memory → Voice corrections**. The dictionary stays on this Mac. Corrected requests can still reach your selected AI and the app you ask to search.
+
+### Local Caramel-2 voice
+
+[Caramel-2](https://github.com/naklecha/caramel-2) streams spoken replies offline in either of two English voices. On Apple silicon, install `uv` and allow about 4 GB of disk space. Then run this from the OpenSkydive checkout:
+
+```sh
+bash Scripts/setup-caramel.sh
+```
+
+Open **Preferences → Spoken replies → Reply voice** in the menu bar, select either Caramel voice and choose **Play voice sample**. Select **Voice requests** or **All replies** to have the app speak automatically. **Off** keeps automatic replies silent. Replies use the system voice if Caramel cannot start. During playback, microphone audio is held out of recognition and resumes after the reply finishes. Use **Stop speaking** to interrupt playback and keep listening.
 
 ## First run
 
@@ -99,7 +109,7 @@ If a name keeps coming out wrong, type **Voice correction Tare means Taare** onc
 4. Start listening again. Say **“Type pick up the library books at four.”** Check the document. The direct typing command leaves Return to you.
 5. For a task that needs reasoning, choose **Personal AI** in the menu, select a provider, and use **Save & use**.
 
-The microphone can pick up nearby voices. Turn it off when you finish. Spoken replies stay silent while listening. Stopping a task cannot undo input already sent.
+The microphone can pick up nearby voices. Turn it off when you finish. Stopping a task cannot undo input already sent.
 
 ## What to try
 

@@ -76,6 +76,7 @@ import SwiftUI
     }
     setupKeys()
     session.voice.prepareWhisper()
+    session.prepareReplyVoice()
     UserDefaults.standard.set(
       LocalWhisper.enabled ? "Whisper Turbo" : "Apple Speech", forKey: "installedTranscription")
     // Observe only the event kind and source. Never collect keys or pointer paths.
@@ -270,6 +271,24 @@ import SwiftUI
       let row = add(mode.rawValue, #selector(changeSpeech(_:)), in: replies)
       row.state = session.speechMode == mode ? .on : .off
     }
+    let replyVoices = group("Reply voice", "waveform", in: replies)
+    let caramelInstalled = CaramelSpeech.installed
+    let currentVoice = ReplyVoice.current
+    for voice in ReplyVoice.allCases {
+      let available = voice == .system || caramelInstalled
+      let row = add(voice.rawValue, #selector(changeReplyVoice(_:)), in: replyVoices)
+      row.state = currentVoice == voice ? .on : .off
+      if !available {
+        row.title += " (not installed)"
+        row.action = nil
+      }
+    }
+    if !caramelInstalled {
+      _ = add("Set up Caramel‑2…", #selector(caramelHelp), in: replyVoices)
+    } else {
+      replyVoices.addItem(.separator())
+      _ = add("Play voice sample", #selector(sampleReplyVoice), in: replyVoices)
+    }
     let pace = group("Cursor speed", "cursorarrow", in: preferences)
     for option in CursorSpeed.allCases {
       let row = add(option.rawValue, #selector(setPace(_:)), in: pace)
@@ -326,6 +345,20 @@ import SwiftUI
   @objc func changeSpeech(_ sender: NSMenuItem) {
     if let mode = SpeechMode(rawValue: sender.title) { session.speechMode = mode }
   }
+  @objc func changeReplyVoice(_ sender: NSMenuItem) {
+    guard let voice = ReplyVoice(rawValue: sender.title) else { return }
+    session.silence()
+    UserDefaults.standard.set(voice.rawValue, forKey: "replyVoice")
+    if voice == .system { session.caramel.unload() }
+    session.prepareReplyVoice()
+  }
+  @objc func sampleReplyVoice() {
+    session.silence()
+    session.playReply("I’m right here. <p:200> What should we do next?")
+  }
+  @objc func caramelHelp() {
+    NSWorkspace.shared.open(URL(string: "https://github.com/Open-Dev-Society/OpenSkydive#local-caramel-2-voice")!)
+  }
   @objc func share() {
     show()
     session.share()
@@ -349,6 +382,7 @@ import SwiftUI
   func applicationWillTerminate(_ notification: Notification) {
     session.web.close()
     session.mute()
+    session.caramel.unload()
   }
   @objc func access() {
     show()

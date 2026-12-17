@@ -22,6 +22,7 @@ struct VoiceMeter: View {
 
 extension Session {
   var micStatus: String {
+    if voice.replyAudioPlaying { return "Speaking…" }
     if !microphoneReady { return lastAudio == nil ? "Starting…" : "No audio" }
     if transcribing { return "Decoding…" }
     return "Listening"
@@ -55,6 +56,11 @@ struct VoiceIndicator: View {
       Capsule().fill(.white.opacity(0.18)).frame(width: 1, height: 17)
       if session.busy {
         CancelVoiceTask(cancel: session.cancelActions).frame(width: 38)
+      } else if session.speaking {
+        Button(action: session.silence) {
+          Image(systemName: "speaker.slash").font(.system(size: 15, weight: .medium))
+            .frame(width: 38, height: 36).contentShape(Rectangle())
+        }.accessibilityLabel("Stop speaking").help("Stop speaking and keep listening")
       } else {
         Button {
           session.showInput()

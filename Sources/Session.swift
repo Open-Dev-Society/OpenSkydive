@@ -41,14 +41,21 @@ import SwiftUI
   let web = WebWindow()
   let preview = SpeechObservation()
   let cards = DesktopCards()
+  let caramel = CaramelSpeech()
   var speechTask: Task<Void, Never>?
   @Published var speaking = false
   @Published var speechMode =
-    SpeechMode(rawValue: UserDefaults.standard.string(forKey: "speechMode") ?? "") ?? .off
+    SpeechMode(rawValue: UserDefaults.standard.string(forKey: "speechMode") ?? "")
+    ?? (CaramelSpeech.installed ? .voice : .off)
   {
     didSet {
       UserDefaults.standard.set(speechMode.rawValue, forKey: "speechMode")
-      if speechMode == .off { silence() }
+      if speechMode == .off {
+        silence()
+        caramel.unload()
+      } else {
+        prepareReplyVoice()
+      }
     }
   }
   @Published var browserHelp = false
@@ -370,9 +377,7 @@ import SwiftUI
         advanceSpeech()
         return
       }
-      if !listening
-        && (speechMode == .always || (speechMode == .voice && dictated))
-      {
+      if speechMode == .always || (speechMode == .voice && dictated) {
         readReply()
       }
     }

@@ -18,7 +18,12 @@ extension Session {
   func silence() {
     speechTask?.cancel()
     speechTask = nil
+    caramel.stop()
+    voice.resumeAfterReply()
     speaking = false
+  }
+  func prepareReplyVoice() {
+    if speechMode != .off && ReplyVoice.current != .system { _ = try? caramel.prepare() }
   }
   func readReply() {
     if speaking {
@@ -26,19 +31,41 @@ extension Session {
       return
     }
     guard !answer.isEmpty else { return }
-    let text = Self.spokenText(answer)
-    guard !listening else { return }
-    level = 0
+    playReply(Self.spokenText(answer))
+  }
+  func playReply(_ text: String) {
+    guard !speaking else { return }
     speaking = true
     speechTask = Task {
-      do {
-        _ = try await Child().run(
-          URL(fileURLWithPath: "/usr/bin/say"), [], input: text, timeout: 150)
-        try await Task.sleep(for: .milliseconds(300))
-      } catch { if Task.isCancelled { return } }
+      let selected = ReplyVoice.current
+      var useSystem = selected == .system
+      if !useSystem {
+        do {
+          try await caramel.speak(text, voice: selected, begin: beginReplyAudio)
+        } catch is CancellationError {
+          // A new utterance takes precedence over audio that hasn't started.
+        } catch {
+          useSystem = !caramel.startedPlayback
+        }
+      }
+      if !Task.isCancelled && useSystem && beginReplyAudio() {
+        let plainText = text.replacingOccurrences(of: #"<p:[0-9]+>"#, with: "", options: .regularExpression)
+        _ = try? await Child().run(
+          URL(fileURLWithPath: "/usr/bin/say"), [], input: plainText, timeout: 150)
+      }
+      if voice.replyAudioPlaying { try? await Task.sleep(for: .milliseconds(180)) }
       guard !Task.isCancelled else { return }
+      voice.resumeAfterReply()
       speaking = false
       speechTask = nil
     }
+  }
+
+  private func beginReplyAudio() -> Bool {
+    guard !listening || (!transcribing && transcript.isEmpty && voice.pauseForReply()) else {
+      return false
+    }
+    level = 0
+    return true
   }
 }

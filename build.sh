@@ -28,8 +28,8 @@ fi
 # An unchanged build should not replace the binary macOS already approved.
 fingerprint() {
   { printf '%s\n' "$(uname -m)" "${SIGN_IDENTITY:--}" "$output" "$sparkle_key" "$sparkle_feed"
-    if [[ -x "$worker" ]]; then shasum -a 256 "$worker" Speech/*; fi
-    shasum -a 256 build.sh Info.plist package-lock.json Browser.cjs Sources/*.swift Notices/* Scripts/fetch-sparkle.sh Scripts/sign-sparkle.sh
+    if [[ -x "$worker" ]]; then shasum -a 256 "$worker" Speech/CMakeLists.txt Speech/build.sh Speech/whisper-worker.cpp; fi
+    shasum -a 256 build.sh Info.plist package-lock.json Browser.cjs Speech/caramel-worker.py Sources/*.swift Notices/* Scripts/fetch-sparkle.sh Scripts/sign-sparkle.sh
   } | shasum -a 256 | cut -d ' ' -f 1
 }
 stamp="$output/.openskydive-build"
@@ -72,6 +72,7 @@ if [[ "$output" == "build/test-run" ]]; then
 fi
 mkdir -p "$contents/Resources/node_modules"
 cp Browser.cjs "$contents/Resources/"
+cp Speech/caramel-worker.py "$contents/Resources/"
 ditto node_modules/playwright-core "$contents/Resources/node_modules/playwright-core"
 cp Notices/* "$contents/Resources/"
 for bin in agent-desktop agent-desktop-macos-helper; do
