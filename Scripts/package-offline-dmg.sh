@@ -28,7 +28,14 @@ HASHES
 if [[ ! -x build/speech/static/WhisperWorker ]]; then bash Speech/build.sh; fi
 env -u OPEN_SKYDIVE_SPARKLE_PUBLIC_KEY -u OPEN_SKYDIVE_SPARKLE_APPCAST SIGN_IDENTITY=- bash build.sh --release
 work=$(mktemp -d /private/tmp/openskydive-offline.XXXXXXXX)
-trap 'rm -r "$work"' EXIT
+mountpoint="$work/check"
+cleanup() {
+  if mount | grep -F " on $mountpoint (" >/dev/null; then
+    hdiutil detach "$mountpoint" -quiet || return
+  fi
+  rm -r "$work"
+}
+trap cleanup EXIT
 mkdir -p "$work/volume" "$(dirname "$output")"
 app="$work/OpenSkydive.app"
 ditto --noextattr --noqtn build/release-build/OpenSkydive.app "$app"
@@ -74,6 +81,12 @@ xcrun swift Installer/OfflineArtwork.swift "$work/Parachute.png" "$volume/Finder
 uvx --python 3.12 --from dmgbuild==1.6.7 dmgbuild -s Installer/OfflineLayout.py -D "payload=$volume" \
   "OpenSkydive Offline" "$work/OpenSkydive.dmg"
 hdiutil verify "$work/OpenSkydive.dmg"
+mkdir "$mountpoint"
+hdiutil attach -readonly -nobrowse -mountpoint "$mountpoint" "$work/OpenSkydive.dmg" -quiet
+cmp "$volume/Install OpenSkydive.pkg" "$mountpoint/Install OpenSkydive.pkg"
+cmp "$demo" "$mountpoint/Listen to the Demo.wav"
+[[ -s "$mountpoint/.DS_Store" ]]
+hdiutil detach "$mountpoint" -quiet
 mv "$work/OpenSkydive.dmg" "$output"
 (
   cd "$(dirname "$output")"
