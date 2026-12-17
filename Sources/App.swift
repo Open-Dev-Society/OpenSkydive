@@ -288,6 +288,7 @@ import SwiftUI
     } else {
       replyVoices.addItem(.separator())
       _ = add("Play voice sample", #selector(sampleReplyVoice), in: replyVoices)
+      _ = add("Open Voice Studio…", #selector(openVoiceStudio), in: replyVoices)
     }
     let pace = group("Cursor speed", "cursorarrow", in: preferences)
     for option in CursorSpeed.allCases {
@@ -359,6 +360,9 @@ import SwiftUI
   @objc func caramelHelp() {
     NSWorkspace.shared.open(URL(string: "https://github.com/Open-Dev-Society/OpenSkydive#local-caramel-2-voice")!)
   }
+  @objc func openVoiceStudio() {
+    session.caramel.openStudio { [weak self] message in self?.message.show(.error, text: message) }
+  }
   @objc func share() {
     show()
     session.share()
@@ -383,6 +387,7 @@ import SwiftUI
     session.web.close()
     session.mute()
     session.caramel.unload()
+    session.caramel.closeStudio()
   }
   @objc func access() {
     show()

@@ -1,3 +1,4 @@
+import AppKit
 import AVFoundation
 import Darwin
 
@@ -22,15 +23,29 @@ enum ReplyVoice: String, CaseIterable {
 }
 
 @MainActor final class CaramelSpeech {
-  static let root = URL.applicationSupportDirectory.appendingPathComponent("OpenSkydive/Caramel-2")
-  private static var python: URL { root.appendingPathComponent(".venv/bin/python") }
+  private static let support = URL.applicationSupportDirectory.appendingPathComponent("OpenSkydive")
+  private static var runtime: (root: URL, python: URL)? {
+    let bundles = [
+      (Bundle.main.resourceURL?.appendingPathComponent("Caramel-2"), "Python/bin/python3.12"),
+      (support.appendingPathComponent("Caramel-2"), ".venv/bin/python"),
+    ]
+    for (folder, executable) in bundles {
+      guard let folder else { continue }
+      let python = folder.appendingPathComponent(executable)
+      let weights = ["config.json", "tokenizer.json", "model.safetensors", "vocoder.safetensors", "voices.safetensors"]
+      if FileManager.default.isExecutableFile(atPath: python.path),
+        weights.allSatisfy({ FileManager.default.isReadableFile(atPath: folder.appendingPathComponent("weights/" + $0).path) })
+      {
+        return (folder, python)
+      }
+    }
+    return nil
+  }
   private static var script: URL? {
     Bundle.main.url(forResource: "caramel-worker", withExtension: "py")
   }
   static var installed: Bool {
-    guard script != nil, FileManager.default.isExecutableFile(atPath: python.path) else { return false }
-    return ["config.json", "tokenizer.json", "model.safetensors", "vocoder.safetensors", "voices.safetensors"]
-      .allSatisfy { FileManager.default.isReadableFile(atPath: root.appendingPathComponent("weights/" + $0).path) }
+    script != nil && runtime != nil
   }
 
   private struct Worker {
@@ -40,22 +55,24 @@ enum ReplyVoice: String, CaseIterable {
   }
 
   private var worker: Worker?
+  private var studio: Process?
+  private var studioURL: URL?
   private var player: AVAudioPlayerNode?
   private var rendering = false
   private(set) var startedPlayback = false
 
   @discardableResult
   func prepare() throws -> Bool {
-    guard Self.installed, let script = Self.script else { return false }
+    guard let runtime = Self.runtime, let script = Self.script else { return false }
     if worker?.process.isRunning == true { return true }
 
     let process = Process()
     let input = Pipe()
     let output = Pipe()
     _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
-    process.executableURL = Self.python
-    process.arguments = ["-I", "-u", script.path, Self.root.path]
-    process.currentDirectoryURL = Self.root
+    process.executableURL = runtime.python
+    process.arguments = ["-I", "-B", "-u", script.path, runtime.root.path]
+    process.currentDirectoryURL = runtime.root
     process.standardInput = input
     process.standardOutput = output
     process.standardError = FileHandle.nullDevice
@@ -73,6 +90,65 @@ enum ReplyVoice: String, CaseIterable {
   func unload() {
     if let worker, worker.process.isRunning { worker.process.terminate() }
     worker = nil
+  }
+
+  func openStudio(report: @escaping (String) -> Void) {
+    if studio?.isRunning == true {
+      if let studioURL { NSWorkspace.shared.open(studioURL) }
+      return
+    }
+    guard let runtime = Self.runtime,
+      let script = Bundle.main.url(forResource: "voice-studio", withExtension: "py")
+    else { return }
+    let process = Process()
+    let output = Pipe()
+    process.executableURL = runtime.python
+    process.arguments = [
+      "-I", "-B", "-u", script.path, runtime.root.path,
+      Self.support.appendingPathComponent("Voice Studio").path,
+    ]
+    process.standardOutput = output
+    process.standardError = FileHandle.nullDevice
+    do { try process.run() } catch {
+      report("Couldn’t start Voice Studio.")
+      return
+    }
+
+    studio = process
+    studioURL = nil
+    let reader = output.fileHandleForReading
+    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+      var bytes = Data()
+      for _ in 0..<6 {
+        guard let byte = try? reader.read(upToCount: 1), let value = byte.first, value != 10 else { break }
+        bytes.append(value)
+      }
+      let port = UInt16(String(decoding: bytes, as: UTF8.self))
+      DispatchQueue.main.async { [weak self] in
+        guard let self, self.studio === process else { return }
+        guard process.isRunning, let port, port != 0,
+          let url = URL(string: "http://127.0.0.1:\(port)/")
+        else {
+          self.closeStudio()
+          report("Voice Studio couldn’t load Caramel‑2.")
+          return
+        }
+        self.studioURL = url
+        NSWorkspace.shared.open(url)
+      }
+    }
+    Task { [weak self] in
+      try? await Task.sleep(for: .seconds(30))
+      guard let self, self.studio === process, self.studioURL == nil else { return }
+      self.closeStudio()
+      report("Voice Studio took too long to start. Try opening it again.")
+    }
+  }
+
+  func closeStudio() {
+    if let studio, studio.isRunning { studio.terminate() }
+    studio = nil
+    studioURL = nil
   }
 
   // Ask the model to speak short phrases, with a single reading per phrase.

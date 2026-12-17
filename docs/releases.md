@@ -14,6 +14,18 @@ The package includes a welcome screen and installs a single app in Applications 
 
 Preview builds check the Open Dev Society GitHub releases once a day by default. An available update changes the menu bar icon and adds a release link to **Updates**. Installation is manual. Replacing an ad-hoc signed copy can require granting Device Control again. Turn off **Check automatically** in the Updates menu to disable scheduled checks.
 
+## All-in-one offline DMG
+
+The offline image includes the same branded installer, the listening demo, and one app with the Whisper model, both Caramel-2 voices and a relocatable Python runtime. Open **Install OpenSkydive** in the image, then launch OpenSkydive from Applications. Find **Voice Studio** under **Preferences → Spoken replies → Reply voice**. It runs in your browser on loopback and writes WAV files to `~/Library/Application Support/OpenSkydive/Voice Studio`.
+
+To build the offline preview on Apple silicon, install `uv`, obtain the models using `Scripts/install-whisper.sh` and `Scripts/setup-caramel.sh`, and pass the Caramel source checkout and a WAV demo to the packager. The script verifies the model files against pinned SHA-256 hashes. It produces an unnotarized DMG and its SHA-256 file.
+
+```sh
+bash Scripts/package-offline-dmg.sh /path/to/caramel-2 /path/to/demo.wav
+```
+
+The offline package includes the speech models. Any hosted AI provider you choose still uses its own sign-in and network connection.
+
 ## Signed releases and automatic installation
 
 Use a **Developer ID Application** certificate for the app. A signed package also needs a **Developer ID Installer** certificate and a notarytool Keychain profile. Keep the application identifier and signing team consistent across releases. [Apple’s packaging guide](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution)

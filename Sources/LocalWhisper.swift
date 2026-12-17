@@ -98,8 +98,9 @@ final class LocalWhisper {
     var finalSamples: [Float]?
   }
   static var model: URL {
-    URL.applicationSupportDirectory.appendingPathComponent(
-      "OpenSkydive/Models/ggml-large-v3-turbo-q5_0.bin")
+    let name = "ggml-large-v3-turbo-q5_0"
+    return Bundle.main.url(forResource: name, withExtension: "bin", subdirectory: "Models")
+      ?? URL.applicationSupportDirectory.appendingPathComponent("OpenSkydive/Models/\(name).bin")
   }
   static var executable: URL? {
     Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent("WhisperWorker")

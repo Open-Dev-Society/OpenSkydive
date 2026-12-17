@@ -8,7 +8,8 @@ The repository contains source code and lockfiles. The build obtains these depen
 | `playwright-core` 1.66.0 | [Microsoft Playwright](https://github.com/microsoft/playwright) · [Apache 2.0](https://github.com/microsoft/playwright/blob/main/LICENSE) | The build copies the package, including its license and notices, into the main app for connected Vivaldi sessions. |
 | Optional [whisper.cpp v1.9.6](https://github.com/ggml-org/whisper.cpp/tree/v1.9.6) | [MIT](https://github.com/ggml-org/whisper.cpp/blob/v1.9.6/LICENSE) | Compiled into the local worker. The build copies the license into the app. |
 | [Whisper large-v3-turbo quantization](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-large-v3-turbo-q5_0.bin) | [OpenAI Whisper](https://github.com/openai/whisper/blob/main/LICENSE) | User-installed model, stored separately from the application. |
-| [Caramel-2](https://github.com/naklecha/caramel-2) | [Apache 2.0](https://github.com/naklecha/caramel-2/blob/main/LICENSE) | Optional local voice runtime and model, installed separately from the application. |
+| [Caramel-2](https://github.com/naklecha/caramel-2) | [Apache 2.0](https://github.com/naklecha/caramel-2/blob/main/LICENSE) | Installed separately or included with the offline preview. |
+| [Python Build Standalone](https://github.com/astral-sh/python-build-standalone) | [Distribution and component licenses](https://gregoryszorc.com/docs/python-build-standalone/main/running.html#licensing) | The offline preview carries a relocatable CPython runtime and the Caramel runtime wheels with their notices. |
 
 See the [lockfile](package-lock.json) for pinned versions and integrity hashes.
 

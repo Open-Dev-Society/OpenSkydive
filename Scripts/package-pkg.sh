@@ -47,8 +47,21 @@ pkgbuild --root "$work/root" --component-plist "$work/component.plist" \
   --install-location /Applications "$work/OpenSkydiveComponent.pkg"
 
 cp Installer/Conclusion.rtf "$work/resources/"
+edition=standard
+if [[ -f "$app/Contents/Resources/Caramel-2/weights/model.safetensors" ]]; then
+  edition=offline
+  python3 - "$work/resources/Conclusion.rtf" <<'CONCLUSION'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+text = path.read_text().rstrip()
+studio = r"Open Preferences > Spoken replies > Reply voice to choose a Caramel voice or open Voice Studio.\par"
+path.write_text(text[:-1] + studio + "\n}\n")
+CONCLUSION
+fi
 sips -s format png -Z 235 site/public/compare/cursor-parachute.svg --out "$work/illustration.png" >/dev/null
-python3 - "$work" "$variant" <<'PY'
+python3 - "$work" "$variant" "$edition" <<'PY'
 from pathlib import Path
 import sys
 
@@ -67,6 +80,8 @@ details = (
     r"\sa150 OpenSkydive installs in Applications and runs in the menu bar."
     r" Quit any running copy before continuing. Apple silicon and macOS 26 or later are required.\par "
 )
+if sys.argv[3] == "offline":
+    details += r"Whisper transcription, Caramel-2 voices and Voice Studio are included and can run offline.\par "
 (root / "resources" / "Welcome.rtf").write_text(header + title + description + picture + details + note + "}")
 PY
 
