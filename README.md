@@ -51,6 +51,10 @@ OpenSkydive can open the browser and point to a uniquely labeled button locally.
 
 **Control–Option–V** starts or stops voice. You can also hover over the notch or press **Control–Space** and choose **Click to speak**. With the notch collapsed, a floating waveform stays in the display area, including in full screen. It says **Listening** once audio starts arriving. Speech is transcribed on the Mac. Your selected AI may receive the resulting text.
 
+Navigation uses the active app. Say **Go to home** while browsing X in Vivaldi to stay in the same tab, or say **Launch the Home app** to open Apple Home. It tries a visible matching control before planning with your selected AI. Claude profiles with an empty model field use Sonnet 5.5. If Claude reaches its usage limit, supported Macs can answer or plan from readable controls using Apple Intelligence.
+
+Open **Conversation → Conversation History** to search, resume, or delete past conversations. History is stored on this Mac and can be turned off in that window. OpenSkydive sends recent context only to the conversation’s selected AI when it needs model help. References such as **last time** can bring in a short excerpt from an earlier chat on the same profile. Setup for personal preferences and voice corrections remains under **Personal AI → Memory**.
+
 Click the waveform to stop listening. Accepted tasks continue. The floating bar’s square stop button cancels the task and queued requests while keeping the mic on. You can also say **Cancel task**. **Esc twice** stops both the microphone and pending work.
 
 The pointer follows your mouse while you speak and moves to controls when a task runs. Hover to see the current phrase or task. Progress and answers appear on the desktop. Try **Explain this page**, then **What does number two do?**

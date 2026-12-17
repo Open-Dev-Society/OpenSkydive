@@ -24,6 +24,9 @@ import SwiftUI
     var autoSave: Bool?
     var sharePreferences = false
     var shareApps = false
+    var conversations: [SavedConversation]?
+    var activeConversation: UUID?
+    var saveConversations: Bool?
   }
   @Published private(set) var state = State()
   @Published var issue = ""

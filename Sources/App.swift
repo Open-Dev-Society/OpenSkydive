@@ -8,6 +8,7 @@ import SwiftUI
   var panel: NotchPanel!
   let feedback = Feedback()
   var prefs: NSWindow?
+  var historyWindow: NSWindow?
   var item: NSStatusItem!
   var hotKey: EventHotKeyRef?
   var typingKey: EventHotKeyRef?
@@ -226,6 +227,7 @@ import SwiftUI
     menu.addItem(.separator())
     let conversation = group("Conversation", "bubble.left.and.bubble.right", in: menu)
     _ = add("New conversation", #selector(clear), in: conversation)
+    _ = add("Conversation History…", #selector(showHistory), in: conversation)
     if !session.answer.isEmpty {
       _ = add("Show last answer", #selector(showLast), in: conversation)
       _ = add("Read aloud", #selector(speakLast), in: conversation)
@@ -434,13 +436,34 @@ import SwiftUI
   }
   @objc func toggleReview() { session.strictReview.toggle() }
   @objc func clear() {
-    session.draft = ""
-    session.lastWebsite = nil
-    session.preferredBrowser = nil
-    session.lastRequest = ""
-    session.stop()
-    session.history = []
+    session.newConversation()
     show()
+  }
+  @objc func showHistory() {
+    hide()
+    if historyWindow == nil {
+      let win = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 760, height: 535),
+        styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+      win.title = "OpenSkydive Conversations"
+      win.isReleasedWhenClosed = false
+      win.contentMinSize = NSSize(width: 570, height: 350)
+      win.contentView = NSHostingView(rootView: ConversationHistoryView(
+        memory: session.memory,
+        resume: { [weak self] conversation in
+          guard let self, self.session.resumeConversation(conversation) else { return false }
+          self.historyWindow?.close()
+          self.panel.openInput()
+          return true
+        },
+        deleted: { [weak self] id in
+          if let self, self.session.conversationID == id { self.session.newConversation() }
+        }))
+      win.center()
+      historyWindow = win
+    }
+    NSApp.activate(ignoringOtherApps: true)
+    historyWindow?.makeKeyAndOrderFront(nil)
   }
   @objc func settings() {
     hide()

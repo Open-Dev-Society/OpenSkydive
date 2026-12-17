@@ -27,6 +27,7 @@ enum Intent {
     "calc": "Calculator", "settings": "System Settings", "systempreferences": "System Settings",
     "vscode": "Visual Studio Code", "vscodeeditor": "Visual Studio Code",
     "chatgpt": "ChatGPT", "whatsapp": "WhatsApp", "applemusic": "Music", "applenotes": "Notes",
+    "applehome": "Home",
     "applemail": "Mail", "keynote": "Keynote Creator Studio", "pages": "Pages Creator Studio",
     "numbers": "Numbers Creator Studio",
   ]
@@ -92,8 +93,9 @@ enum Intent {
     return ["browser", "web browser", "default browser", "default web browser", "internet browser"]
       .contains(name.lowercased())
   }
-  static func appCommand(_ query: String) -> String? {
+  static func appCommand(_ query: String, active: String? = nil) -> String? {
     let text = clean(query)
+    if active != nil, ForegroundIntent.label(text) != nil { return nil }
     let name = strip(text, opening)
     if asksForDefaultBrowser(text) {
       return Desktop.defaultBrowser?.deletingPathExtension().lastPathComponent
@@ -240,7 +242,7 @@ enum Intent {
       return target
     }
     if let parts = group(text, #"^(.+?)(?:,? (?:and then|and|then|to) |, )(.+)$"#) {
-      if let app = appCommand(parts[0]) {
+      if let app = appCommand(parts[0], active: active) {
         if let b = browser(app), case .web(let url, _) = resolve(parts[1], using: b) {
           return .web(url, b)
         }
@@ -276,7 +278,7 @@ enum Intent {
       return .web(url, preferred)
     }
     let name = strip(text, opening)
-    if !explicitBrowser, let app = appCommand(text) { return .app(app) }
+    if !explicitBrowser, let app = appCommand(text, active: active) { return .app(app) }
     if name != text {
       let folder = key(strip(name, #" folder$"#))
       let folders = [

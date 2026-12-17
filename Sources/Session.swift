@@ -4,7 +4,14 @@ import SwiftUI
 @MainActor final class Session: ObservableObject {
   let models = Profiles()
   let memory: PersonalMemory
-  init(memory: PersonalMemory? = nil) { self.memory = memory ?? PersonalMemory() }
+  init(memory: PersonalMemory? = nil) {
+    self.memory = memory ?? PersonalMemory()
+    if let conversation = self.memory.currentConversation(profile: models.current.id) {
+      conversationID = conversation.id
+      history = conversation.context
+      previous = models.current
+    }
+  }
   @Published var typing = false
   @Published var draft = ""
   var showInput: () -> Void = {}
@@ -148,6 +155,7 @@ import SwiftUI
   @Published var accessNeeded = false { didSet { stage() } }
   @Published var permissions = AccessState.live
   var history: [String] = []
+  var conversationID = UUID()
   var previous: Profile?
   var inFlight: [String] = []
   var hide: () -> Void = {}
@@ -290,6 +298,7 @@ import SwiftUI
     if previous != profile {
       if previous != nil { cards.clear() }
       history.removeAll()
+      conversationID = UUID()
       previous = profile
     } else if !inFlight.isEmpty {
       history = Array(
@@ -301,6 +310,8 @@ import SwiftUI
       preferredBrowser = nil
       lastWebsite = nil
       history.removeAll()
+      conversationID = UUID()
+      memory.selectConversation(nil)
       cancelActions()
       answer = "Conversation cleared."
       return
@@ -328,6 +339,14 @@ import SwiftUI
           result = try await useMemory(personal)
         } else if let snapshot {
           result = try await describe(snapshot, query: query, profile: profile)
+        } else if ForegroundIntent.isFollowUp(query) {
+          result = try await conversationReply(query, profile: profile)
+        } else if Planner.isStandaloneQuestion(query)
+          && ForegroundIntent.label(query) == nil
+          && QuickCommand.target(query) == nil
+          && query.range(of: #"(?i)^(?:write|show)\b"#, options: .regularExpression) == nil
+        {
+          result = try await conversationReply(query, profile: profile)
         } else {
           result = try await run(query, profile: profile)
         }
@@ -338,12 +357,15 @@ import SwiftUI
         {
           memory.recordLaunch(active.localizedName ?? app)
         }
-        if remember {
+        if remember, ConversationTurn.canSave(query, answer: result) {
           let app = NSWorkspace.shared.frontmostApplication?.localizedName ?? "Mac"
           history += [
             "User: " + String(query.prefix(500)),
             "Assistant (" + app + "): " + String(result.prefix(600)),
           ]
+          memory.saveTurn(
+            ConversationTurn(request: query, answer: result, app: app), id: conversationID,
+            profile: profile.id)
         }
         history = Array(history.suffix(12))
         answer = result
@@ -401,6 +423,41 @@ import SwiftUI
       Intent.browser($0)
     }
     refreshPermissions()
+    if !strictReview, !web.active, let front = NSWorkspace.shared.frontmostApplication {
+      if front.bundleIdentifier == "com.apple.finder", ForegroundIntent.label(query) == "home" {
+        guard NSWorkspace.shared.open(FileManager.default.homeDirectoryForCurrentUser) else {
+          throw Problem("I couldn’t open your home folder in Finder.")
+        }
+        return "Opened your home folder in Finder."
+      }
+      if let activeBrowser, let key = ForegroundIntent.browserHistoryKey(query, browser: activeBrowser) {
+        guard permissions.ready else { throw Problem(Native.access) }
+        try Native.press(key, pid: front.processIdentifier)
+        return key == "cmd+[" ? "Went back in \(activeBrowser)." : "Went forward in \(activeBrowser)."
+      }
+      if activeBrowser == "Vivaldi", permissions.ready, ForegroundIntent.label(query) == "home",
+        let window = Native.window(front.processIdentifier),
+        let page = await BrowserTabs.read(window).url,
+        let destination = ForegroundIntent.home(on: page, for: query)
+      {
+        try Native.verify(front.processIdentifier)
+        guard Native.window(front.processIdentifier) == window else {
+          throw Problem("The active tab changed before I could open Home.")
+        }
+        if page.host == destination.host, page.path == destination.path { return "Already on X Home." }
+        if try await Native.openInVivaldiTab(destination, app: front) {
+          for _ in 0..<8 {
+            try await Task.sleep(for: .milliseconds(120))
+            try Native.verify(front.processIdentifier)
+            guard Native.window(front.processIdentifier) == window else { break }
+            if let current = await BrowserTabs.read(window).url,
+              current.host == destination.host, current.path == destination.path
+            { return "Opened X Home in this tab." }
+          }
+          return "Requested X Home in this tab. I couldn’t verify that it loaded."
+        }
+      }
+    }
     if activeBrowser == "Vivaldi", !web.active, !strictReview,
       let name = Intent.requestedTab(query)
     {
@@ -547,6 +604,7 @@ import SwiftUI
     let plain = Intent.strip(
       Intent.clean(query).lowercased(), #"\s+in (?:the )?connected (?:window|vivaldi)$"#)
     let targetQuery = Intent.strip(query, #"\s+in (?:the )?connected (?:window|vivaldi)[.!?]?$"#)
+    let stayHere = ForegroundIntent.label(targetQuery) != nil
     let feed = FeedAction.parse(targetQuery)
     let relation = feed == nil ? RowRequest(targetQuery) : nil
     let requestedLike = feed?.likeTarget ?? LikeTarget.finalAction(in: targetQuery)
@@ -791,10 +849,18 @@ import SwiftUI
           throw Problem("I couldn’t identify a unique control. Check the field or button name.")
         }
         status = "Planning in " + app
-        let context =
+        var context =
           managed
           ? "Isolated connected browser" + memory.context(local: profile.provider == .device)
           : planningContext(query, profile: profile, items: controls)
+        if stayHere {
+          context += "\nThe request refers to a section within this app. Stay in the current window. If the section is unclear, answer with one clarifying question."
+        }
+        if !managed, app == "Vivaldi", let observedWindow,
+          let host = await BrowserTabs.read(observedWindow).url?.host
+        {
+          context += "\nActive browser site: " + String(host.prefix(180))
+        }
         // Only a pending first decision can be superseded by a fresh
         // destination. Never interrupt an action already being delivered.
         if actions.isEmpty && query == lastRequest && !localOnly && afterSearch == nil {
@@ -803,7 +869,8 @@ import SwiftUI
         defer { if !Task.isCancelled { awaitingFirstPlan = false } }
         step = try await Planner.next(
           query: query,
-          history: history + (afterSearch.map { [$0.result] } ?? []) + actions
+          history: memory.earlierContext(for: query, profile: profile.id, excluding: conversationID)
+            + history + (afterSearch.map { [$0.result] } ?? []) + actions
             + (redirected
               ? [
                 "The proposed key was invalid. Use a numbered visible control or answer with what is missing. No keys were sent."
@@ -848,7 +915,7 @@ import SwiftUI
       }
       if !trusted && step.kind != .launch && step.kind != .point { throw Problem(Native.access) }
       if step.kind == .launch {
-        if scopedPID != nil {
+        if scopedPID != nil || stayHere {
           throw Problem(
             "I couldn’t complete the action inside " + app
               + ". I stopped before opening another app.")

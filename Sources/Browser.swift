@@ -101,7 +101,7 @@ final class BrowserPipe: @unchecked Sendable {
         pageURL: row["pageURL"].flatMap { URL(string: $0) }, enabled: row["enabled"] != "false",
         section: row["section"] ?? "",
         row: row["row"].map { InterfaceRow(id: $0, title: row["rowTitle"] ?? "") },
-        focused: row["focused"] == "true")
+        focused: row["focused"] == "true", inBrowserPage: true)
     }
     return (result["host"] as? String ?? "", controls)
   }

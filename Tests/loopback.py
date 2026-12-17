@@ -21,6 +21,11 @@ class Completions(BaseHTTPRequestHandler):
             <tr><td>Taare</td><td><button onclick="this.textContent='Pause'">Play</button></td></tr>
             <tr><td>Second</td><td><button onclick="this.textContent='Wrong row'">Play</button></td></tr>
             </table></main>"""
+        if self.path == "/v1/notifications":
+            page = b"""<!doctype html><title>Notifications</title>
+            <nav><a href="/v1/home">Home</a></nav><main><h1>Notifications</h1></main>"""
+        if self.path == "/v1/home":
+            page = b"""<!doctype html><title>Home</title><main><button>Timeline ready</button></main>"""
         if self.path == "/v1/likes":
             page = b"""<!doctype html><title>Local likes</title>
             <button onclick="this.textContent='Explored'">Explore</button>

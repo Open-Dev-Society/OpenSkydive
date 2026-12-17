@@ -144,6 +144,13 @@ import SwiftUI
       updated.first(where: { $0.name == "pause" })?.row?.title == "Taare"
     else { throw Problem("Wrong row: " + playback) }
     print("Verified playback on the first result with three competing Play controls")
+    _ = try await pipe.call(["op": "open", "url": endpoint + "/notifications", "current": true])
+    let navigation = try await test.run("Go to home in connected window", profile: profile)
+    let home = try await test.web.snapshot().1
+    guard navigation.contains("Home"), home.contains(where: { $0.name == "timeline ready" }) else {
+      throw Problem("Contextual Home did not navigate within the Vivaldi fixture.")
+    }
+    print("Verified contextual Home navigation in Vivaldi without opening an app")
   }
 
   static func testInterfaceMap() throws {
@@ -373,6 +380,21 @@ import SwiftUI
     precondition((try? saved.save(name: "my password", value: "example")) == nil)
     for name in ["Notes", "Calculator", "Notes", "Calculator"] { saved.recordLaunch(name) }
     precondition(saved.nextApp(after: "Notes") == "Calculator")
+    let thread = UUID(), profile = fresh.models.current.id
+    saved.saveTurn(
+      ConversationTurn(request: "Explain a forest", answer: "A forest has many trees.", app: "Mac"),
+      id: thread, profile: profile)
+    let reloaded = PersonalMemory(directory: dir)
+    let afterRestart = Session(memory: reloaded)
+    guard reloaded.currentConversation(profile: profile)?.id == thread,
+      afterRestart.history.contains("User: Explain a forest"),
+      reloaded.earlierContext(for: "What did we do last time?", profile: profile, excluding: UUID())
+        .contains("User: Explain a forest"),
+      reloaded.earlierContext(for: "What did we do last time?", profile: UUID(), excluding: UUID()).isEmpty,
+      !ConversationTurn.canSave("My password is example", answer: "Understood.")
+    else { throw Problem("Private conversation history failed to restore correctly.") }
+    reloaded.deleteConversation(thread)
+    precondition(PersonalMemory(directory: dir).conversations.isEmpty)
     saved.clear()
     precondition(PersonalMemory(directory: dir).state.pairs.isEmpty)
   }
@@ -396,6 +418,16 @@ import SwiftUI
       appMenu.item(withTitle: "Updates")?.submenu?.item(withTitle: "Check for Updates…") != nil
     else { throw Problem("Missing quick actions or update check.") }
     try await checkPersonalMemory()
+    precondition(Intent.resolve("go to home", active: "Vivaldi") == nil)
+    precondition(Intent.appCommand("open Home app", active: "Vivaldi") == "Home")
+    let xHome = ForegroundIntent.home(
+      on: URL(string: "https://x.com/notifications")!, for: "go to home")
+    precondition(xHome?.absoluteString == "https://x.com/home")
+    precondition(ForegroundIntent.home(on: URL(string: "https://x.com.example.org")!, for: "go home") == nil)
+    do {
+      _ = try Profile.parseOutput(Data("You've hit your 5-hour limit.".utf8), from: .claude)
+      throw Problem("Claude usage limit wasn’t detected.")
+    } catch Profile.ClaudeError.quota {}
     try checkDesktopReplies()
     try await checkInteractionModel()
     try testInterfaceMap()

@@ -117,8 +117,10 @@ enum QuickCommand {
   // Only after app, web and folder routing. Use a unique, visible
   // navigation control. A text mention or an ambiguous label needs context.
   static func navigationMatch(_ query: String, in controls: [Control], app: String) -> Step? {
+    if target(query)?.kind == .point { return nil }
+    let contextual = ForegroundIntent.label(query)
     guard
-      let name = Intent.group(
+      let name = contextual ?? Intent.group(
         Intent.clean(query),
         #"^(?:open(?: up)?|go to|take me to|select|choose|switch to) (?:the )?(.+?)(?: button| link)?$"#
       )?.first?.lowercased(), name != "all", name.count <= 90,
@@ -127,6 +129,7 @@ enum QuickCommand {
     let matches = controls.indices.filter { index in
       let item = controls[index]
       return item.visible == true && item.enabled && item.name == name
+        && (contextual == nil || Intent.browser(app) == nil || item.inBrowserPage)
         && ["button", "link", "menuitem", "tab"].contains(item.role)
     }
     guard matches.count == 1, let index = matches.first else { return nil }
@@ -200,7 +203,9 @@ extension Session {
       guard expected == NSWorkspace.shared.frontmostApplication?.processIdentifier else {
         throw Problem("The foreground app changed. Stopped before the next action.")
       }
-      if index == 0, let name = Step.quick(part)?.value {
+      if index == 0, let name = Intent.appCommand(
+        part, active: NSWorkspace.shared.frontmostApplication?.localizedName)
+      {
         status = "Opening " + name
         expected = try await Desktop.launch(name)
         if let browser = Intent.browser(name) { preferredBrowser = browser }

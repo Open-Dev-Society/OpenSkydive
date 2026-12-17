@@ -138,7 +138,8 @@ struct SpokenStep {
 
   init(_ command: String, startsTurn: Bool) {
     self.command = command
-    guard startsTurn, Intent.navigation(command).tab == .automatic,
+    guard startsTurn, ForegroundIntent.label(command) == nil,
+      Intent.navigation(command).tab == .automatic,
       Intent.strip(Intent.clean(command), Intent.opening) != Intent.clean(command),
       Intent.group(command, #"^(?:and|then|next)\b"#) == nil
     else {

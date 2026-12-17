@@ -101,7 +101,8 @@ struct Profile: Identifiable, Codable, Equatable {
     let format = String(decoding: schema, as: UTF8.self)
     var text =
       prompt + "\nReply with exactly one JSON object matching this schema. No markdown.\n" + format
-    let model = model.trimmingCharacters(in: .whitespacesAndNewlines)
+    let selectedModel = model.trimmingCharacters(in: .whitespacesAndNewlines)
+    let model = selectedModel.isEmpty && provider == .claude ? "claude-sonnet-5-5" : selectedModel
     guard !model.hasPrefix("-") else { throw Problem("Invalid model name.") }
     if provider.network {
       guard !model.isEmpty else { throw Problem("Choose a model under Personal AI → \(title).") }
@@ -194,15 +195,22 @@ struct Profile: Identifiable, Codable, Equatable {
     return String(decoding: try JSONSerialization.data(withJSONObject: message), as: UTF8.self)
       + "\n"
   }
+  enum ClaudeError: LocalizedError {
+    case quota
+    var errorDescription: String? { "Claude has reached its usage limit. Try again later or switch models in Personal AI." }
+  }
+
   static func parseOutput(_ data: Data, from provider: Provider) throws -> Step {
     if provider == .claude {
       for line in data.split(separator: 10).reversed() {
         if let event = try? JSONSerialization.jsonObject(with: Data(line)) as? Object,
           event["type"] as? String == "result", let result = event["result"] as? String
         {
+          if event["is_error"] as? Bool == true { try checkClaudeLimit(result) }
           return try decode(Data(result.utf8))
         }
       }
+      try checkClaudeLimit(String(decoding: data, as: UTF8.self))
     }
     if provider == .agy {
       for line in data.split(separator: 10).reversed() {
@@ -227,6 +235,14 @@ struct Profile: Identifiable, Codable, Equatable {
       throw Problem("No OpenCode reply. Check the provider/model and your sign-in.")
     }
     return try Self.decode(data)
+  }
+
+  private static func checkClaudeLimit(_ text: String) throws {
+    if text.range(of: #"(?i)^\s*(?:error:\s*)?(?:you(?:'ve| have) hit your .*limit|usage limit reached|rate limit exceeded)"#,
+      options: .regularExpression) != nil
+    {
+      throw ClaudeError.quota
+    }
   }
 
   static func decode(_ bytes: Data) throws -> Step {

@@ -36,6 +36,7 @@ extension Intent {
 struct BrowserTabs {
   var tabs = [AXUIElement]()
   var page: AXUIElement?
+  var url: URL? { page.flatMap { Native.attr($0, kAXURLAttribute) as URL? } }
 
   // The Vivaldi UI is itself a web area. Stop at the embedded page boundary
   // so neither page buttons nor a fake tab strip can become browser targets.
@@ -84,7 +85,7 @@ struct BrowserTabs {
   }
 
   func isAt(_ host: String) -> Bool {
-    guard let page, let url: URL = Native.attr(page, kAXURLAttribute) else { return false }
+    guard let url else { return false }
     return url.scheme == "https" && url.host?.lowercased() == host
   }
 
