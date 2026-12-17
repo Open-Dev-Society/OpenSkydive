@@ -46,7 +46,8 @@ struct LiveSpeech {
       "i prefer", "i use", "my browser is", "my preference is", "remember", "remember that",
       "forget", "and", "then", "and then", "please", "hey", "um", "uh",
       "okay", "ok", "can you",
-      "could you", "i want", "i need", "open up", "switch to", "search for", "stop listening to",
+      "could you", "you", "i", "it", "me", "ok you", "thank", "i want", "i need",
+      "open up", "switch to", "search for", "stop listening to",
       "show me", "take me", "please open", "please click", "go to", "go ahead", "let me",
     ].contains(text) {
       return false
@@ -136,9 +137,11 @@ struct SpokenStep {
   let command: String
   let startsTurn: Bool
   let independent: Bool
+  let destination: TaskDestination?
 
-  init(_ command: String, startsTurn: Bool) {
+  init(_ command: String, startsTurn: Bool, destination: TaskDestination? = nil) {
     self.command = command
+    self.destination = destination
     self.startsTurn = startsTurn && Intent.group(command, #"^(?:and|then|next)\b"#) == nil
     guard self.startsTurn, ForegroundIntent.label(command) == nil,
       Intent.navigation(command).tab == .automatic,
@@ -180,7 +183,10 @@ extension Session {
       acceptSpeech(command, startsTurn: index == 0 && !continuingSpeech)
       continuingSpeech = true
     }
-    if final && transcript.isEmpty { continuingSpeech = false }
+    if final && transcript.isEmpty {
+      continuingSpeech = false
+      utteranceDestination = nil
+    }
     guard listening, final || before != transcript else { return }
     settleSpeech?.cancel()
     guard LiveSpeech.complete(transcript) else { return }
@@ -215,6 +221,7 @@ extension Session {
       self.transcript = ""
       self.acceptSpeech(command, startsTurn: !self.continuingSpeech)
       self.continuingSpeech = false
+      self.utteranceDestination = nil
     }
   }
 
@@ -232,12 +239,14 @@ extension Session {
     }
     // Never replace an in-flight click, or let two tasks operate the desktop at once.
     let correction = Intent.strip(command, #"^(?:actually|instead|no[, ]+instead)[, ]+"#)
-    let step = SpokenStep(correction, startsTurn: startsTurn)
+    let target = startsTurn ? utteranceDestination ?? TaskDestination.capture() : nil
+    let step = SpokenStep(correction, startsTurn: startsTurn, destination: target)
     if correction != command && step.independent {
       if awaitingFirstPlan && speechQueue.isEmpty && review.isEmpty { interrupt() }
       speechQueue.append(step)
     } else {
-      speechQueue.append(correction == command ? step : SpokenStep(command, startsTurn: startsTurn))
+      speechQueue.append(correction == command ? step
+        : SpokenStep(command, startsTurn: startsTurn, destination: target))
     }
     advanceSpeech()
   }
@@ -245,7 +254,8 @@ extension Session {
   func advanceSpeech() {
     guard work == nil, !busy, !speechQueue.isEmpty else { return }
     let command = speechQueue.removeFirst()
-    submit(command.command, dictated: true)
+    submit(command.command, dictated: true,
+      target: command.startsTurn ? command.destination : destination)
   }
 
   func discardPendingActions() {
@@ -253,6 +263,7 @@ extension Session {
     settleSpeech?.cancel()
     if listening && !liveSpeech.pending.isEmpty { voice.startSegment() }
     liveSpeech = LiveSpeech()
+    utteranceDestination = nil
     continuingSpeech = false
     transcript = ""
   }

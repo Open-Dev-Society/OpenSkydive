@@ -1,6 +1,12 @@
 import AppKit
 
 extension Intent {
+  static func onlyTabToKeep(_ raw: String) -> String? {
+    let query = clean(raw)
+    return group(query, #"^(?:keep|leave) (?:the |my )?(.+?) tab (?:open )?(?:and |then )?close (?:all )?(?:the )?other tabs$"#)?.first
+      ?? group(query, #"^close (?:all )?(?:the )?tabs (?:except|apart from) (?:the |my )?(.+?)(?: tab)?$"#)?.first
+  }
+
   // An explicit tab name is a reference to existing browser chrome. Keep it
   // separate from "new tab", "this tab", page text and search terms.
   static func requestedTab(_ raw: String) -> String? {
@@ -129,11 +135,24 @@ struct BrowserTabs {
     title: String
   ) async throws {
     try Native.verify(pid)
+    if selected(node) { return }
+    try click(node, pid: pid, window: window, title: title, menu: false)
+    for delay in [16, 24, 40, 60, 90, 140, 200] {
+      try await Task.sleep(for: .milliseconds(delay))
+      if selected(node) { return }
+    }
+    throw Problem("Vivaldi didn’t select that tab. I stopped before the next step.")
+  }
+
+  @MainActor static func click(
+    _ node: AXUIElement, pid: pid_t, window: AXUIElement, title: String, menu: Bool
+  ) throws {
+    try Native.verify(pid)
     guard Native.window(pid) == window, Native.currentName(node) == title,
+      (Native.attr(node, kAXSubroleAttribute) as String?) == "AXTabButton",
       (Native.attr(node, kAXEnabledAttribute) as Bool?) != false,
       let center = Native.center(node), Native.frame(window)?.contains(center) == true
-    else { throw Problem("That tab moved or closed before I could select it.") }
-    if selected(node) { return }
+    else { throw Problem("That tab moved or closed.") }
     // AXPress can set the focus ring without activating the tab. Deliver one
     // real click, only over the verified title or its noninteractive child.
     var hit: AXUIElement?
@@ -150,15 +169,12 @@ struct BrowserTabs {
     // Vivaldi ignores mouse events posted directly to its PID in the tab
     // strip. Post the complete pair together, after a final foreground check.
     guard
-      let move = CGEvent(
-        mouseEventSource: nil, mouseType: .mouseMoved,
-        mouseCursorPosition: center, mouseButton: .left),
       let down = CGEvent(
-        mouseEventSource: nil, mouseType: .leftMouseDown,
-        mouseCursorPosition: center, mouseButton: .left),
+        mouseEventSource: nil, mouseType: menu ? .rightMouseDown : .leftMouseDown,
+        mouseCursorPosition: center, mouseButton: menu ? .right : .left),
       let up = CGEvent(
-        mouseEventSource: nil, mouseType: .leftMouseUp,
-        mouseCursorPosition: center, mouseButton: .left)
+        mouseEventSource: nil, mouseType: menu ? .rightMouseUp : .leftMouseUp,
+        mouseCursorPosition: center, mouseButton: menu ? .right : .left)
     else { throw Problem("Pointer input unavailable.") }
     down.setIntegerValueField(.mouseEventClickState, value: 1)
     up.setIntegerValueField(.mouseEventClickState, value: 1)
@@ -166,16 +182,8 @@ struct BrowserTabs {
     guard Native.window(pid) == window, Native.center(node) == center,
       Native.currentName(node) == title
     else { throw Problem("The tab changed before the click.") }
-    move.post(tap: .cghidEventTap)
     down.post(tap: .cghidEventTap)
     up.post(tap: .cghidEventTap)
-    for delay in [16, 24, 40, 60, 90, 140, 200] {
-      try await Task.sleep(for: .milliseconds(delay))
-      try Native.verify(pid)
-      guard Native.window(pid) == window else { throw Problem("The browser window changed.") }
-      if selected(node) { return }
-    }
-    throw Problem("Vivaldi didn’t select that tab. I stopped before the next step.")
   }
 }
 

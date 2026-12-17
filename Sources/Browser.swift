@@ -1,5 +1,11 @@
 import AppKit
 
+extension Intent {
+  static func referencesConnectedWindow(_ query: String) -> Bool {
+    group(query, #"\bin (?:the )?connected (?:window|vivaldi)\b"#) != nil
+  }
+}
+
 /// Owns only the Vivaldi process launched by Browser.cjs with a temporary profile.
 final class BrowserPipe: @unchecked Sendable {
   private let process = Process()
@@ -63,6 +69,7 @@ final class BrowserPipe: @unchecked Sendable {
 @MainActor final class WebWindow {
   var pipe: BrowserPipe?
   var pid: pid_t?
+  private var pinnedRun: String?
   var connected: Bool { pipe?.running == true }
   var active: Bool {
     connected && pid != nil && pid == NSWorkspace.shared.frontmostApplication?.processIdentifier
@@ -71,6 +78,19 @@ final class BrowserPipe: @unchecked Sendable {
     pipe?.close()
     pipe = nil
     pid = nil
+    pinnedRun = nil
+  }
+  func pinRun() async throws -> String? {
+    guard let pipe else { return nil }
+    let id = UUID().uuidString
+    _ = try await pipe.call(["op": "pin", "id": id])
+    pinnedRun = id
+    return id
+  }
+  func unpinRun(_ id: String) async {
+    guard pinnedRun == id else { return }
+    pinnedRun = nil
+    _ = try? await pipe?.call(["op": "unpin", "id": id])
   }
   func open(_ url: URL, current: Bool = false) async throws {
     if !connected {
@@ -88,7 +108,7 @@ final class BrowserPipe: @unchecked Sendable {
       ).filter { !before.contains($0.processIdentifier) }
       if new.count == 1 { pid = new[0].processIdentifier }
     }
-    if let pid { NSRunningApplication(processIdentifier: pid)?.activate() }
+    if pinnedRun == nil, let pid { NSRunningApplication(processIdentifier: pid)?.activate() }
   }
   func snapshot(posts: Bool = false) async throws -> (String, [Control]) {
     guard let pipe else { throw Problem("No connected browser.") }

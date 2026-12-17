@@ -81,7 +81,7 @@ extension Control {
 
 extension Session {
   func postTask(_ plan: PostTask) async throws -> String {
-    let managed = web.connected && (web.active || plan.connected)
+    let managed = web.connected && (targetsConnectedBrowser || plan.connected)
     if plan.connected && !managed { throw Problem("The connected window is closed.") }
     if let url = plan.search {
       status = "Finding posts"
@@ -95,39 +95,45 @@ extension Session {
           if NSWorkspace.shared.frontmostApplication?.localizedName == used { break }
           try await Task.sleep(for: .milliseconds(30))
         }
-        guard NSWorkspace.shared.frontmostApplication?.localizedName == used else {
+        guard let app = NSWorkspace.shared.frontmostApplication, app.localizedName == used else {
           throw Problem("The requested browser didn’t come forward.")
         }
+        try followLaunchedApp(app.processIdentifier)
       }
     }
-    guard let front = NSWorkspace.shared.frontmostApplication,
+    guard let front = destinationApp,
       managed || Intent.browser(front.localizedName ?? "") != nil
     else {
       throw Problem("Open the feed in a browser first.")
     }
     let pid = front.processIdentifier
+    let destination = self.destination
+    if !managed {
+      await destination?.pinTab()
+      try await waitForDestination(destination)
+    }
     let root = AXUIElementCreateApplication(pid)
     if !managed {
-      try Native.verify(pid)
+      guard permissions.ready else { throw Problem(Native.access) }
       if front.bundleIdentifier == "com.vivaldi.Vivaldi" {
         _ = AXUIElementSetAttributeValue(root, "AXManualAccessibility" as CFString, kCFBooleanTrue)
       }
     }
-    let window: AXUIElement? = managed ? nil : Native.attr(root, kAXFocusedWindowAttribute)
-    func checkTarget() throws {
+    let window = managed ? nil : destination?.window ?? Native.window(pid)
+    func checkTarget(foreground: Bool = false) async throws {
       try Task.checkCancellation()
       guard !managed else { return }
-      try Native.verify(pid)
-      guard let window, let current: AXUIElement = Native.attr(root, kAXFocusedWindowAttribute),
-        current == window
-      else { throw Problem("The browser window changed. I stopped.") }
+      try await waitForDestination(destination, foreground: foreground)
+      if foreground { try Native.verify(pid) }
     }
     func read() async throws -> [Control] {
-      try checkTarget()
+      try await checkTarget()
       if managed { return try await web.snapshot(posts: true).1 }
-      let tree = try await Native.tree(pid, posts: true)
+      let tree = try await Native.tree(pid, window: window, posts: true)
       if plan.search != nil || tree.contains(where: { $0.post != nil }) { return tree }
-      guard let area = window.flatMap({ Native.frame($0) }) else { return tree }
+      guard destination?.acceptsForegroundInput != false,
+        let area = window.flatMap({ Native.frame($0) })
+      else { return tree }
       var fallback = try await Desktop.observe(front.localizedName ?? "Vivaldi")
       for i in fallback.indices {
         fallback[i].visible = fallback[i].point.map { area.contains($0) } ?? false
@@ -152,19 +158,19 @@ extension Session {
           let confirmed = await withCheckedContinuation { authorization = $0 }
           try Task.checkCancellation()
           guard confirmed else { return "Cancelled." }
-          if !managed { try await Native.returnFromReview(to: front, window: window) }
         }
         status = "Liking matching post"
         if let point = target.point { marker(point, "Like") }
         defer { marker(nil, "done") }
         await arrive()
+        try await checkTarget(foreground: true)
         let refreshed = try await read()
         guard let item = plan.matching(refreshed), item.post == context,
           item.pageURL == target.pageURL, !item.alreadyLiked
         else {
           throw Problem("The matching post changed. No Like was sent.")
         }
-        try checkTarget()
+        try await checkTarget(foreground: true)
         let click = Step(kind: .click, target: 1, value: "")
         if managed {
           try await web.perform(click, [item], like: true)
@@ -206,7 +212,7 @@ extension Session {
       if managed {
         try await web.scroll("down", reel: false)
       } else {
-        try checkTarget()
+        try await checkTarget(foreground: true)
         guard try await quickInput("scroll down") != nil else {
           throw Problem("Couldn’t reach the feed to scroll.")
         }

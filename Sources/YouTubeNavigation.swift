@@ -4,45 +4,47 @@ extension Session {
   func openVideoInYouTube(_ title: String, browser: String, profile: Profile) async throws -> String? {
     let noMatch = "Searched YouTube for “\(title)”. I left the results open."
     guard let search = Intent.search(title, site: "YouTube") else { return nil }
-    if web.active {
+    if targetsConnectedBrowser {
       let (host, _) = try await web.snapshot()
       guard let origin = URL(string: "https://" + host), ForegroundIntent.isYouTube(origin)
       else { return nil }
       guard try await approveVideoSearch(title) else { return "Cancelled." }
-      guard web.active else { throw Problem("The browser changed before I could search.") }
+      guard web.connected else { throw Problem("The connected browser closed before I could search.") }
       inspection.interpret("Find “\(title)” in the active YouTube tab")
       let searchStep = inspection.start("Search YouTube")
       try await web.open(search, current: true)
       inspection.mark(searchStep, .verified)
-      guard web.active else { return noMatch }
+      guard web.connected else { return noMatch }
       let (resultsHost, controls) = try await web.snapshot()
       guard let origin = URL(string: "https://" + resultsHost), ForegroundIntent.isYouTube(origin),
         let result = try await chooseYouTubeVideo(
           title, candidates: controls.indices.filter { controls[$0].video },
           controls: controls, profile: profile),
-        web.active
+        web.connected
       else { return noMatch }
       let openStep = inspection.start("Open " + controls[result].name)
       try await web.perform(Step(kind: .click, target: result + 1, value: ""), controls)
       inspection.mark(openStep, .sent)
       return "Opened a matching video on YouTube."
     }
-    guard permissions.ready, let app = NSWorkspace.shared.frontmostApplication,
-      let window = Native.window(app.processIdentifier),
+    let target = destination
+    try await waitForDestination(target)
+    guard permissions.ready, let app = destinationApp,
+      let window = target?.window ?? Native.window(app.processIdentifier),
       let original = await BrowserTabs.pageURL(in: window, browser: browser),
       ForegroundIntent.isYouTube(original)
     else { return nil }
     let pid = app.processIdentifier
     inspection.interpret("Find “\(title)” in the active YouTube tab")
     guard try await approveVideoSearch(title) else { return "Cancelled." }
-    if strictReview { try await Native.returnFromReview(to: app, window: window) }
-    try Native.verify(pid)
-    guard Native.window(pid) == window,
+    try await waitForDestination(target)
+    guard target?.window == window,
       await BrowserTabs.pageURL(in: window, browser: browser) == original
     else { throw Problem("The YouTube tab changed before I could search.") }
     let searchStep = inspection.start("Search YouTube in " + browser)
     status = "Searching YouTube"
     func navigate(_ link: URL) async throws {
+      try await waitForDestination(target, foreground: true)
       try Native.verify(pid)
       if browser == "Vivaldi", try await Native.openInVivaldiTab(link, app: app) { return }
       _ = try await Desktop.navigate(link, in: browser)
@@ -53,8 +55,8 @@ extension Session {
     // to another tab ends the search without another action.
     for delay in [80, 150, 270, 430, 650, 850] {
       try await Task.sleep(for: .milliseconds(delay))
-      try Native.verify(pid)
-      guard let currentWindow = Native.window(pid),
+      try await waitForDestination(target)
+      guard let currentWindow = target?.window ?? Native.window(pid),
         let page = await BrowserTabs.pageURL(in: currentWindow, browser: browser),
         ForegroundIntent.isYouTube(page)
       else { continue }
@@ -76,8 +78,8 @@ extension Session {
         title, candidates: links.map(\.index), controls: controls, profile: profile),
         let match = links.first(where: { $0.index == result })
       {
-        try Native.verify(pid)
-        guard Native.window(pid) == currentWindow,
+        try await waitForDestination(target)
+        guard target?.window == currentWindow,
           await BrowserTabs.pageURL(in: currentWindow, browser: browser) == page
         else { return noMatch }
         let openStep = inspection.start("Open a video matching “" + title + "”")
@@ -86,8 +88,8 @@ extension Session {
         inspection.mark(openStep, .sent)
         for pause in [45, 95, 180, 350, 650] {
           try await Task.sleep(for: .milliseconds(pause))
-          try Native.verify(pid)
-          if let openedWindow = Native.window(pid),
+          try await waitForDestination(target)
+          if let openedWindow = target?.window ?? Native.window(pid),
             let url = await BrowserTabs.pageURL(in: openedWindow, browser: browser),
             ForegroundIntent.youtubeVideoID(url) == match.id
           {

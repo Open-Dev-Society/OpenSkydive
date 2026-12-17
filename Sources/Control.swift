@@ -182,15 +182,19 @@ extension Native {
     if !chunk.isEmpty { try send() }
   }
 
-  @MainActor static func scroll(_ direction: String, pixels: Int, at point: CGPoint, pid: pid_t)
-    async throws
+  @MainActor static func scroll(
+    _ direction: String, pixels: Int, at point: CGPoint, pid: pid_t,
+    ready: (() async throws -> CGPoint)? = nil
+  ) async throws
   {
     let count = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 1 : 14
     var sent = 0
     for index in 1...count {
+      var pointForEvent = point
       for attempt in 0...3 {
+        if let ready { pointForEvent = try await ready() }
         do {
-          try verify(pid, point: point)
+          try verify(pid, point: pointForEvent)
           break
         } catch {
           try verify(pid)
@@ -209,7 +213,7 @@ extension Native {
           scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2,
           wheel1: dy, wheel2: dx, wheel3: 0)
       else { throw Problem("Invalid scroll.") }
-      event.location = point
+      event.location = pointForEvent
       // Chromium drops scroll wheel events sent directly to its process.
       // Hit-test each frame before the WindowServer routes the event.
       event.post(tap: .cghidEventTap)

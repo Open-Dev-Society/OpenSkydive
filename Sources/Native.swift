@@ -43,12 +43,12 @@ enum Native {
       height: size.height)
   }
 
-  static func tree(_ pid: pid_t, posts: Bool = false) async throws -> [Control] {
+  static func tree(_ pid: pid_t, window target: AXUIElement? = nil, posts: Bool = false) async throws -> [Control] {
     guard AXIsProcessTrusted() else { throw Problem(access) }
     let root = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(root, 0.45)
     guard
-      let window: AXUIElement = attr(root, kAXFocusedWindowAttribute)
+      let window: AXUIElement = target ?? attr(root, kAXFocusedWindowAttribute)
         ?? attr(root, kAXMainWindowAttribute)
     else { return [] }
     // Chromium can initially expose only the native title bar. Request its content tree.
@@ -154,11 +154,15 @@ enum Native {
   // Only use the pointer for an explicitly unsupported action. A timeout
   // might mean the press was delivered, so it must never trigger a retry.
   @MainActor private static func perform(
-    _ action: String, step: Step, element: AXUIElement, pid: pid_t, failure: String
+    _ action: String, step: Step, element: AXUIElement, pid: pid_t, failure: String,
+    allowPointer: Bool = true
   ) throws {
     let result = AXUIElementPerformAction(element, action as CFString)
     if result == .success { return }
-    guard result == .actionUnsupported || result == .notImplemented,
+    if !allowPointer && (result == .actionUnsupported || result == .notImplemented) {
+      throw ForegroundInputNeeded()
+    }
+    guard allowPointer, result == .actionUnsupported || result == .notImplemented,
       (attr(element, kAXEnabledAttribute) as Bool?) != false,
       let role: String = attr(element, kAXRoleAttribute),
       !["AXWindow", "AXWebArea", "AXScrollArea", "AXApplication", "AXToolbar"].contains(role),
@@ -169,7 +173,11 @@ enum Native {
     try pointer(step, at: point, pid: pid)
   }
 
-  @MainActor static func act(_ step: Step, element: AXUIElement, pid: pid_t) throws {
+  struct ForegroundInputNeeded: Error {}
+
+  @MainActor static func act(
+    _ step: Step, element: AXUIElement, pid: pid_t, allowPointer: Bool = true
+  ) throws {
     try Task.checkCancellation()
     var owner: pid_t = 0
     guard AXIsProcessTrusted(), AXUIElementGetPid(element, &owner) == .success, owner == pid else {
@@ -185,7 +193,7 @@ enum Native {
       }
       try perform(
         kAXPressAction, step: step, element: element, pid: pid,
-        failure: "That control didn’t accept a press.")
+        failure: "That control didn’t accept a press.", allowPointer: allowPointer)
     case .rightClick:
       try perform(
         kAXShowMenuAction, step: step, element: element, pid: pid,

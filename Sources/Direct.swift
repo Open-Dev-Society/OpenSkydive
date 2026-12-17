@@ -42,11 +42,12 @@ enum LocalRequest: Equatable {
 extension Session {
   func direct(_ command: LocalRequest) async throws -> String {
     guard permissions.ready else { throw Problem(Native.access) }
-    guard let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != getpid()
+    guard let front = destinationApp, front.processIdentifier != getpid()
     else {
       throw Problem("Focus a text field in the app you want to use.")
     }
     let pid = front.processIdentifier
+    let target = destination
     let name = front.localizedName ?? "the active app"
     inspection.interpret("Use the focused field in " + name)
     let text: String
@@ -76,7 +77,10 @@ extension Session {
       let ok = await withCheckedContinuation { authorization = $0 }
       try Task.checkCancellation()
       guard ok else { return "Cancelled." }
-      try await Native.returnFromReview(to: front, window: window)
+      try await waitForDestination(target, foreground: true)
+      guard window == nil || Native.window(pid) == window else {
+        throw Problem("The target window changed after review.")
+      }
     }
     func ensureFront() throws {
       try Task.checkCancellation()
@@ -84,6 +88,7 @@ extension Session {
         throw Problem("The active app changed. No text was entered.")
       }
     }
+    try await waitForDestination(target, foreground: true)
     try ensureFront()
     if finding {
       status = "Finding in " + name
@@ -96,6 +101,7 @@ extension Session {
       up.postToPid(pid)
       for _ in 0..<40 {
         try await Task.sleep(for: .milliseconds(30))
+        try await waitForDestination(target, foreground: true)
         try ensureFront()
         if let field = focused(), field != old, Native.isEditable(field) { break }
       }
@@ -116,6 +122,7 @@ extension Session {
     if let point = Native.center(field) { marker(point, status) }
     defer { marker(nil, "done") }
     await arrive()
+    try await waitForDestination(target, foreground: true)
     try ensureFront()
     guard focused() == field else { throw Problem("The text field changed. Typing stopped.") }
     try await Native.insert(text, into: field, pid: pid)

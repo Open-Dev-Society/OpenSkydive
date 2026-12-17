@@ -192,6 +192,7 @@ extension Session {
       return "Sent “\(terms)” to Spotify search."
     }
     let pid = try await Desktop.launch(app)
+    try followLaunchedApp(pid)
     guard permissions.ready else { throw Problem(Native.access) }
     let result = try await searchWindow(pid: pid, app: app, terms: terms)
     inspection.mark(action, .verified)
@@ -199,24 +200,29 @@ extension Session {
   }
 
   func searchWindow(pid: pid_t, app: String, terms: String) async throws -> String {
-    try Native.verify(pid)
+    let target = destination
+    func ready() async throws {
+      try await waitForDestination(target, foreground: true)
+      try Native.verify(pid)
+    }
+    try await ready()
     let root = AXUIElementCreateApplication(pid)
     _ = AXUIElementSetAttributeValue(root, "AXManualAccessibility" as CFString, kCFBooleanTrue)
     var revealed = false
     for _ in 0..<5 {
-      try Native.verify(pid)
-      let items = try await Native.tree(pid)
-      try Native.verify(pid)
+      try await ready()
+      let items = try await Native.tree(pid, window: target?.window)
+      try await ready()
       if let field = try AppSearch.searchField(items), let element = field.native,
         Native.isEditable(element)
       {
         if let point = field.point { marker(point, "Search in " + app) }
         defer { marker(nil, "done") }
         await arrive()
-        try Native.verify(pid)
+        try await ready()
         try Native.act(Step(kind: .click, target: 1, value: ""), element: element, pid: pid)
         for delay in [10, 16, 24, 36, 60, 90, 140] {
-          try Native.verify(pid)
+          try await ready()
           if let field: AXUIElement = Native.attr(root, kAXFocusedUIElementAttribute),
             field == element
           {
@@ -224,7 +230,7 @@ extension Session {
           }
           try await Task.sleep(for: .milliseconds(delay))
         }
-        try Native.verify(pid)
+        try await ready()
         guard let focused: AXUIElement = Native.attr(root, kAXFocusedUIElementAttribute),
           focused == element
         else { throw Problem("The search field lost focus. I stopped.") }
@@ -235,6 +241,7 @@ extension Session {
             AXUIElementSetAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, $0)
           }
           if selectedRange != .success {
+            try await ready()
             try Native.press("cmd+a", pid: pid)
           }
           for _ in 0..<8 {
@@ -251,14 +258,14 @@ extension Session {
             throw Problem("I couldn’t select the previous search.")
           }
         }
-        try Native.verify(pid)
+        try await ready()
         guard let current: AXUIElement = Native.attr(root, kAXFocusedUIElementAttribute),
           current == element
         else { throw Problem("The field changed. I stopped.") }
         try await Native.insert(terms, into: element, pid: pid)
         for delay in [0, 12, 22, 36, 50, 70, 90, 120] {
           if delay > 0 { try await Task.sleep(for: .milliseconds(delay)) }
-          try Native.verify(pid)
+          try await waitForDestination(target)
           if let actual: String = Native.attr(element, kAXValueAttribute), actual == terms {
             return "Entered “\(terms)” in \(app)’s search field."
           }
@@ -272,7 +279,7 @@ extension Session {
         if let point = button.point { marker(point, "Search") }
         defer { marker(nil, "done") }
         await arrive()
-        try Native.verify(pid)
+        try await ready()
         try Native.act(Step(kind: .click, target: 1, value: ""), element: el, pid: pid)
         revealed = true
       }

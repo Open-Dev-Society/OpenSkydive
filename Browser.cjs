@@ -3,6 +3,7 @@
 const { chromium } = require('playwright-core');
 const { createInterface } = require('node:readline');
 let context, page, generation = 0, lastPage, lastURL, refs = new Map();
+let task;
 const options = {timeout: 4500};
 
 async function open(url, reuse = false) {
@@ -23,12 +24,17 @@ async function open(url, reuse = false) {
     context.pages().find(p=>p.url()==='about:blank') ?? await context.newPage();
   refs.clear();
   lastPage = lastURL = undefined;
-  await page.bringToFront();
+  if (task) task.page = page;
+  else await page.bringToFront();
   await page.goto(target.href, {waitUntil:'domcontentloaded',timeout:28000});
 }
 
 async function current() {
   if (!context) throw Error('Open a connected window first.');
+  if (task) {
+    if (!task.page || task.page.isClosed()) throw Error('The task’s tab was closed.');
+    return task.page;
+  }
   for (const p of context.pages()) {
     if (await p.evaluate(()=>document.visibilityState === 'visible' && document.hasFocus()).catch(()=>false)) { page = p; break; }
   }
@@ -204,6 +210,14 @@ async function act({ref,kind,value='',like=false,post='',row='',rowTitle='',labe
 
 async function handle(input) {
   switch(input.op) {
+    case 'pin': {
+      task = undefined;
+      task = {id: input.id, page: await current()};
+      return {};
+    }
+    case 'unpin':
+      if (task?.id === input.id) task = undefined;
+      return {};
     case 'open':await open(input.url, input.current);return {};
     case 'snapshot':return snapshot(input.posts);
     case 'scroll':return scrollPage(await current(), input.direction, input.reel);

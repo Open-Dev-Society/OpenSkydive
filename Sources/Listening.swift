@@ -54,6 +54,9 @@ extension Session {
           },
           level: { [weak self] volume in
             guard let self, self.recordingID == id, self.listening else { return }
+            if volume >= 0.055 && self.utteranceDestination == nil {
+              self.utteranceDestination = TaskDestination.capture()
+            }
             self.lastAudio = ProcessInfo.processInfo.systemUptime
             if !self.microphoneReady { self.microphoneReady = true }
             self.level = volume

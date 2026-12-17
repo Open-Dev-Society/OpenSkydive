@@ -125,9 +125,15 @@ import SwiftUI
       }
     }
     defer { watchdog.cancel() }
-    let result = try await test.run(
-      "Click Explore and like the first post in connected window", profile: profile)
-    let again = try await test.run("Like the first tweet in connected window", profile: profile)
+    let result: String
+    let again: String
+    do {
+      result = try await test.run(
+        "Click Explore and like the first post in connected window", profile: profile)
+      again = try await test.run("Like the first tweet in connected window", profile: profile)
+    } catch {
+      throw Problem("Connected Explore and Like during “\(test.status)”: " + error.localizedDescription)
+    }
     let checked = try await test.web.snapshot(posts: true).1
     guard result == "Liked.", again.contains("already liked"), test.review.isEmpty,
       checked.contains(where: { $0.name == "explored" }),
@@ -250,9 +256,9 @@ import SwiftUI
     takingOver.status = "Starting"
     takingOver.status = "Planning in Finder"
     precondition(takingOver.busy && messages.isEmpty)
-    takingOver.takeOver()
+    takingOver.cancelActions()
     precondition(!takingOver.busy && takingOver.compact && !takingOver.answer.isEmpty)
-    print("Verified drawing parser, action rejection and takeover")
+    print("Verified drawing parser, action rejection and explicit cancellation")
     print("Verified local guide routing, private field captions, OCR positions and arrow layout")
     print(
       "Verified section and row identity, prompt budget, disabled and hidden controls, overlay geometry and read-only plans"
@@ -522,6 +528,10 @@ import SwiftUI
     precondition(LocalWhisper.singleTurn("Open Gmail. Open Gmail.") == "Open Gmail")
     precondition(LocalWhisper.singleTurn("Type yes. yes.") == "Type yes. yes.")
     precondition(Intent.requestedTab("Switch to my Gmail tab") == "Gmail")
+    precondition(Intent.onlyTabToKeep("Keep my youtube tab open and close all the other tabs.") == "youtube")
+    precondition(Intent.onlyTabToKeep("Close all tabs except the YouTube tab") == "YouTube")
+    precondition(Intent.onlyTabToKeep("Don't close all tabs except YouTube") == nil)
+    precondition(!LiveSpeech.complete("you"))
     precondition(Intent.requestedTab("Open Gmail in a new tab") == nil)
     precondition(Intent.requestedTab("Open Gmail in this tab") == nil)
     precondition(BrowserTabs.matches("Inbox (3) - Example - Gmail", name: "Gmail"))

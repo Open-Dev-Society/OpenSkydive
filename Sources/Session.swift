@@ -15,6 +15,9 @@ import SwiftUI
   }
   @Published var typing = false
   @Published var draft = ""
+  var destination: TaskDestination?
+  var composerDestination: TaskDestination?
+  var connectedRunID: String?
   var showInput: () -> Void = {}
   var switchToVoice: () -> Void = {}
   @Published var inputHeight: CGFloat = 44 { didSet { if oldValue != inputHeight { stage() } } }
@@ -22,9 +25,11 @@ import SwiftUI
   func sendDraft() {
     let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
     guard typing, !text.isEmpty, !busy else { return }
+    let target = composerDestination
+    composerDestination = nil
     draft = ""
     hide()
-    submit(text)
+    submit(text, target: target)
   }
   let voice = Voice()
   let picker = WindowShare()
@@ -136,6 +141,7 @@ import SwiftUI
   var audioWatch: Task<Void, Never>?
   var lastAudio: TimeInterval?
   var settleSpeech: Task<Void, Never>?
+  var utteranceDestination: TaskDestination?
   var liveSpeech = LiveSpeech()
   var continuingSpeech = false
   var speechQueue = [SpokenStep]()
@@ -216,6 +222,7 @@ import SwiftUI
     audioWatch = nil
     lastAudio = nil
     liveSpeech = LiveSpeech()
+    utteranceDestination = nil
     continuingSpeech = false
     voice.stop()
     voice.recycleWhisper()
@@ -229,12 +236,6 @@ import SwiftUI
     review = ""
     authorization?.resume(returning: ok)
     authorization = nil
-  }
-  func takeOver() {
-    guard busy, review.isEmpty else { return }
-    discardPendingActions()
-    interrupt()
-    answer = "Stopped for your input. Tell me how to continue."
   }
   func interrupt() {
     silence()
@@ -265,8 +266,8 @@ import SwiftUI
     var context = WorkspaceContext.live().summary(
       for: query, local: local || memory.state.shareApps)
     context += memory.context(local: local)
-    guard let priorGuide, let app = NSWorkspace.shared.frontmostApplication,
-      Native.window(app.processIdentifier) == priorGuide.window
+    guard let priorGuide, let app = destinationApp,
+      (destination?.window ?? Native.window(app.processIdentifier)) == priorGuide.window
     else { return context }
     // Rebind marks to the latest observation. Never assume a mark number is a control ID.
     let labels = priorGuide.controls.enumerated().map { i, mark in
@@ -287,7 +288,7 @@ import SwiftUI
       + labels.joined(separator: ", ")
     return context
   }
-  func submit(_ raw: String, dictated: Bool = false) {
+  func submit(_ raw: String, dictated: Bool = false, target: TaskDestination? = nil) {
     if !dictated { discardPendingActions() }
     let query = raw.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !query.isEmpty else { return }
@@ -296,6 +297,7 @@ import SwiftUI
       return
     }
     interrupt()
+    destination = target ?? TaskDestination.capture()
     browserHelp = false
     failed = false
     blockedByAccess = false
@@ -426,27 +428,41 @@ import SwiftUI
     _ query: String, profile: Profile, localOnly: Bool = false,
     afterSearch: (pid: pid_t, result: String)? = nil
   ) async throws -> String {
+    try Task.checkCancellation()
+    let connectedTarget = targetsConnectedBrowser || (web.connected &&
+      Intent.referencesConnectedWindow(query))
+    if !connectedTarget && destination == nil { destination = TaskDestination.capture() }
     var query = query
     var scopedPID = afterSearch?.pid
-    if afterSearch == nil, let scope = Intent.scopedAction(query) {
+    if !connectedTarget, afterSearch == nil, let scope = Intent.scopedAction(query) {
       status = "Switching to " + scope.app
       let pid = try await Desktop.launch(scope.app)
       guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else {
         throw Problem("The requested app didn’t come forward.")
       }
       scopedPID = pid
+      try followLaunchedApp(pid)
       query = scope.command
     }
-    let activeBrowser = NSWorkspace.shared.frontmostApplication?.localizedName.flatMap {
+    let activeBrowser = destinationApp?.localizedName.flatMap {
       Intent.browser($0)
     }
     refreshPermissions()
+    if !connectedTarget {
+      try destination?.checkAlive()
+      await destination?.pinTab()
+    }
+    if let keeper = Intent.onlyTabToKeep(query), activeBrowser == "Vivaldi",
+      let target = destination, !connectedTarget
+    {
+      return try await keepVivaldiTab(keeper, in: target)
+    }
     if let browser = activeBrowser, let title = ForegroundIntent.videoTitle(query),
       let result = try await openVideoInYouTube(title, browser: browser, profile: profile)
     {
       return result
     }
-    if !strictReview, !web.active, let front = NSWorkspace.shared.frontmostApplication {
+    if !strictReview, !connectedTarget, let front = destinationApp {
       if front.bundleIdentifier == "com.apple.finder", ForegroundIntent.label(query) == "home" {
         guard NSWorkspace.shared.open(FileManager.default.homeDirectoryForCurrentUser) else {
           throw Problem("I couldn’t open your home folder in Finder.")
@@ -455,39 +471,42 @@ import SwiftUI
       }
       if let activeBrowser, let key = ForegroundIntent.browserHistoryKey(query, browser: activeBrowser) {
         guard permissions.ready else { throw Problem(Native.access) }
+        try await waitForDestination(destination, foreground: true)
         try Native.press(key, pid: front.processIdentifier)
         return key == "cmd+[" ? "Went back in \(activeBrowser)." : "Went forward in \(activeBrowser)."
       }
       if activeBrowser == "Vivaldi", permissions.ready, ForegroundIntent.label(query) == "home",
-        let window = Native.window(front.processIdentifier),
+        let window = destination?.window,
         let page = await BrowserTabs.read(window).url,
-        let destination = ForegroundIntent.home(on: page, for: query)
+        let address = ForegroundIntent.home(on: page, for: query)
       {
+        try await waitForDestination(destination, foreground: true)
         try Native.verify(front.processIdentifier)
         guard Native.window(front.processIdentifier) == window else {
           throw Problem("The active tab changed before I could open Home.")
         }
-        if page.host == destination.host, page.path == destination.path { return "Already on X Home." }
-        if try await Native.openInVivaldiTab(destination, app: front) {
+        if page.host == address.host, page.path == address.path { return "Already on X Home." }
+        if try await Native.openInVivaldiTab(address, app: front) {
           for _ in 0..<8 {
             try await Task.sleep(for: .milliseconds(120))
-            try Native.verify(front.processIdentifier)
-            guard Native.window(front.processIdentifier) == window else { break }
+            try await waitForDestination(destination)
             if let current = await BrowserTabs.read(window).url,
-              current.host == destination.host, current.path == destination.path
+              current.host == address.host, current.path == address.path
             { return "Opened X Home in this tab." }
           }
           return "Requested X Home in this tab. I couldn’t verify that it loaded."
         }
       }
     }
-    if activeBrowser == "Vivaldi", !web.active, !strictReview,
+    if activeBrowser == "Vivaldi", !connectedTarget, !strictReview,
       let name = Intent.requestedTab(query)
     {
       guard permissions.ready else { throw Problem(Native.access) }
+      try await waitForDestination(destination, foreground: true)
       guard try await selectTab(name) else {
         throw Problem("I couldn’t identify a single matching Vivaldi tab. Say more of its title.")
       }
+      destination?.followOpenedWindow()
       return "Selected the " + name + " tab."
     }
     if let request = WorkspaceContext.Request.parse(query) {
@@ -495,11 +514,11 @@ import SwiftUI
       if case .switchWindow(let title) = request { return try await context.focusWindow(title) }
       return context.describe(request)
     }
-    if QuickCommand.entry(query) == nil, let command = LocalRequest.parse(query) {
+    if !connectedTarget, QuickCommand.entry(query) == nil, let command = LocalRequest.parse(query) {
       return try await direct(command)
     }
     let insideSettings =
-      NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.systempreferences"
+      destinationApp?.bundleIdentifier == "com.apple.systempreferences"
     if let target = SettingsDestination.match(query, inside: insideSettings) {
       if target.identifier == SettingsDestination.control {
         openAccess()
@@ -518,7 +537,7 @@ import SwiftUI
     }
     if let calc = Calculation(
       query,
-      active: NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.calculator")
+      active: destinationApp?.bundleIdentifier == "com.apple.calculator")
     {
       inspection.interpret(calc.requestedApp ? "Enter a calculation in Calculator" : "Calculate locally")
       let action = inspection.start(inspection.understanding)
@@ -539,7 +558,7 @@ import SwiftUI
         ? activeBrowser ?? preferredBrowser : preferredBrowser ?? activeBrowser
       guard
         let route = Intent.resolve(
-          query, using: preferred, active: NSWorkspace.shared.frontmostApplication?.localizedName)
+          query, using: preferred, active: destinationApp?.localizedName)
       else {
         break
       }
@@ -565,15 +584,12 @@ import SwiftUI
         status = "Opening " + name
         let openedPID = try await Desktop.launch(name)
         try Task.checkCancellation()
+        try followLaunchedApp(openedPID)
         inspection.mark(action, .verified)
         if let b = Intent.browser(name) { preferredBrowser = b }
         if case .first(_, let rest) = route {
           inFlight.append("Opened " + name)
           query = rest
-          try await Task.sleep(for: .milliseconds(45))
-          guard NSWorkspace.shared.frontmostApplication?.processIdentifier == openedPID else {
-            throw Problem("The active app changed. Stopped before the next action.")
-          }
           continue
         }
         return "Opened \(name)."
@@ -590,7 +606,7 @@ import SwiftUI
         let destination = (url.host ?? "page") + (url.port.map { ":\($0)" } ?? "")
         inspection.interpret("Navigate to " + destination)
         let action = inspection.start("Open " + destination + " in " + (browser ?? "the default browser"))
-        if browser == "Vivaldi" && web.active {
+        if browser == "Vivaldi" && targetsConnectedBrowser {
           status = "Loading page"
           try await web.open(url, current: placement == .current)
           inspection.mark(action, .verified)
@@ -605,13 +621,16 @@ import SwiftUI
         }
         status = "Opening " + (browser ?? "browser")
         if browser == "Vivaldi", placement == .current, permissions.ready,
-          !strictReview, let front = NSWorkspace.shared.frontmostApplication,
+          !strictReview, let front = destinationApp,
           front.bundleIdentifier == "com.vivaldi.Vivaldi",
-          try await Native.openInVivaldiTab(url, app: front)
+          self.destination != nil
         {
-          preferredBrowser = browser
-          inspection.mark(action, .sent)
-          return "Navigated to " + destination + " in this Vivaldi tab."
+          try await waitForDestination(self.destination, foreground: true)
+          if try await Native.openInVivaldiTab(url, app: front) {
+            preferredBrowser = browser
+            inspection.mark(action, .sent)
+            return "Navigated to " + destination + " in this Vivaldi tab."
+          }
         }
         let used = try await Desktop.navigate(url, in: browser)
         try Task.checkCancellation()
@@ -626,7 +645,7 @@ import SwiftUI
         return "Opened \(destination) in \(used)."
       }
     }
-    if query != lastRequest, QuickCommand.entry(query) == nil,
+    if !connectedTarget, query != lastRequest, QuickCommand.entry(query) == nil,
       let command = LocalRequest.parse(query)
     {
       return try await direct(command)
@@ -634,14 +653,10 @@ import SwiftUI
     if query != lastRequest,
       let calc = Calculation(
         query,
-        active: NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.calculator")
+        active: destinationApp?.bundleIdentifier == "com.apple.calculator")
     {
       return try await calc.perform()
     }
-    let connectedTarget =
-      web.connected
-      && (web.active || original.contains("connected window")
-        || original.contains("connected vivaldi"))
     let plain = Intent.strip(
       Intent.clean(query).lowercased(), #"\s+in (?:the )?connected (?:window|vivaldi)$"#)
     let targetQuery = Intent.strip(query, #"\s+in (?:the )?connected (?:window|vivaldi)[.!?]?$"#)
@@ -651,7 +666,7 @@ import SwiftUI
     let requestedLike = feed?.likeTarget ?? LikeTarget.finalAction(in: targetQuery)
     if case .prompt(let text) = feed {
       if text.isEmpty { return "What should I enter? Say “Add prompt” followed by your text." }
-      if !connectedTarget, permissions.ready, let app = NSWorkspace.shared.frontmostApplication,
+      if !connectedTarget, permissions.ready, let app = destinationApp,
         let field: AXUIElement = Native.attr(
           AXUIElementCreateApplication(app.processIdentifier), kAXFocusedUIElementAttribute),
         Native.isEditable(field)
@@ -681,13 +696,17 @@ import SwiftUI
       "open a new window": "cmd+n", "address bar": "cmd+l", "find on page": "cmd+f",
     ]
     if !connectedTarget, let key = browserKeys[plain],
-      let app = NSWorkspace.shared.frontmostApplication?.localizedName, Intent.browser(app) != nil,
+      let app = destinationApp?.localizedName, Intent.browser(app) != nil,
       !strictReview
     {
-      if let front = NSWorkspace.shared.frontmostApplication, front.localizedName == app,
+      try await waitForDestination(destination, foreground: true)
+      if let front = destinationApp, front.localizedName == app,
         permissions.ready
       {
         try Native.press(key, pid: front.processIdentifier)
+        if key == "cmd+n" || key == "cmd+t" || key.hasSuffix("+tab") {
+          destination?.followOpenedWindow()
+        }
       } else {
         guard helperRead else { throw Problem(Native.access) }
         _ = try await Desktop.call(["press", "--app", app, key])
@@ -700,25 +719,24 @@ import SwiftUI
     var actions = [String]()
     var progress = ScrollProgress()
     var profile = profile
-    if connectedTarget { profile.vision = false }
+    if connectedTarget || destination?.acceptsForegroundInput == false { profile.vision = false }
     let vision = profile.sendsDisplay
-    var expectedPID = scopedPID ?? NSWorkspace.shared.frontmostApplication?.processIdentifier
     var redirected = false
     var refreshedTarget = false
     for attempt in 0..<15 {
       try Task.checkCancellation()
       status = "Looking"
-      let front = NSWorkspace.shared.frontmostApplication
+      let target = destination
+      let front = destinationApp
       let managed = connectedTarget
+      if !managed {
+        await target?.pinTab()
+        try await waitForDestination(target)
+      }
       let observedWindow: AXUIElement? =
         managed || !permissions.read
         ? nil
-        : front.flatMap {
-          Native.window($0.processIdentifier)
-        }
-      guard managed || front?.processIdentifier == expectedPID else {
-        throw Problem("The active app changed. Stopped before inspecting another window.")
-      }
+        : target?.window ?? front.flatMap { Native.window($0.processIdentifier) }
       let app = managed ? "Vivaldi" : front?.localizedName ?? "Finder"
       if inspection.understanding.isEmpty {
         inspection.interpret("Use the current window in " + app)
@@ -751,7 +769,7 @@ import SwiftUI
           {
             controls = early
           } else {
-            controls = try await Native.tree(front.processIdentifier, posts: requestedLike != nil)
+            controls = try await Native.tree(front.processIdentifier, window: observedWindow, posts: requestedLike != nil)
           }
           // Embedded web views can take a moment to materialize their accessibility tree.
           if attempt == 0
@@ -760,10 +778,8 @@ import SwiftUI
           {
             for delay in [100, 230, 390] {
               try await Task.sleep(for: .milliseconds(delay))
-              guard front.isActive, Native.window(front.processIdentifier) == observedWindow else {
-                throw Problem("The active window changed.")
-              }
-              controls = try await Native.tree(front.processIdentifier, posts: requestedLike != nil)
+              try await waitForDestination(target)
+              controls = try await Native.tree(front.processIdentifier, window: observedWindow, posts: requestedLike != nil)
               if WindowInput.usable(controls, app: app)
                 && (relation == nil || relation?.resolve(controls) != nil)
               {
@@ -774,7 +790,7 @@ import SwiftUI
         }
         let browser = Intent.browser(app) != nil
         let missingBrowserPage = browser && !WindowInput.hasBrowserPage(controls)
-        if navigationMatch() == nil,
+        if target?.acceptsForegroundInput != false, navigationMatch() == nil,
           try
             (relation != nil || feed != nil
             || QuickCommand.match(targetQuery, in: controls) == nil),
@@ -813,7 +829,9 @@ import SwiftUI
         localSelection != nil || relation?.resolve(controls) != nil
         || exact != nil
         || feed?.candidates(controls).isEmpty == false
-      if !resolved && profile.provider == .device && profile.vision {
+      if !resolved && profile.provider == .device && profile.vision,
+        target?.acceptsForegroundInput != false
+      {
         let words = try await Desktop.readDisplay()
         try Task.checkCancellation()
         controls.insert(contentsOf: words, at: min(controls.count, 25))
@@ -833,11 +851,10 @@ import SwiftUI
         if needsText {
           status = "Reading " + app
           do {
-            let words = try await Desktop.windowText(pid: front.processIdentifier)
+            let words = try await Desktop.windowText(
+              pid: front.processIdentifier, matching: observedWindow.flatMap(Native.frame))
             try Task.checkCancellation()
-            guard
-              NSWorkspace.shared.frontmostApplication?.processIdentifier == front.processIdentifier
-            else { throw Problem("Active window changed. Please retry.") }
+            try await waitForDestination(target)
             controls.insert(contentsOf: words, at: min(12, controls.count))
           } catch {
             try Task.checkCancellation()
@@ -847,10 +864,7 @@ import SwiftUI
       }
       let missingPage = !managed && app == "Vivaldi" && !WindowInput.hasBrowserPage(controls)
       UserDefaults.standard.set(controls.count, forKey: "lastControlCount")
-      guard managed || NSWorkspace.shared.frontmostApplication?.processIdentifier == expectedPID
-      else {
-        throw Problem("The active app changed. Stopped before planning another action.")
-      }
+      if !managed { try await waitForDestination(target) }
       // OCR only inserts new controls when no local match was found.
       var match = localSelection ?? exact
       if match == nil, named != nil { match = try QuickCommand.match(targetQuery, in: controls) }
@@ -911,6 +925,8 @@ import SwiftUI
           awaitingFirstPlan = true
         }
         defer { if !Task.isCancelled { awaitingFirstPlan = false } }
+        var stepProfile = profile
+        if target?.acceptsForegroundInput == false { stepProfile.vision = false }
         step = try await Planner.next(
           query: query,
           history: memory.earlierContext(for: query, profile: profile.id, excluding: conversationID)
@@ -920,7 +936,7 @@ import SwiftUI
                 "The proposed key was invalid. Use a numbered visible control or answer with what is missing. No keys were sent."
               ] : []),
           app: app,
-          controls: controls, profile: profile, context: context,
+          controls: controls, profile: stepProfile, context: context,
           includePlan: actions.isEmpty && !redirected)
         if let intent = step.intent, !intent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
           inspection.interpret(intent)
@@ -1034,9 +1050,6 @@ import SwiftUI
           marker(nil, "")
           return "Cancelled."
         }
-        if !managed, let front, step.kind != .launch {
-          try await Native.returnFromReview(to: front, window: observedWindow)
-        }
       }
       defer { marker(nil, "done") }
       status =
@@ -1044,18 +1057,28 @@ import SwiftUI
         ? "Typing in " + app : String(description.split(separator: "\n").first ?? "Working")
       if point != nil { await arrive() }
       try Task.checkCancellation()
+      let semanticBackgroundPress: Bool
+      if let node = controls[safe: step.target - 1]?.native, step.kind == .click, like == nil {
+        semanticBackgroundPress = !Native.isEditable(node)
+          && (Native.attr(node, kAXSubroleAttribute) as String?) != "AXTabButton"
+      } else {
+        semanticBackgroundPress = false
+      }
+      if !managed && step.kind != .launch {
+        try await waitForDestination(target, foreground: !semanticBackgroundPress)
+      }
       if !managed, step.kind != .launch, let front, let observedWindow {
-        guard Native.window(front.processIdentifier) == observedWindow else {
+        guard semanticBackgroundPress || Native.window(front.processIdentifier) == observedWindow else {
           throw Problem("The target window changed before input.")
         }
-        if let relation, match != nil, let target = controls[safe: step.target - 1],
-          let element = target.native
+        if let relation, match != nil, let rowControl = controls[safe: step.target - 1],
+          let element = rowControl.native
         {
-          let fresh = try await Native.tree(front.processIdentifier)
+          let fresh = try await Native.tree(front.processIdentifier, window: observedWindow)
+          try await waitForDestination(target, foreground: !semanticBackgroundPress)
           guard let result = relation.resolve(fresh), let current = try? result.control(in: fresh),
-            current.native == element, current.row?.title == target.row?.title,
-            current.label == target.label,
-            front.isActive, Native.window(front.processIdentifier) == observedWindow
+            current.native == element, current.row?.title == rowControl.row?.title,
+            current.label == rowControl.label
           else { throw Problem("The requested row changed before input. No action taken.") }
         }
         let targetIndex = step.target - 1
@@ -1074,10 +1097,10 @@ import SwiftUI
           } else {
             // This step has sent no input. Try resolving an explicit name once.
             if !refreshedTarget, !strictReview, named != nil,
-              [.click, .type].contains(step.kind), relation == nil, feed == nil, front.isActive
+              [.click, .type].contains(step.kind), relation == nil, feed == nil
             {
               refreshedTarget = true
-              guard Native.window(front.processIdentifier) == observedWindow else {
+              guard semanticBackgroundPress || Native.window(front.processIdentifier) == observedWindow else {
                 throw Problem("The window changed before I could use that control.")
               }
               inspection.mark(plannedAction, .stopped)
@@ -1104,13 +1127,8 @@ import SwiftUI
         }
       }
       if step.kind == .launch {
-        expectedPID = try await Desktop.launch(step.value)
+        try followLaunchedApp(try await Desktop.launch(step.value))
       } else {
-        guard
-          managed
-            || NSWorkspace.shared.frontmostApplication?.processIdentifier
-              == front?.processIdentifier
-        else { throw Problem("The active app changed. Try again in \(app).") }
         if managed && step.kind == .scroll {
           try await web.scroll(step.value, reel: false)
         } else if managed {
@@ -1119,7 +1137,8 @@ import SwiftUI
           let pid = front.processIdentifier
           try Native.verify(pid)
           let original = try step.control(in: controls)
-          let latest = try await Native.tree(pid, posts: true)
+          let latest = try await Native.tree(pid, window: observedWindow, posts: true)
+          try await waitForDestination(target, foreground: true)
           let refreshed = latest[try like.index(in: latest)]
           guard Native.window(pid) == observedWindow, !refreshed.alreadyLiked,
             refreshed.post == original.post, refreshed.pageURL == original.pageURL,
@@ -1132,7 +1151,14 @@ import SwiftUI
         } else if let front, let el = controls[safe: step.target - 1]?.native, step.kind != .press {
           if step.kind == .scroll, let point {
             try await Native.scroll(
-              step.value, pixels: 420, at: point, pid: front.processIdentifier)
+              step.value, pixels: 420, at: point, pid: front.processIdentifier
+            ) {
+              try await self.waitForDestination(target, foreground: true)
+              guard let position = Native.center(el) else {
+                throw Problem("The selected scroll area disappeared.")
+              }
+              return position
+            }
           } else if [.doubleClick, .drag].contains(step.kind), let point {
             let dest = Int(step.value).flatMap { $0 > 0 ? controls[safe: $0 - 1]?.point : nil }
             try Native.pointer(step, at: point, pid: front.processIdentifier, destination: dest)
@@ -1143,10 +1169,24 @@ import SwiftUI
             try await BrowserTabs.activate(
               el, pid: front.processIdentifier, window: observedWindow,
               title: Native.currentName(el))
+            destination?.followOpenedWindow(observedWindow)
           } else if step.kind == .type {
             try await Native.insert(step.value, into: el, pid: front.processIdentifier)
           } else {
-            try Native.act(step, element: el, pid: front.processIdentifier)
+            if semanticBackgroundPress {
+              do {
+                try Native.act(step, element: el, pid: front.processIdentifier,
+                  allowPointer: target?.acceptsForegroundInput != false)
+              } catch is Native.ForegroundInputNeeded {
+                try await waitForDestination(target, foreground: true)
+                guard let item = controls[safe: step.target - 1],
+                  Native.revalidate(item, allowingMovementIn: observedWindow) != nil
+                else { throw Problem("That control changed while waiting for its window.") }
+                try Native.act(step, element: el, pid: front.processIdentifier)
+              }
+            } else {
+              try Native.act(step, element: el, pid: front.processIdentifier)
+            }
           }
         } else if let front, nativeGranted, step.kind == .click, let point,
           step.target == 0 || controls[safe: step.target - 1]?.ref == "ocr"
@@ -1191,16 +1231,15 @@ import SwiftUI
       if relation != nil, match == nil { return description }
       if let relation, let item = controls[safe: step.target - 1], let row = item.row {
         let title = row.title.components(separatedBy: " · ").first ?? ""
-        let target = title.isEmpty ? "the requested row" : title
+        let rowName = title.isEmpty ? "the requested row" : title
         if relation.action == "play" {
           try await waitForChange(180)
           var fresh = [Control]()
           if managed {
             fresh = (try? await web.snapshot().1) ?? []
-          } else if let front, front.isActive,
-            Native.window(front.processIdentifier) == observedWindow
+          } else if let front, target?.selectedTab != false
           {
-            fresh = (try? await Native.tree(front.processIdentifier)) ?? []
+            fresh = (try? await Native.tree(front.processIdentifier, window: observedWindow)) ?? []
           }
           try Task.checkCancellation()
           if !title.isEmpty
@@ -1210,11 +1249,11 @@ import SwiftUI
             })
           {
             inspection.mark(plannedAction, .verified)
-            return "Playing " + target + "."
+            return "Playing " + rowName + "."
           }
         }
         return "Clicked " + String(item.label.drop(while: { $0 != " " }).dropFirst()) + " in "
-          + target + "."
+          + rowName + "."
       }
       if match?.kind == .type { return "Typed in " + app + "." }
       if let like {
@@ -1226,8 +1265,8 @@ import SwiftUI
             if managed {
               latest = try await web.snapshot(posts: true).1
             } else if let front {
-              try Native.verify(front.processIdentifier)
-              latest = try await Native.tree(front.processIdentifier, posts: true)
+              try await waitForDestination(target)
+              latest = try await Native.tree(front.processIdentifier, window: observedWindow, posts: true)
             } else {
               break
             }

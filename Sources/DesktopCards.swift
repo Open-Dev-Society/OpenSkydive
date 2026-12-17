@@ -298,11 +298,16 @@ extension Session {
   func showCards(_ request: CardRequest, profile: Profile) async throws -> String {
     cards.clear()
     if case .clear = request { return "Cards cleared." }
-    guard let app = NSWorkspace.shared.frontmostApplication else {
+    guard let app = destinationApp else {
       throw Problem("Select a window first.")
     }
     let pid = app.processIdentifier
-    let window = AXIsProcessTrusted() ? Native.window(pid) : nil
+    let target = destination
+    await target?.pinTab()
+    try await waitForDestination(target)
+    var profile = profile
+    if target?.acceptsForegroundInput == false { profile.vision = false }
+    let window = AXIsProcessTrusted() ? target?.window ?? Native.window(pid) : nil
     let notes: [CardContent]
     var guide = false
     if case .ink(let plan, _) = request, let local = plan.directNotes {
@@ -318,7 +323,7 @@ extension Session {
         if let prepared = await preview.take(window), !prepared.isEmpty {
           items = prepared
         } else {
-          do { items = try await Native.tree(pid) } catch {
+          do { items = try await Native.tree(pid, window: window) } catch {
             try Task.checkCancellation()
             // A missing AX tree should still allow OCR or an independent drawing.
             items = []
@@ -349,9 +354,7 @@ extension Session {
           if items.isEmpty { throw error }
         }
       }
-      guard app.isActive, window == nil || Native.window(pid) == window else {
-        throw Problem("The window changed.")
-      }
+      try await waitForDestination(target)
       switch request {
       case .guide:
         notes = ScreenGuide.targets(items)
@@ -394,7 +397,7 @@ extension Session {
       default: return ""
       }
     }
-    try Task.checkCancellation()
+    try await waitForDestination(target, foreground: true)
     let count = try cards.show(notes, app: app, window: window, guide: guide)
     if case .ink = request { return "Drawing displayed." }
     if case .explain = request { return notes.map(\.text).joined(separator: "\n") }

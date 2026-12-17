@@ -257,6 +257,7 @@ final class NotchPanel: NSPanel {
     transition?.cancel()
     followPointerScreen()
     if session.listening { session.endListening() }
+    session.composerDestination = TaskDestination.capture()
     session.expanded = true
     session.inputHeight = 44
     session.typing = true

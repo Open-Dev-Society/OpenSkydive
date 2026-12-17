@@ -97,25 +97,6 @@ import SwiftUI
     session.prepareReplyVoice()
     UserDefaults.standard.set(
       LocalWhisper.enabled ? "Whisper Turbo" : "Apple Speech", forKey: "installedTranscription")
-    // Observe only the event kind and source. Never collect keys or pointer paths.
-    NSEvent.addGlobalMonitorForEvents(matching: [
-      .keyDown, .leftMouseDown, .rightMouseDown, .leftMouseDragged,
-    ]) { [weak self] event in
-      if event.type == .keyDown, event.modifierFlags.contains(.control) {
-        if [UInt16(kVK_Space), UInt16(kVK_ANSI_D), UInt16(kVK_ANSI_S)].contains(event.keyCode) {
-          return
-        }
-        if event.modifierFlags.contains(.option),
-          [UInt16(kVK_ANSI_T), UInt16(kVK_ANSI_V)].contains(event.keyCode)
-        {
-          return
-        }
-      }
-      guard let source = event.cgEvent?.getIntegerValueField(.eventSourceUnixProcessID),
-        source != Int64(getpid()), event.type != .keyDown || event.keyCode != 53
-      else { return }
-      Task { @MainActor in self?.session.takeOver() }
-    }
     Task(priority: .utility) { await InteractionModel.shared.warmUp() }
     refreshAccess()
     session.checkHelper()

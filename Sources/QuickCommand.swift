@@ -171,6 +171,13 @@ enum QuickCommand {
 
 extension Session {
   func run(_ query: String, profile: Profile) async throws -> String {
+    let connected = web.connected && (targetsConnectedBrowser || Intent.referencesConnectedWindow(query))
+    let pinned = connected ? try await web.pinRun() : nil
+    connectedRunID = pinned
+    defer {
+      if connectedRunID == pinned { connectedRunID = nil }
+      if let pinned { Task { await web.unpinRun(pinned) } }
+    }
     defer { if !Task.isCancelled { preview.cancel() } }
     if let request = CardRequest(query) { return try await showCards(request, profile: profile) }
     if let result = try await followGuide(query) { return result }
@@ -180,13 +187,13 @@ extension Session {
       return try await postTask(plan)
     }
     if let chain = Intent.searchChain(
-      query, active: NSWorkspace.shared.frontmostApplication?.localizedName)
+      query, active: destinationApp?.localizedName)
     {
       refreshPermissions()
       let result = try await searchApp(chain.app, terms: chain.words)
       if result == "Cancelled." { return result }
       try await Task.sleep(for: .milliseconds(180))
-      guard let front = NSWorkspace.shared.frontmostApplication, front.localizedName == chain.app
+      guard let front = destinationApp, front.localizedName == chain.app
       else {
         throw Problem(result + " The app changed before the next action.")
       }
@@ -197,24 +204,21 @@ extension Session {
     if parts.count == 1 || strictReview { return try await runOne(query, profile: profile) }
     inspection.expect(parts)
     var result = ""
-    var expected = NSWorkspace.shared.frontmostApplication?.processIdentifier
     for (index, part) in parts.enumerated() {
       try Task.checkCancellation()
       status = "Step \(index + 1) of \(parts.count)"
-      guard expected == NSWorkspace.shared.frontmostApplication?.processIdentifier else {
-        throw Problem("The foreground app changed. Stopped before the next action.")
-      }
       if index == 0, let name = Intent.appCommand(
-        part, active: NSWorkspace.shared.frontmostApplication?.localizedName)
+        part, active: destinationApp?.localizedName)
       {
         inspection.interpret("Start in " + name + " and continue with the remaining steps")
         let action = inspection.start("Open " + name)
         status = "Opening " + name
-        expected = try await Desktop.launch(name)
+        let pid = try await Desktop.launch(name)
+        try followLaunchedApp(pid)
         inspection.mark(action, .verified)
         if let browser = Intent.browser(name) { preferredBrowser = browser }
-        if let expected, AXIsProcessTrusted() {
-          let root = AXUIElementCreateApplication(expected)
+        if AXIsProcessTrusted() {
+          let root = AXUIElementCreateApplication(pid)
           for _ in 0..<40 {
             if let _: AXUIElement = Native.attr(root, kAXFocusedWindowAttribute) { break }
             try await Task.sleep(for: .milliseconds(25))
@@ -225,12 +229,14 @@ extension Session {
         if result == "Cancelled." { return result }
       }
       if index + 1 < parts.count {
-        if let pid = expected, case .type = LocalRequest.parse(parts[index + 1]), permissions.ready
+        if !connected, let pid = destinationApp?.processIdentifier,
+          case .type = LocalRequest.parse(parts[index + 1]), permissions.ready
         {
           let root = AXUIElementCreateApplication(pid)
           var ready = false
           for delay in [12, 16, 24, 32, 45, 60, 80, 100, 120, 140, 160] {
             try await Task.sleep(for: .milliseconds(delay))
+            try await waitForDestination(destination, foreground: true)
             try Native.verify(pid)
             if let field: AXUIElement = Native.attr(root, kAXFocusedUIElementAttribute),
               Native.isEditable(field)
@@ -251,37 +257,45 @@ extension Session {
   }
 
   func quickInput(_ query: String) async throws -> String? {
-    guard let app = NSWorkspace.shared.frontmostApplication, permissions.ready else { return nil }
+    guard let app = destinationApp, permissions.ready else { return nil }
+    let target = destination
     let pid = app.processIdentifier
     let root = AXUIElementCreateApplication(pid)
     func window() -> AXUIElement? { Native.attr(root, kAXFocusedWindowAttribute) }
-    if let direction = QuickCommand.scroll(query), let active = window(),
-      let center = Native.center(active)
+    if let direction = QuickCommand.scroll(query), let active = target?.window ?? window()
     {
       inspection.interpret("Scroll the current window in " + (app.localizedName ?? "this app"))
       let action = inspection.start("Scroll " + direction)
       status = "Scrolling " + direction
+      try await waitForDestination(target, foreground: true)
+      guard let center = Native.center(active) else { throw Problem("The scroll window has no visible position.") }
       marker(center, status)
       defer { marker(nil, "done") }
       await arrive()
+      try await waitForDestination(target, foreground: true)
       guard window() == active else { throw Problem("The window changed before scrolling.") }
       let amount = QuickCommand.reel(query) == nil ? 420 : 790
-      try await Native.scroll(direction, pixels: amount, at: center, pid: pid)
+      try await Native.scroll(direction, pixels: amount, at: center, pid: pid) {
+        try await self.waitForDestination(target, foreground: true)
+        guard let position = Native.center(active) else { throw Problem("The scroll window closed.") }
+        return position
+      }
       inspection.mark(action, .sent)
       return "Scrolled " + direction + "."
     }
     guard let key = QuickCommand.keys[query], key != "cmd+t" else { return nil }
     let old = window()
     if key == "cmd+n" && app.bundleIdentifier != "com.apple.TextEdit" { return nil }
+    try await waitForDestination(target, foreground: true)
     try Native.press(key, pid: pid)
     if key == "cmd+n" {
       for _ in 0..<50 {
         try await Task.sleep(for: .milliseconds(25))
-        try Native.verify(pid)
         if let current = window(), current != old,
           let field: AXUIElement = Native.attr(root, kAXFocusedUIElementAttribute),
           Native.isEditable(field)
         {
+          target?.followOpenedWindow(current)
           return "Created a document."
         }
       }
