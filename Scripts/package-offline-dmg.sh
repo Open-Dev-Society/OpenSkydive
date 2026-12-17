@@ -72,18 +72,33 @@ codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
 
 volume="$work/volume"
-bash Scripts/package-pkg.sh "$app" "$volume/Install OpenSkydive.pkg"
+package="$work/Install OpenSkydive.pkg"
+bash Scripts/package-pkg.sh "$app" "$package"
+# Create the Finder layout on a small image, then resize it and write the
+# installer with a byte copy. dmgbuild's ditto path drops large flat packages.
+printf '\n' > "$volume/Install OpenSkydive.pkg"
 cp "$demo" "$volume/Listen to the Demo.wav"
 cp "$resources/AppIcon.icns" "$volume/Volume.icns"
 sips -s format png -Z 550 site/public/compare/cursor-parachute.svg --out "$work/Parachute.png" >/dev/null
 xcrun swift Installer/OfflineArtwork.swift "$work/Parachute.png" "$volume/Finder Background.png"
 
 uvx --python 3.12 --from dmgbuild==1.6.7 dmgbuild -s Installer/OfflineLayout.py -D "payload=$volume" \
-  "OpenSkydive Offline" "$work/OpenSkydive.dmg"
-hdiutil verify "$work/OpenSkydive.dmg"
+  "OpenSkydive Offline" "$work/layout.dmg"
 mkdir "$mountpoint"
+package_bytes=$(stat -f %z "$package")
+image_mib=$(( (package_bytes + 1048575) / 1048576 + 192 ))
+hdiutil resize -size "${image_mib}m" "$work/layout.dmg"
+hdiutil attach -nobrowse -mountpoint "$mountpoint" "$work/layout.dmg" -quiet
+available_kib=$(df -k "$mountpoint" | awk 'END {print $4}')
+[[ $((available_kib * 1024)) -gt "$package_bytes" ]]
+cat "$package" > "$mountpoint/Install OpenSkydive.pkg"
+cmp "$package" "$mountpoint/Install OpenSkydive.pkg"
+hdiutil detach "$mountpoint" -quiet
+# The installer payload is already compressed.
+hdiutil convert "$work/layout.dmg" -format UDRO -o "$work/OpenSkydive.dmg"
+hdiutil verify "$work/OpenSkydive.dmg"
 hdiutil attach -readonly -nobrowse -mountpoint "$mountpoint" "$work/OpenSkydive.dmg" -quiet
-cmp "$volume/Install OpenSkydive.pkg" "$mountpoint/Install OpenSkydive.pkg"
+cmp "$package" "$mountpoint/Install OpenSkydive.pkg"
 cmp "$demo" "$mountpoint/Listen to the Demo.wav"
 [[ -s "$mountpoint/.DS_Store" ]]
 hdiutil detach "$mountpoint" -quiet
