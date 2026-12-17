@@ -415,13 +415,10 @@ import SwiftUI
       }
     }
     guard appMenu.items.first?.title == "Start listening",
+      appMenu.item(withTitle: "Type a command…") != nil,
       appMenu.item(withTitle: "Updates")?.submenu?.item(withTitle: "Check for Updates…") != nil
     else { throw Problem("Missing quick actions or update check.") }
     try await checkPersonalMemory()
-    let reviewArea = CGRect(x: 0, y: 0, width: 900, height: 700)
-    let restingChat = FloatingChat.frame(in: reviewArea, avoiding: nil)
-    let target = CGPoint(x: restingChat.midX, y: restingChat.midY)
-    precondition(!FloatingChat.frame(in: reviewArea, avoiding: target).contains(target))
     precondition(Intent.resolve("go to home", active: "Vivaldi") == nil)
     precondition(Intent.appCommand("open Home app", active: "Vivaldi") == "Home")
     let xHome = ForegroundIntent.home(

@@ -55,7 +55,7 @@ Navigation uses the active app. Say **Go to home** while browsing X in Vivaldi t
 
 Open **Conversation → Conversation History** to search, resume, or delete past conversations. History is stored on this Mac and can be turned off in that window. OpenSkydive sends recent context only to the conversation’s selected AI when it needs model help. References such as **last time** can bring in a short excerpt from an earlier chat on the same profile. Setup for personal preferences and voice corrections remains under **Personal AI → Memory**.
 
-Press **Control–Option–T** to open the floating chat. It stays on screen through replies and actions until you hide it. When an action needs review, choose **Continue** or **Cancel** in chat. If chat is hidden, the review appears in a small floating card.
+When an action needs review, choose **Continue** or **Cancel** in the on-screen review card.
 
 Click the waveform to stop listening. Accepted tasks continue. The floating bar’s square stop button cancels the task and queued requests while keeping the mic on. You can also say **Cancel task**. **Esc twice** stops both the microphone and pending work.
 

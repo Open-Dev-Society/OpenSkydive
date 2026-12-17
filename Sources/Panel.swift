@@ -139,7 +139,7 @@ struct PanelView: View {
           .regularMaterial, in: RoundedRectangle(cornerRadius: 20)
         ).frame(height: 146)
       }
-      if s.notchScreenSetup { ScreenCard(s: s) } else if s.notchAccess { AccessCard(s: s) }
+      if s.screenSetup { ScreenCard(s: s) } else if s.accessNeeded { AccessCard(s: s) }
       if let shot = s.attachment { SharePreview(attachment: shot, session: s, profiles: s.models) }
       if !s.notchReview { commandBar }
     }

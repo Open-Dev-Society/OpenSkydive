@@ -15,7 +15,6 @@ import SwiftUI
   var voiceKey: EventHotKeyRef?
   private var heldShortcuts = Set<UInt32>()
   let message = DesktopMessage()
-  let chat = FloatingChat()
   let approval = FloatingApproval()
   var shortcut = ""
   let inputShortcuts: [(String, Int, Int)] = [
@@ -54,14 +53,12 @@ import SwiftUI
       return
     }
     panel = NotchPanel(session: session, screen: notchScreen)
-    chat.attach(session) { [weak self] in self?.hideChat() }
-    session.showInput = { [weak self] in self?.showChat() }
     session.usesFloatingReview = true
-    session.reviewChanged = { [weak self] in self?.updateReview() }
-    session.present = { [weak self] kind, text in
-      guard let self, !self.chat.visible else { return }
-      self.message.show(kind, text: text)
+    session.reviewChanged = { [weak self] in
+      guard let self else { return }
+      self.approval.update(self.session)
     }
+    session.present = { [weak self] kind, text in self?.message.show(kind, text: text) }
     session.dismissMessage = { [weak self] in self?.message.hide() }
     session.showVoice = { [weak self] in
       guard let self else { return }
@@ -81,7 +78,6 @@ import SwiftUI
     session.arrive = { [weak self] in await self?.feedback.arrive() }
     session.marker = { [weak self] p, name in
       self?.panel.avoidTarget(p)
-      self?.chat.avoid(p)
       self?.feedback.mark(p, name)
     }
     item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -232,7 +228,7 @@ import SwiftUI
       symbol: session.listening ? "stop.circle" : "mic",
       shortcut: voiceKey == nil ? "" : "v", modifiers: [.control, .option])
     _ = add(
-      chat.visible ? "Hide Chat" : "Show Chat", #selector(toggleChat), in: menu,
+      session.typing ? "Close input" : "Type a command…", #selector(typeCommand), in: menu,
       symbol: "keyboard", shortcut: typingKey == nil ? "" : "t", modifiers: [.control, .option])
     let notchKey = inputShortcuts.first { $0.0 == shortcut }
     _ = add(
@@ -473,7 +469,7 @@ import SwiftUI
         resume: { [weak self] conversation in
           guard let self, self.session.resumeConversation(conversation) else { return false }
           self.historyWindow?.close()
-          self.showChat()
+          self.panel.openInput()
           return true
         },
         deleted: { [weak self] id in
@@ -518,25 +514,7 @@ import SwiftUI
   }
   @objc func cancelActions() { session.cancelActions() }
   @objc func typeCommand() {
-    showChat()
-  }
-  @objc func toggleChat() { chat.visible ? hideChat() : showChat() }
-  private func showChat() {
-    if NSApp.isActive { NSApp.deactivate() }
-    panel.collapse()
-    if session.listening { session.endListening() }
-    message.hide()
-    session.chatOpen = true
-    chat.show(focus: !session.busy && session.review.isEmpty)
-    updateReview()
-  }
-  private func hideChat() {
-    chat.hide()
-    session.chatOpen = false
-    updateReview()
-  }
-  private func updateReview() {
-    approval.update(session, alongsideChat: chat.visible)
+    if session.typing { hide() } else { panel.openInput() }
   }
   @objc func microphone() {
     if session.typing { session.switchToVoice() } else { session.toggleMicrophone() }
@@ -549,7 +527,6 @@ import SwiftUI
   }
   @objc func cancelMicrophone() {
     if session.listening { session.mute() }
-    hideChat()
     message.hide()
     session.cards.clear()
   }
@@ -567,10 +544,6 @@ import SwiftUI
     }
   }
   func handleEsc(_ event: NSEvent) {
-    if chat.focused {
-      hideChat()
-      return
-    }
     if session.typing {
       hide()
       return

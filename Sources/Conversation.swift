@@ -94,7 +94,6 @@ extension Session {
     lastRequest = ""
     stop()
     history = []
-    chatTurns = []
     conversationID = UUID()
     memory.selectConversation(nil)
   }
@@ -106,7 +105,6 @@ extension Session {
     previous = profile
     conversationID = conversation.id
     history = conversation.context
-    chatTurns = conversation.turns
     memory.selectConversation(conversation.id)
     return true
   }

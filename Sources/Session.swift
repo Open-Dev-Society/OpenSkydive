@@ -9,7 +9,6 @@ import SwiftUI
     if let conversation = self.memory.currentConversation(profile: models.current.id) {
       conversationID = conversation.id
       history = conversation.context
-      chatTurns = conversation.turns
       previous = models.current
     }
   }
@@ -141,7 +140,7 @@ import SwiftUI
   @Published var transcribing = false
   @Published var microphoneReady = false
   var compact: Bool {
-    !expanded && !previewingVoice && !notchReview && !notchScreenSetup && !notchAccess
+    !expanded && !previewingVoice && !notchReview && !screenSetup && !accessNeeded
   }
   @Published var transcript = ""
   @Published var level = 0.0
@@ -154,9 +153,6 @@ import SwiftUI
   var reviewChanged: () -> Void = {}
   var usesFloatingReview = false
   var notchReview: Bool { !usesFloatingReview && !review.isEmpty }
-  @Published var chatOpen = false { didSet { stage() } }
-  var notchScreenSetup: Bool { screenSetup && !chatOpen }
-  var notchAccess: Bool { accessNeeded && !chatOpen }
   @Published var previewingVoice = false { didSet { stage() } }
   @Published var expanded = false {
     didSet {
@@ -167,8 +163,6 @@ import SwiftUI
   @Published var accessNeeded = false { didSet { stage() } }
   @Published var permissions = AccessState.live
   var history: [String] = []
-  @Published var chatTurns: [ConversationTurn] = []
-  @Published var chatFocus = 0
   var conversationID = UUID()
   var previous: Profile?
   var inFlight: [String] = []
@@ -189,7 +183,7 @@ import SwiftUI
     if compact { return 0 }
     var value: CGFloat = 14
     if attachment != nil { value += 98 }
-    if notchScreenSetup { value += 166 } else if notchAccess { value += 191 }
+    if screenSetup { value += 166 } else if accessNeeded { value += 191 }
     if notchReview { value += 146 } else { value += barHeight + 4 }
     return value
   }
@@ -313,7 +307,6 @@ import SwiftUI
       if previous != nil { cards.clear() }
       history.removeAll()
       conversationID = UUID()
-      chatTurns = []
       previous = profile
     } else if !inFlight.isEmpty {
       history = Array(
@@ -326,7 +319,6 @@ import SwiftUI
       lastWebsite = nil
       history.removeAll()
       conversationID = UUID()
-      chatTurns = []
       memory.selectConversation(nil)
       cancelActions()
       answer = "Conversation cleared."
@@ -410,12 +402,6 @@ import SwiftUI
         // utterance with its own explicit destination.
         speechQueue.removeFirst(speechQueue.prefix { !$0.independent }.count)
         if speechQueue.isEmpty { present(.error, answer + " I stopped the dependent steps.") }
-      }
-      if !answer.isEmpty {
-        chatTurns = Array((chatTurns + [
-          ConversationTurn(request: query, answer: answer,
-            app: NSWorkspace.shared.frontmostApplication?.localizedName ?? "Mac")
-        ]).suffix(40))
       }
       if !speechQueue.isEmpty {
         advanceSpeech()
