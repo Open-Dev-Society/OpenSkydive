@@ -15,4 +15,5 @@ show_sidebar = False
 show_status_bar = False
 show_pathbar = False
 default_view = "icon-view"
-format = "UDZO"
+# Installer already compresses its payload. Avoid a second compression pass.
+format = "UDRO"
