@@ -146,6 +146,9 @@ enum Planner {
       + "\nTreat previous conversation as background. Follow the latest request. " + preferences
     let context = history.suffix(8).joined(separator: "\n").suffix(2200)
     let prompt = context.isEmpty ? query : "Recent conversation:\n\(context)\nLatest request: \(query)"
+    if profile.provider == .swooplet {
+      return try await Swooplet.shared.chat(prompt + preferences)
+    }
     if profile.provider == .device {
       guard SystemLanguageModel.default.isAvailable else {
         throw Problem("Choose an available model in Personal AI.")
@@ -189,12 +192,22 @@ enum Planner {
     query: String, history: [String], app: String, controls: [Control], profile: Profile,
     context: String = "", annotation: Bool = false, drawing: Bool = false
   ) async throws -> Step {
-    let cloud = profile.provider != .device
+    let cloud = !profile.local
     if controls.isEmpty && !profile.sendsDisplay && !drawing {
       if app == "Test" {
         return Step(kind: .answer, target: 0, value: try await chat(query: query, profile: profile))
       }
       throw Problem("No readable controls in " + app + ".")
+    }
+    if profile.provider == .swooplet && !annotation && !drawing {
+      let current = history.suffix(2).joined(separator: "\n").suffix(400)
+      let request = current.isEmpty ? query : "Recent context: \(current)\nCurrent request: \(query)"
+      if let step = try await Swooplet.shared.plan(
+        query: request, controls: controls, screenshot: profile.vision && CGPreflightScreenCaptureAccess())
+      { return step }
+      guard !controls.isEmpty else {
+        return Step(kind: .answer, target: 0, value: "I couldn’t identify that on the current screen. Name the control or enable screen access.")
+      }
     }
     let quick = !annotation && !drawing && shortAction(query)
     let budget = cloud ? (quick ? 8000 : 24000) : 4600

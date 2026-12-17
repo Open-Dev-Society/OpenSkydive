@@ -55,6 +55,8 @@ Navigation uses the active app. Say **Go to home** while browsing X in Vivaldi t
 
 Open **Conversation → Conversation History** to search, resume, or delete past conversations. History is stored on this Mac and can be turned off in that window. OpenSkydive sends recent context only to the conversation’s selected AI when it needs model help. References such as **last time** can bring in a short excerpt from an earlier chat on the same profile. Setup for personal preferences and voice corrections remains under **Personal AI → Memory**.
 
+Press **Control–Option–T** to open the floating chat. It stays on screen through replies and actions until you hide it. When an action needs review, choose **Continue** or **Cancel** in chat. If chat is hidden, the review appears in a small floating card.
+
 Click the waveform to stop listening. Accepted tasks continue. The floating bar’s square stop button cancels the task and queued requests while keeping the mic on. You can also say **Cancel task**. **Esc twice** stops both the microphone and pending work.
 
 The pointer follows your mouse while you speak and moves to controls when a task runs. Hover to see the current phrase or task. Progress and answers appear on the desktop. Try **Explain this page**, then **What does number two do?**
@@ -115,6 +117,11 @@ bash Scripts/setup-caramel.sh
 Open **Preferences → Spoken replies → Reply voice** in the menu bar, select either Caramel voice and choose **Play voice sample**. Select **Voice requests** or **All replies** to have the app speak automatically. **Off** keeps automatic replies silent. Replies use the system voice if Caramel cannot start. During playback, microphone audio is held out of recognition and resumes after the reply finishes. Use **Stop speaking** to interrupt playback and keep listening.
 
 ## First run
+
+### Local Swooplet
+
+Swooplet is an optional on-device model for selecting controls and answering short questions. To install it from a source checkout, run `bash Scripts/setup-swooplet.sh`, then select **Swooplet · Local** from **Personal AI**. Add `--with-vision` to include the optional screenshot weights and enable the screenshot option for the profile. From an installed app, use the same script in `/Applications/OpenSkydive.app/Contents/Resources`. macOS grants are still required to see or act on the desktop.
+
 
 1. Hover over the notch or press **Control–Space** and click the microphone. Allow microphone and speech access if macOS asks.
 2. Say **Open Downloads**. The folder opens while the mic stays on. Click the waveform to turn the mic off before continuing setup.

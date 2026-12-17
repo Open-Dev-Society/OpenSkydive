@@ -129,6 +129,18 @@ struct ProfileForm: View {
           SystemLanguageModel.default.isAvailable
             ? "Model available" : "Enable Apple Intelligence in System Settings", systemImage: "cpu"
         )
+      } else if source == .swooplet {
+        Text("Swooplet chooses controls and answers locally. It uses the current app’s visible controls first.")
+          .fixedSize(horizontal: false, vertical: true)
+        Toggle("Look at a screenshot when controls are missing", isOn: $profile.vision)
+        Text("Screenshots stay on this Mac. Requires Screen Recording and the optional vision weights.")
+          .font(.caption).foregroundStyle(.secondary)
+        if !Swooplet.installed {
+          Link("Set up Swooplet…", destination:
+            URL(string: "https://github.com/Open-Dev-Society/OpenSkydive#local-swooplet")!)
+        } else {
+          Label("Local model installed", systemImage: "checkmark.circle")
+        }
       } else {
         if let cli = source.cli {
           Text(

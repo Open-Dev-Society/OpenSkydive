@@ -125,7 +125,7 @@ struct PanelView: View {
   }
   private var content: some View {
     VStack(spacing: 0) {
-      if !s.review.isEmpty {
+      if s.notchReview {
         VStack(alignment: .leading, spacing: 8) {
           ScrollView {
             Text(s.review).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
@@ -139,9 +139,9 @@ struct PanelView: View {
           .regularMaterial, in: RoundedRectangle(cornerRadius: 20)
         ).frame(height: 146)
       }
-      if s.screenSetup { ScreenCard(s: s) } else if s.accessNeeded { AccessCard(s: s) }
+      if s.notchScreenSetup { ScreenCard(s: s) } else if s.notchAccess { AccessCard(s: s) }
       if let shot = s.attachment { SharePreview(attachment: shot, session: s, profiles: s.models) }
-      if s.review.isEmpty { commandBar }
+      if !s.notchReview { commandBar }
     }
   }
 

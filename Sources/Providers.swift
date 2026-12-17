@@ -3,6 +3,7 @@ import SwiftUI
 
 enum Provider: String, Codable, CaseIterable {
   case device = "On Device"
+  case swooplet = "Swooplet · Local"
   case codex = "ChatGPT · Codex"
   case claude = "Claude"
   case agy = "Antigravity"
@@ -34,6 +35,7 @@ enum Provider: String, Codable, CaseIterable {
   var icon: String {
     switch self {
     case .device: return "apple.logo"
+    case .swooplet: return "cursorarrow.rays"
     case .codex: return "bubble.left.and.bubble.right"
     case .claude: return "sun.max"
     case .agy: return "triangle"
@@ -51,7 +53,8 @@ struct Profile: Identifiable, Codable, Equatable {
   var model = ""
   var endpoint = ""
   var vision = false
-  var sendsDisplay: Bool { vision && (provider == .claude || provider == .codex) }
+  var local: Bool { provider == .device || provider == .swooplet }
+  var sendsDisplay: Bool { vision && (provider == .claude || provider == .codex || provider == .swooplet) }
   var title: String { name.isEmpty ? provider.rawValue : name }
   init(_ provider: Provider) {
     self.provider = provider
@@ -310,7 +313,8 @@ enum KeyStore {
     let saved = UserDefaults.standard.data(forKey: "profiles").flatMap {
       try? JSONDecoder().decode([Profile].self, from: $0)
     }
-    let list = saved?.isEmpty == false ? saved! : Provider.allCases.map(Profile.init)
+    var list = saved?.isEmpty == false ? saved! : Provider.allCases.map(Profile.init)
+    if !list.contains(where: { $0.provider == .swooplet }) { list.append(Profile(.swooplet)) }
     all = list
     selected = UUID(uuidString: UserDefaults.standard.string(forKey: "active") ?? "") ?? list[0].id
     if !list.contains(where: { $0.id == selected }) { selected = list[0].id }

@@ -418,6 +418,10 @@ import SwiftUI
       appMenu.item(withTitle: "Updates")?.submenu?.item(withTitle: "Check for Updates…") != nil
     else { throw Problem("Missing quick actions or update check.") }
     try await checkPersonalMemory()
+    let reviewArea = CGRect(x: 0, y: 0, width: 900, height: 700)
+    let restingChat = FloatingChat.frame(in: reviewArea, avoiding: nil)
+    let target = CGPoint(x: restingChat.midX, y: restingChat.midY)
+    precondition(!FloatingChat.frame(in: reviewArea, avoiding: target).contains(target))
     precondition(Intent.resolve("go to home", active: "Vivaldi") == nil)
     precondition(Intent.appCommand("open Home app", active: "Vivaldi") == "Home")
     let xHome = ForegroundIntent.home(
@@ -979,6 +983,22 @@ import SwiftUI
     let size = try Data(contentsOf: voiceFile).count
     precondition(size > 10000)
     print("Calculator parsing and offline speech passed", size)
+    if ProcessInfo.processInfo.environment["OPENSKYDIVE_TEST_SWOOPLET"] == "1" {
+      let items = [
+        Control(ref: "@home", label: "link Home", point: nil, visible: true),
+        Control(ref: "@alerts", label: "button Notifications", point: nil, visible: true),
+      ]
+      let step = try await Swooplet.shared.plan(query: "Click Notifications", controls: items, screenshot: false)
+      guard step?.kind == .click, step?.target == 2 else {
+        throw Problem("Swooplet did not select Notifications from the local control list.")
+      }
+      let reply = try await Swooplet.shared.chat("What is 4 plus 4? Answer in one short sentence.")
+      guard reply.contains("8") || reply.localizedCaseInsensitiveContains("eight") else {
+        throw Problem("Unexpected local chat answer.")
+      }
+      print("Swooplet selected a live control ID and answered a text question locally.")
+      Swooplet.shared.stop()
+    }
     print("Checks passed")
   }
 }

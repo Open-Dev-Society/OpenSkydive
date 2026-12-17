@@ -94,6 +94,7 @@ extension Session {
     lastRequest = ""
     stop()
     history = []
+    chatTurns = []
     conversationID = UUID()
     memory.selectConversation(nil)
   }
@@ -105,6 +106,7 @@ extension Session {
     previous = profile
     conversationID = conversation.id
     history = conversation.context
+    chatTurns = conversation.turns
     memory.selectConversation(conversation.id)
     return true
   }
@@ -125,7 +127,7 @@ extension Session {
       return "What would you like me to explain or continue?"
     }
     return try await Planner.chat(
-      query: query, profile: profile, preferences: memory.context(local: profile.provider == .device),
+      query: query, profile: profile, preferences: memory.context(local: profile.local),
       history: earlier + history)
   }
 }

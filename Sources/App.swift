@@ -15,6 +15,8 @@ import SwiftUI
   var voiceKey: EventHotKeyRef?
   private var heldShortcuts = Set<UInt32>()
   let message = DesktopMessage()
+  let chat = FloatingChat()
+  let approval = FloatingApproval()
   var shortcut = ""
   let inputShortcuts: [(String, Int, Int)] = [
     ("⌃Space", kVK_Space, controlKey), ("⌃⌥Space", kVK_Space, controlKey | optionKey),
@@ -52,7 +54,14 @@ import SwiftUI
       return
     }
     panel = NotchPanel(session: session, screen: notchScreen)
-    session.present = { [weak self] kind, text in self?.message.show(kind, text: text) }
+    chat.attach(session) { [weak self] in self?.hideChat() }
+    session.showInput = { [weak self] in self?.showChat() }
+    session.usesFloatingReview = true
+    session.reviewChanged = { [weak self] in self?.updateReview() }
+    session.present = { [weak self] kind, text in
+      guard let self, !self.chat.visible else { return }
+      self.message.show(kind, text: text)
+    }
     session.dismissMessage = { [weak self] in self?.message.hide() }
     session.showVoice = { [weak self] in
       guard let self else { return }
@@ -60,9 +69,19 @@ import SwiftUI
     }
     session.hide = { [weak self] in self?.hide() }
     feedback.attach(session)
+    if args.contains("--use-swooplet"),
+      let profile = session.models.all.first(where: { $0.provider == .swooplet }),
+      Swooplet.installed
+    {
+      session.models.select(profile.id)
+    }
+    if session.models.current.provider == .swooplet && Swooplet.installed {
+      Task { try? await Swooplet.shared.warm() }
+    }
     session.arrive = { [weak self] in await self?.feedback.arrive() }
     session.marker = { [weak self] p, name in
       self?.panel.avoidTarget(p)
+      self?.chat.avoid(p)
       self?.feedback.mark(p, name)
     }
     item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -213,7 +232,7 @@ import SwiftUI
       symbol: session.listening ? "stop.circle" : "mic",
       shortcut: voiceKey == nil ? "" : "v", modifiers: [.control, .option])
     _ = add(
-      session.typing ? "Close input" : "Type a command…", #selector(typeCommand), in: menu,
+      chat.visible ? "Hide Chat" : "Show Chat", #selector(toggleChat), in: menu,
       symbol: "keyboard", shortcut: typingKey == nil ? "" : "t", modifiers: [.control, .option])
     let notchKey = inputShortcuts.first { $0.0 == shortcut }
     _ = add(
@@ -415,6 +434,7 @@ import SwiftUI
     session.mute()
     session.caramel.unload()
     session.caramel.closeStudio()
+    Swooplet.shared.stop()
   }
   @objc func access() {
     show()
@@ -453,7 +473,7 @@ import SwiftUI
         resume: { [weak self] conversation in
           guard let self, self.session.resumeConversation(conversation) else { return false }
           self.historyWindow?.close()
-          self.panel.openInput()
+          self.showChat()
           return true
         },
         deleted: { [weak self] id in
@@ -498,7 +518,25 @@ import SwiftUI
   }
   @objc func cancelActions() { session.cancelActions() }
   @objc func typeCommand() {
-    if session.typing { hide() } else { panel.openInput() }
+    showChat()
+  }
+  @objc func toggleChat() { chat.visible ? hideChat() : showChat() }
+  private func showChat() {
+    if NSApp.isActive { NSApp.deactivate() }
+    panel.collapse()
+    if session.listening { session.endListening() }
+    message.hide()
+    session.chatOpen = true
+    chat.show(focus: !session.busy && session.review.isEmpty)
+    updateReview()
+  }
+  private func hideChat() {
+    chat.hide()
+    session.chatOpen = false
+    updateReview()
+  }
+  private func updateReview() {
+    approval.update(session, alongsideChat: chat.visible)
   }
   @objc func microphone() {
     if session.typing { session.switchToVoice() } else { session.toggleMicrophone() }
@@ -511,6 +549,7 @@ import SwiftUI
   }
   @objc func cancelMicrophone() {
     if session.listening { session.mute() }
+    hideChat()
     message.hide()
     session.cards.clear()
   }
@@ -528,6 +567,10 @@ import SwiftUI
     }
   }
   func handleEsc(_ event: NSEvent) {
+    if chat.focused {
+      hideChat()
+      return
+    }
     if session.typing {
       hide()
       return
