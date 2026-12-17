@@ -3,6 +3,7 @@ import SwiftUI
 
 @MainActor final class Session: ObservableObject {
   let models = Profiles()
+  let inspection = RunInspection()
   let memory: PersonalMemory
   init(memory: PersonalMemory? = nil) {
     self.memory = memory ?? PersonalMemory()
@@ -108,6 +109,7 @@ import SwiftUI
   var taskActivity: (Bool) -> Void = { _ in }
   @Published var status = "" {
     didSet {
+      inspection.updatePhase(status)
       // Keep intermediate steps in the notch. A status change used to
       // read the front window and create two hosting views on every step.
       if status.isEmpty != oldValue.isEmpty {
@@ -237,6 +239,7 @@ import SwiftUI
   func interrupt() {
     silence()
     work?.cancel()
+    inspection.finish("Stopped.", interrupted: true)
     awaitingFirstPlan = false
     work = nil
     priorGuide = nil
@@ -329,6 +332,7 @@ import SwiftUI
       priorGuide = (window, cards.numbered)
     }
     lastRequest = query
+    inspection.begin(query, dictated: dictated)
     status = "Starting"
     let personal = memory.command(query)
     let remember =
@@ -344,16 +348,20 @@ import SwiftUI
         try Task.checkCancellation()
         let result: String
         if let personal {
+          inspection.interpret("Use personal memory")
           result = try await useMemory(personal)
         } else if let snapshot {
+          inspection.interpret("Read the shared window")
           result = try await describe(snapshot, query: query, profile: profile)
         } else if ForegroundIntent.isFollowUp(query) {
+          inspection.interpret("Continue the conversation")
           result = try await conversationReply(query, profile: profile)
         } else if Planner.isStandaloneQuestion(query)
           && ForegroundIntent.label(query) == nil
           && QuickCommand.target(query) == nil
           && query.range(of: #"(?i)^(?:write|show)\b"#, options: .regularExpression) == nil
         {
+          inspection.interpret("Answer a question")
           result = try await conversationReply(query, profile: profile)
         } else {
           result = try await run(query, profile: profile)
@@ -377,6 +385,7 @@ import SwiftUI
         }
         history = Array(history.suffix(12))
         answer = result
+        inspection.finish(result, interrupted: result == "Cancelled.")
         if cards.displayed == 0 && !result.isEmpty && speechQueue.isEmpty {
           present(.answer, result)
         } else {
@@ -391,6 +400,7 @@ import SwiftUI
           answer =
             "macOS hasn’t granted this copy device control. Open Settings and enable the running OpenSkydive app."
         }
+        inspection.finish(answer, interrupted: true)
         failed = true
       }
       inFlight = []
@@ -398,9 +408,9 @@ import SwiftUI
       status = ""
       work = nil
       if failed && !speechQueue.isEmpty {
-        // A failed prerequisite invalidates dependent actions, not a new
-        // utterance with its own explicit destination.
-        speechQueue.removeFirst(speechQueue.prefix { !$0.independent }.count)
+        // A failed prerequisite invalidates dependent actions. A fresh
+        // navigation or scroll request can still work in the current view.
+        speechQueue.removeFirst(speechQueue.prefix { !$0.canStartAfterFailure }.count)
         if speechQueue.isEmpty { present(.error, answer + " I stopped the dependent steps.") }
       }
       if !speechQueue.isEmpty {
@@ -431,6 +441,11 @@ import SwiftUI
       Intent.browser($0)
     }
     refreshPermissions()
+    if let browser = activeBrowser, let title = ForegroundIntent.videoTitle(query),
+      let result = try await openVideoInYouTube(title, browser: browser, profile: profile)
+    {
+      return result
+    }
     if !strictReview, !web.active, let front = NSWorkspace.shared.frontmostApplication {
       if front.bundleIdentifier == "com.apple.finder", ForegroundIntent.label(query) == "home" {
         guard NSWorkspace.shared.open(FileManager.default.homeDirectoryForCurrentUser) else {
@@ -505,8 +520,13 @@ import SwiftUI
       query,
       active: NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.calculator")
     {
+      inspection.interpret(calc.requestedApp ? "Enter a calculation in Calculator" : "Calculate locally")
+      let action = inspection.start(inspection.understanding)
       status = "Calculating"
-      return try await calc.perform()
+      let result = try await calc.perform()
+      inspection.mark(action, calc.requestedApp && !result.contains("Verified in Calculator")
+        ? .sent : .verified)
+      return result
     }
     for _ in 0..<6 {
       try Task.checkCancellation()
@@ -540,9 +560,12 @@ import SwiftUI
           preferredBrowser = Intent.browser(name)
           return "\(name) is already in front."
         }
+        inspection.interpret("Bring \(name) to the foreground")
+        let action = inspection.start("Open " + name)
         status = "Opening " + name
         let openedPID = try await Desktop.launch(name)
         try Task.checkCancellation()
+        inspection.mark(action, .verified)
         if let b = Intent.browser(name) { preferredBrowser = b }
         if case .first(_, let rest) = route {
           inFlight.append("Opened " + name)
@@ -555,22 +578,29 @@ import SwiftUI
         }
         return "Opened \(name)."
       case .folder(let url):
+        inspection.interpret("Open \(url.lastPathComponent) in Finder")
+        let action = inspection.start(inspection.understanding)
         guard NSWorkspace.shared.open(url) else {
           throw Problem("I couldn’t open \(url.lastPathComponent).")
         }
+        inspection.mark(action, .sent)
         return "Opened \(url.lastPathComponent)."
       case .web(let url, let browser):
         lastWebsite = url
         let destination = (url.host ?? "page") + (url.port.map { ":\($0)" } ?? "")
+        inspection.interpret("Navigate to " + destination)
+        let action = inspection.start("Open " + destination + " in " + (browser ?? "the default browser"))
         if browser == "Vivaldi" && web.active {
           status = "Loading page"
           try await web.open(url, current: placement == .current)
+          inspection.mark(action, .verified)
           return "Opened " + destination + " in connected Vivaldi."
         }
         if browser == "Vivaldi", placement == .automatic,
           let name = Intent.service(url), try await selectTab(name, host: url.host)
         {
           preferredBrowser = browser
+          inspection.mark(action, .verified)
           return "Opened " + destination + " in Vivaldi."
         }
         status = "Opening " + (browser ?? "browser")
@@ -580,15 +610,18 @@ import SwiftUI
           try await Native.openInVivaldiTab(url, app: front)
         {
           preferredBrowser = browser
+          inspection.mark(action, .sent)
           return "Navigated to " + destination + " in this Vivaldi tab."
         }
         let used = try await Desktop.navigate(url, in: browser)
         try Task.checkCancellation()
+        inspection.mark(action, .sent)
         if let browser { preferredBrowser = browser }
         if used == "Vivaldi", permissions.ready, let host = url.host,
           Intent.service(url) != nil, speechQueue.first?.independent == false
         {
           try await waitForSite(host)
+          inspection.mark(action, .verified)
         }
         return "Opened \(destination) in \(used)."
       }
@@ -687,6 +720,9 @@ import SwiftUI
         throw Problem("The active app changed. Stopped before inspecting another window.")
       }
       let app = managed ? "Vivaldi" : front?.localizedName ?? "Finder"
+      if inspection.understanding.isEmpty {
+        inspection.interpret("Use the current window in " + app)
+      }
       let nativeGranted = AXIsProcessTrusted()
       var trusted = managed || nativeGranted
       if !trusted {
@@ -884,7 +920,14 @@ import SwiftUI
                 "The proposed key was invalid. Use a numbered visible control or answer with what is missing. No keys were sent."
               ] : []),
           app: app,
-          controls: controls, profile: profile, context: context)
+          controls: controls, profile: profile, context: context,
+          includePlan: actions.isEmpty && !redirected)
+        if let intent = step.intent, !intent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+          inspection.interpret(intent)
+        }
+        if let plan = step.plan, !plan.isEmpty, inspection.plan.isEmpty {
+          inspection.expect(Array(plan.prefix(3)))
+        }
       }
       try Task.checkCancellation()
       if step.kind == .answer || step.kind == .finish {
@@ -934,9 +977,11 @@ import SwiftUI
         if let canonical = Intent.application(step.value) { step.value = canonical }
       }
       let (description, args, originalPoint) = try step.action(controls, app: app, vision: vision)
+      let plannedAction = inspection.start(description, source: match == nil ? "AI planner" : "Local")
       var point = originalPoint
       if managed && step.kind == .point {
         try await web.perform(step, controls)
+        inspection.mark(plannedAction, .verified)
         return description
       }
       if step.kind == .point {
@@ -950,6 +995,7 @@ import SwiftUI
             window: observedWindow, guide: true)
         }
         marker(point, String(description.prefix(40)))
+        inspection.mark(plannedAction, .verified)
         return step.value.isEmpty || step.target == 0 ? description : step.value
       }
       if step.kind == .scroll {
@@ -1034,6 +1080,7 @@ import SwiftUI
               guard Native.window(front.processIdentifier) == observedWindow else {
                 throw Problem("The window changed before I could use that control.")
               }
+              inspection.mark(plannedAction, .stopped)
               continue
             }
             throw Problem("The control moved or changed before I could use it. Try again when it’s visible.")
@@ -1138,6 +1185,7 @@ import SwiftUI
         }
       }
       try Task.checkCancellation()
+      inspection.mark(plannedAction, step.kind == .launch ? .verified : .sent)
       if !inFlight.isEmpty { inFlight.append("Completed: " + description) }
       actions.append(description)
       if relation != nil, match == nil { return description }
@@ -1161,6 +1209,7 @@ import SwiftUI
                 && ($0.name == "pause" || $0.name.hasPrefix("pause "))
             })
           {
+            inspection.mark(plannedAction, .verified)
             return "Playing " + target + "."
           }
         }
@@ -1190,6 +1239,7 @@ import SwiftUI
             button.alreadyLiked,
             button.post == original.post, button.pageURL == original.pageURL
           {
+            inspection.mark(plannedAction, .verified)
             return "Liked."
           }
         }

@@ -38,6 +38,29 @@ struct BrowserTabs {
   var page: AXUIElement?
   var url: URL? { page.flatMap { Native.attr($0, kAXURLAttribute) as URL? } }
 
+  static func pageURL(in window: AXUIElement, browser: String) async -> URL? {
+    if browser == "Vivaldi" { return await read(window).url }
+    let deadline = ContinuousClock.now + .milliseconds(300)
+    var remaining = 180
+    func find(_ node: AXUIElement, depth: Int) -> URL? {
+      guard remaining > 0, depth < 20, !Task.isCancelled, ContinuousClock.now < deadline else {
+        return nil
+      }
+      remaining -= 1
+      if (Native.attr(node, kAXRoleAttribute) as String?) == "AXWebArea" {
+        guard let url: URL = Native.attr(node, kAXURLAttribute),
+          ["http", "https"].contains(url.scheme ?? "")
+        else { return nil }
+        return url
+      }
+      for child in (Native.attr(node, kAXChildrenAttribute) as [AXUIElement]?) ?? [] {
+        if let url = find(child, depth: depth + 1) { return url }
+      }
+      return nil
+    }
+    return find(window, depth: 0)
+  }
+
   // The Vivaldi UI is itself a web area. Stop at the embedded page boundary
   // so neither page buttons nor a fake tab strip can become browser targets.
   static func read(_ window: AXUIElement) async -> BrowserTabs {

@@ -9,6 +9,7 @@ import SwiftUI
   let feedback = Feedback()
   var prefs: NSWindow?
   var historyWindow: NSWindow?
+  private var inspector: NSPanel?
   var item: NSStatusItem!
   var hotKey: EventHotKeyRef?
   var typingKey: EventHotKeyRef?
@@ -143,6 +144,7 @@ import SwiftUI
     if args.contains("--request-screen") {
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.session.requestScreen() }
     }
+    if args.contains("--show-run-inspector") { toggleRunInspector() }
     if args.contains("--smoke") {
       Task { @MainActor in
         do {
@@ -256,6 +258,8 @@ import SwiftUI
     _ = add("Open connected Vivaldi window", #selector(webOpen), in: workspace)
     if session.web.connected { _ = add("Close connected window", #selector(webClose), in: workspace) }
     workspace.addItem(.separator())
+    _ = add(inspector?.isVisible == true ? "Hide Run Inspector" : "Show Run Inspector",
+      #selector(toggleRunInspector), in: workspace, symbol: "list.bullet.rectangle")
     let review = add("Review every step", #selector(toggleReview), in: workspace)
     review.state = session.strictReview ? .on : .off
 
@@ -454,6 +458,28 @@ import SwiftUI
   @objc func clear() {
     session.newConversation()
     show()
+  }
+  @objc func toggleRunInspector() {
+    if let inspector {
+      if inspector.isVisible { inspector.orderOut(nil) } else { inspector.orderFrontRegardless() }
+      return
+    }
+    let panel = NSPanel(
+      contentRect: NSRect(x: 0, y: 0, width: 374, height: 410),
+      styleMask: [.titled, .closable, .resizable, .utilityWindow, .nonactivatingPanel],
+      backing: .buffered, defer: false)
+    panel.title = "OpenSkydive Run Inspector"
+    panel.isReleasedWhenClosed = false
+    panel.isFloatingPanel = true
+    panel.hidesOnDeactivate = false
+    panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+    panel.contentView = NSHostingView(rootView: RunInspectorView(run: session.inspection))
+    if let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) {
+      panel.setFrameTopLeftPoint(NSPoint(
+        x: screen.visibleFrame.maxX - panel.frame.width - 18, y: screen.visibleFrame.maxY - 56))
+    }
+    inspector = panel
+    panel.orderFrontRegardless()
   }
   @objc func showHistory() {
     hide()

@@ -529,6 +529,17 @@ import SwiftUI
     precondition(SpokenStep("Open Gmail", startsTurn: true).independent)
     precondition(!SpokenStep("Open Gmail", startsTurn: false).independent)
     precondition(!SpokenStep("click Send", startsTurn: true).independent)
+    precondition(SpokenStep("Scroll down", startsTurn: true).canStartAfterFailure)
+    precondition(!SpokenStep("Scroll down", startsTurn: false).canStartAfterFailure)
+    precondition(!SpokenStep("Then scroll down", startsTurn: true).canStartAfterFailure)
+    precondition(ForegroundIntent.videoTitle("Open OpenAI Skydive video") == "OpenAI Skydive")
+    precondition(ForegroundIntent.videoTitle("Play the first video") == nil)
+    precondition(ForegroundIntent.videoTitle("Search Google for OpenAI Skydive video") == nil)
+    let namedVideo = URL(string: "https://www.youtube.com/watch?v=PTuBIC_1tmc&feature=search")!
+    precondition(ForegroundIntent.youtubeVideoID(namedVideo) == "PTuBIC_1tmc")
+    precondition(ForegroundIntent.youtubeVideoID(URL(string: "https://youtube.com.example.org/watch?v=PTuBIC_1tmc")!) == nil)
+    precondition(ForegroundIntent.videoTitleMatches("Meet OpenAI Skydive", requested: "OpenAI Skydive"))
+    precondition(!ForegroundIntent.videoTitleMatches("OpenAI announcement", requested: "OpenAI Skydive"))
     var plans = LiveSpeech()
     precondition(
       plans.update("Open Gmail. Scroll down.", final: true) == ["Open Gmail", "Scroll down."])

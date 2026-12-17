@@ -134,14 +134,15 @@ struct LiveSpeech {
 
 struct SpokenStep {
   let command: String
+  let startsTurn: Bool
   let independent: Bool
 
   init(_ command: String, startsTurn: Bool) {
     self.command = command
-    guard startsTurn, ForegroundIntent.label(command) == nil,
+    self.startsTurn = startsTurn && Intent.group(command, #"^(?:and|then|next)\b"#) == nil
+    guard self.startsTurn, ForegroundIntent.label(command) == nil,
       Intent.navigation(command).tab == .automatic,
-      Intent.strip(Intent.clean(command), Intent.opening) != Intent.clean(command),
-      Intent.group(command, #"^(?:and|then|next)\b"#) == nil
+      Intent.strip(Intent.clean(command), Intent.opening) != Intent.clean(command)
     else {
       independent = false
       return
@@ -150,6 +151,11 @@ struct SpokenStep {
     case .app, .web, .folder: independent = true
     default: independent = false
     }
+  }
+
+  var canStartAfterFailure: Bool {
+    independent || (startsTurn && (QuickCommand.scroll(command) != nil
+      || ForegroundIntent.label(command) != nil))
   }
 }
 

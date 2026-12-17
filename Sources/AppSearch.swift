@@ -145,6 +145,8 @@ extension Session {
     guard !terms.isEmpty, terms.utf8.count < 2048,
       terms.rangeOfCharacter(from: .controlCharacters) == nil
     else { throw Problem("Use a single search phrase.") }
+    inspection.interpret("Search inside " + app)
+    let action = inspection.start("Search " + app + " for “" + terms + "”")
     if strictReview {
       status = "Review"
       review = "Search in \(app) for \(terms)"
@@ -159,6 +161,7 @@ extension Session {
           throw Problem("I couldn’t build the Spotify search.")
         }
         _ = try await Desktop.navigate(url, in: preferredBrowser)
+        inspection.mark(action, .sent)
         return "Opened Spotify search in the browser."
       }
       guard Bundle(url: installed)?.bundleIdentifier == "com.spotify.client",
@@ -180,15 +183,19 @@ extension Session {
           if controls.contains(where: {
             $0.role == "webarea" && $0.name.localizedCaseInsensitiveContains(terms)
           }) {
+            inspection.mark(action, .verified)
             return "Showing Spotify results for “\(terms)”."
           }
         }
       }
+      inspection.mark(action, .sent)
       return "Sent “\(terms)” to Spotify search."
     }
     let pid = try await Desktop.launch(app)
     guard permissions.ready else { throw Problem(Native.access) }
-    return try await searchWindow(pid: pid, app: app, terms: terms)
+    let result = try await searchWindow(pid: pid, app: app, terms: terms)
+    inspection.mark(action, .verified)
+    return result
   }
 
   func searchWindow(pid: pid_t, app: String, terms: String) async throws -> String {

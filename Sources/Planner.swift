@@ -19,6 +19,10 @@ struct Step: Codable {
   var target: Int
   @Guide(description: "App name, exact text to type, key combo, or helpful reply. Empty for click.")
   var value: String
+  @Guide(description: "Optional short user-facing description of the task and intended app or site.")
+  var intent: String?
+  @Guide(description: "Optional short list of intended actions. Describe the plan, without private reasoning.")
+  var plan: [String]?
 
   func control(in controls: [Control]) throws -> Control {
     guard target > 0, target <= controls.count else {
@@ -190,7 +194,8 @@ enum Planner {
 
   static func next(
     query: String, history: [String], app: String, controls: [Control], profile: Profile,
-    context: String = "", annotation: Bool = false, drawing: Bool = false
+    context: String = "", annotation: Bool = false, drawing: Bool = false,
+    includePlan: Bool = false
   ) async throws -> Step {
     let cloud = !profile.local
     if controls.isEmpty && !profile.sendsDisplay && !drawing {
@@ -230,7 +235,8 @@ enum Planner {
         : instructions
     if cloud {
       do {
-        return try await external(prompt, profile: profile, rulesOverride: rules, quick: quick)
+        return try await external(prompt, profile: profile, rulesOverride: rules, quick: quick,
+          includePlan: includePlan)
       } catch Profile.ClaudeError.quota where !controls.isEmpty && SystemLanguageModel.default.isAvailable {
         try Task.checkCancellation()
       }
@@ -261,7 +267,7 @@ enum Planner {
 
   static func external(
     _ prompt: String, profile: Profile, rulesOverride: String? = nil, attachment: Data? = nil,
-    quick: Bool = false
+    quick: Bool = false, includePlan: Bool = false
   )
     async throws -> Step
   {
@@ -272,16 +278,22 @@ enum Planner {
     try fm.createDirectory(
       at: dir, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
     defer { try? fm.removeItem(at: dir) }
-    let schema: Object = [
-      "type": "object", "additionalProperties": false, "required": ["kind", "target", "value"],
-      "properties": [
-        "kind": ["type": "string", "enum": Kind.allCases.map(\.rawValue)] as Object,
-        "target": ["type": "integer"], "value": ["type": "string"],
-      ],
+    var fields: Object = [
+      "kind": ["type": "string", "enum": Kind.allCases.map(\.rawValue)] as Object,
+      "target": ["type": "integer"], "value": ["type": "string"],
     ]
     var rules =
       (rulesOverride ?? instructions)
       + "\nReturn kind, target (integer, 0 if unused), value (string, empty if unused)."
+    if includePlan {
+      fields["intent"] = ["type": "string"]
+      fields["plan"] = ["type": "array", "items": ["type": "string"]]
+      rules += "\nFor the user's run inspector, give a one-sentence intent including the chosen app or site and up to three short intended actions in plan. Use the current observation. Do not include private reasoning or repeat private input text. The plan is tentative; the kind, target and value still specify only the next action."
+    }
+    let schema: Object = [
+      "type": "object", "additionalProperties": false,
+      "required": fields.keys.sorted(), "properties": fields,
+    ]
     if let attachment, profile.provider == .codex {
       try attachment.write(to: dir.appendingPathComponent("window.jpg"))
     }

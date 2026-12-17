@@ -195,6 +195,7 @@ extension Session {
     }
     let parts = QuickCommand.parts(query)
     if parts.count == 1 || strictReview { return try await runOne(query, profile: profile) }
+    inspection.expect(parts)
     var result = ""
     var expected = NSWorkspace.shared.frontmostApplication?.processIdentifier
     for (index, part) in parts.enumerated() {
@@ -206,8 +207,11 @@ extension Session {
       if index == 0, let name = Intent.appCommand(
         part, active: NSWorkspace.shared.frontmostApplication?.localizedName)
       {
+        inspection.interpret("Start in " + name + " and continue with the remaining steps")
+        let action = inspection.start("Open " + name)
         status = "Opening " + name
         expected = try await Desktop.launch(name)
+        inspection.mark(action, .verified)
         if let browser = Intent.browser(name) { preferredBrowser = browser }
         if let expected, AXIsProcessTrusted() {
           let root = AXUIElementCreateApplication(expected)
@@ -254,6 +258,8 @@ extension Session {
     if let direction = QuickCommand.scroll(query), let active = window(),
       let center = Native.center(active)
     {
+      inspection.interpret("Scroll the current window in " + (app.localizedName ?? "this app"))
+      let action = inspection.start("Scroll " + direction)
       status = "Scrolling " + direction
       marker(center, status)
       defer { marker(nil, "done") }
@@ -261,6 +267,7 @@ extension Session {
       guard window() == active else { throw Problem("The window changed before scrolling.") }
       let amount = QuickCommand.reel(query) == nil ? 420 : 790
       try await Native.scroll(direction, pixels: amount, at: center, pid: pid)
+      inspection.mark(action, .sent)
       return "Scrolled " + direction + "."
     }
     guard let key = QuickCommand.keys[query], key != "cmd+t" else { return nil }

@@ -48,6 +48,7 @@ extension Session {
     }
     let pid = front.processIdentifier
     let name = front.localizedName ?? "the active app"
+    inspection.interpret("Use the focused field in " + name)
     let text: String
     let finding: Bool
     switch command {
@@ -63,6 +64,7 @@ extension Session {
     else {
       throw Problem("Use a single line up to 10,000 bytes.")
     }
+    let action = inspection.start(finding ? "Find in " + name : "Type in " + name)
     let root = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(root, 0.65)
     func focused() -> AXUIElement? { Native.attr(root, kAXFocusedUIElementAttribute) }
@@ -117,6 +119,7 @@ extension Session {
     try ensureFront()
     guard focused() == field else { throw Problem("The text field changed. Typing stopped.") }
     try await Native.insert(text, into: field, pid: pid)
+    inspection.mark(action, Native.webEditor(field) ? .verified : .sent)
     return finding ? "Entered the search in " + name + "." : "Typed in " + name + "."
   }
 }
