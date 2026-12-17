@@ -13,6 +13,9 @@ def main():
 
     output = sys.stdout.buffer
     engine = CaramelEngine(root / "weights")
+    # Compile the streaming path as soon as the app starts the worker.
+    # The warm-up samples stay in this process.
+    next(engine.stream("Ready."), None)
 
     for line in sys.stdin:
         request = json.loads(line)
