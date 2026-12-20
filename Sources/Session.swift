@@ -178,7 +178,8 @@ import SwiftUI
   var arrive: () async -> Void = {}
   var marker: (CGPoint?, String) -> Void = { _, _ in }
   var work: Task<Void, Never>?
-  var awaitingFirstPlan = false
+  var awaitingPlan = false
+  var directionChangePending = false
   var preferredBrowser: String?
   @Published var lastRequest = ""
   @Published var strictReview = UserDefaults.standard.bool(forKey: "strictReview") {
@@ -241,7 +242,8 @@ import SwiftUI
     silence()
     work?.cancel()
     inspection.finish("Stopped.", interrupted: true)
-    awaitingFirstPlan = false
+    awaitingPlan = false
+    directionChangePending = false
     work = nil
     priorGuide = nil
     approve(false)
@@ -339,7 +341,7 @@ import SwiftUI
     let personal = memory.command(query)
     let remember =
       personal == nil && snapshot == nil && WorkspaceContext.Request.parse(query) == nil
-      && !QuickCommand.parts(query).contains(where: {
+      && !QuickCommand.parts(Intent.withoutConnectedWindowSuffix(query)).contains(where: {
         LocalRequest.parse($0) != nil || QuickCommand.entry($0) != nil
           || FeedAction.parse($0) != nil || CardRequest($0)?.isLocalOnly == true
       })
@@ -368,7 +370,7 @@ import SwiftUI
         } else {
           result = try await run(query, profile: profile)
         }
-        try Task.checkCancellation()
+        try checkForDirectionChange()
         if personal == nil, snapshot == nil, let app = Intent.appCommand(query),
           let active = NSWorkspace.shared.frontmostApplication,
           active.bundleURL == Desktop.findApp(app)
@@ -393,6 +395,8 @@ import SwiftUI
         } else {
           dismissMessage()
         }
+      } catch is DirectionChanged {
+        inspection.finish("Changed direction at your request.", interrupted: true)
       } catch {
         guard !Task.isCancelled else { return }
         answer = error.localizedDescription
@@ -425,10 +429,10 @@ import SwiftUI
     }
   }
   func runOne(
-    _ query: String, profile: Profile, localOnly: Bool = false,
+    _ query: String, profile: Profile, partOfChain: Bool = false,
     afterSearch: (pid: pid_t, result: String)? = nil
   ) async throws -> String {
-    try Task.checkCancellation()
+    try checkForDirectionChange()
     let connectedTarget = targetsConnectedBrowser || (web.connected &&
       Intent.referencesConnectedWindow(query))
     if !connectedTarget && destination == nil { destination = TaskDestination.capture() }
@@ -657,9 +661,8 @@ import SwiftUI
     {
       return try await calc.perform()
     }
-    let plain = Intent.strip(
-      Intent.clean(query).lowercased(), #"\s+in (?:the )?connected (?:window|vivaldi)$"#)
-    let targetQuery = Intent.strip(query, #"\s+in (?:the )?connected (?:window|vivaldi)[.!?]?$"#)
+    let targetQuery = Intent.withoutConnectedWindowSuffix(query)
+    let plain = Intent.clean(targetQuery).lowercased()
     let stayHere = ForegroundIntent.label(targetQuery) != nil
     let feed = FeedAction.parse(targetQuery)
     let relation = feed == nil ? RowRequest(targetQuery) : nil
@@ -713,18 +716,22 @@ import SwiftUI
       }
       return "Done in \(app)."
     }
-    if localOnly && feed == nil && relation == nil && QuickCommand.target(plain) == nil {
-      throw Problem("That shortcut isn’t available in the current app.")
-    }
     var actions = [String]()
+    var lastAction: String?
     var progress = ScrollProgress()
     var profile = profile
     if connectedTarget || destination?.acceptsForegroundInput == false { profile.vision = false }
     let vision = profile.sendsDisplay
-    var redirected = false
+    var recovery: String?
     var refreshedTarget = false
+    func reconsider(_ reason: String, note: String) throws {
+      guard recovery == nil else { throw Problem(reason) }
+      recovery = note
+      let retry = inspection.start(reason, source: "AI planner")
+      inspection.mark(retry, .stopped)
+    }
     for attempt in 0..<15 {
-      try Task.checkCancellation()
+      try checkForDirectionChange()
       status = "Looking"
       let target = destination
       let front = destinationApp
@@ -903,7 +910,7 @@ import SwiftUI
       if let match {
         step = match
       } else {
-        if localOnly || named?.kind == .type {
+        if named?.kind == .type {
           throw Problem("I couldn’t identify a unique control. Check the field or button name.")
         }
         status = "Planning in " + app
@@ -919,25 +926,18 @@ import SwiftUI
         {
           context += "\nActive browser site: " + String(host.prefix(180))
         }
-        // Only a pending first decision can be superseded by a fresh
-        // destination. Never interrupt an action already being delivered.
-        if actions.isEmpty && query == lastRequest && !localOnly && afterSearch == nil {
-          awaitingFirstPlan = true
-        }
-        defer { if !Task.isCancelled { awaitingFirstPlan = false } }
+        awaitingPlan = true
+        defer { if !Task.isCancelled { awaitingPlan = false } }
         var stepProfile = profile
         if target?.acceptsForegroundInput == false { stepProfile.vision = false }
         step = try await Planner.next(
           query: query,
           history: memory.earlierContext(for: query, profile: profile.id, excluding: conversationID)
             + history + (afterSearch.map { [$0.result] } ?? []) + actions
-            + (redirected
-              ? [
-                "The proposed key was invalid. Use a numbered visible control or answer with what is missing. No keys were sent."
-              ] : []),
+            + (recovery.map { [$0] } ?? []),
           app: app,
           controls: controls, profile: stepProfile, context: context,
-          includePlan: actions.isEmpty && !redirected)
+          includePlan: actions.isEmpty && recovery == nil)
         if let intent = step.intent, !intent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
           inspection.interpret(intent)
         }
@@ -945,8 +945,11 @@ import SwiftUI
           inspection.expect(Array(plan.prefix(3)))
         }
       }
-      try Task.checkCancellation()
+      try checkForDirectionChange()
       if step.kind == .answer || step.kind == .finish {
+        if partOfChain && step.kind == .answer {
+          throw Problem(step.value.isEmpty ? "I couldn’t complete this step." : step.value)
+        }
         if step.kind == .answer, !managed, let front, let observedWindow,
           step.value.range(of: #"^\s*\d+\s*\|"#, options: .regularExpression) != nil,
           let notes = try? CardContent.decode(step, items: controls),
@@ -957,12 +960,10 @@ import SwiftUI
         }
         return step.value.isEmpty ? (actions.last ?? "Ready.") : step.value
       }
-      if step.kind == .press, relation != nil || redirected || (try? Native.key(step.value)) == nil
+      if step.kind == .press, relation != nil || (try? Native.key(step.value)) == nil
       {
-        if redirected {
-          throw Problem("I couldn’t identify a control for that action. No keys were sent.")
-        }
-        redirected = true
+        try reconsider("I couldn’t use the proposed shortcut. No keys were sent.",
+          note: "The last proposed key could not be used and was never sent. Pick an enabled numbered control from the new observation, or explain what is missing.")
         continue
       }
       if let relation, match == nil {
@@ -982,7 +983,7 @@ import SwiftUI
       }
       if !trusted && step.kind != .launch && step.kind != .point { throw Problem(Native.access) }
       if step.kind == .launch {
-        if scopedPID != nil || stayHere {
+        if scopedPID != nil || stayHere || partOfChain || managed {
           throw Problem(
             "I couldn’t complete the action inside " + app
               + ". I stopped before opening another app.")
@@ -992,15 +993,26 @@ import SwiftUI
         }
         if let canonical = Intent.application(step.value) { step.value = canonical }
       }
-      let (description, args, originalPoint) = try step.action(controls, app: app, vision: vision)
-      let plannedAction = inspection.start(description, source: match == nil ? "AI planner" : "Local")
+      let description: String
+      let args: [String]
+      let originalPoint: CGPoint?
+      do {
+        (description, args, originalPoint) = try step.action(controls, app: app, vision: vision)
+      } catch {
+        guard match == nil else { throw error }
+        try reconsider(error.localizedDescription,
+          note: "The last proposed action was rejected before input. Use a different, enabled and visible control from the new observation, or explain what is missing.")
+        continue
+      }
       var point = originalPoint
       if managed && step.kind == .point {
+        let plannedAction = inspection.start(description, source: match == nil ? "AI planner" : "Local")
         try await web.perform(step, controls)
         inspection.mark(plannedAction, .verified)
         return description
       }
       if step.kind == .point {
+        let plannedAction = inspection.start(description, source: match == nil ? "AI planner" : "Local")
         guard let point else {
           throw Problem("I found the control, but it has no screen position.")
         }
@@ -1020,12 +1032,13 @@ import SwiftUI
         }
       } else {
         progress = ScrollProgress()
-        guard actions.last != description else {
-          throw Problem(
-            "I already tried that action and couldn’t verify a change. I stopped before repeating it."
-          )
+        if lastAction == description {
+          try reconsider("I stopped before repeating an action I’d already sent.",
+            note: "That action was already sent once. Never repeat it. Look for a different control that advances the same request, or explain what you can verify.")
+          continue
         }
       }
+      let plannedAction = inspection.start(description, source: match == nil ? "AI planner" : "Local")
       let like: LikeTarget?
       if let requestedLike, step.kind == .click, let item = try? step.control(in: controls),
         item.isReaction
@@ -1056,7 +1069,7 @@ import SwiftUI
         step.kind == .type
         ? "Typing in " + app : String(description.split(separator: "\n").first ?? "Working")
       if point != nil { await arrive() }
-      try Task.checkCancellation()
+      try checkForDirectionChange()
       let semanticBackgroundPress: Bool
       if let node = controls[safe: step.target - 1]?.native, step.kind == .click, like == nil {
         semanticBackgroundPress = !Native.isEditable(node)
@@ -1224,10 +1237,12 @@ import SwiftUI
           _ = try await Desktop.call(delivery, input: step.kind == .type ? step.value : nil)
         }
       }
-      try Task.checkCancellation()
       inspection.mark(plannedAction, step.kind == .launch ? .verified : .sent)
-      if !inFlight.isEmpty { inFlight.append("Completed: " + description) }
-      actions.append(description)
+      let record = (step.kind == .launch ? "Verified: " : "Sent: ") + description
+      if !inFlight.isEmpty { inFlight.append(record) }
+      actions.append(record)
+      lastAction = description
+      try checkForDirectionChange()
       if relation != nil, match == nil { return description }
       if let relation, let item = controls[safe: step.target - 1], let row = item.row {
         let title = row.title.components(separatedBy: " · ").first ?? ""
@@ -1287,7 +1302,7 @@ import SwiftUI
       if match?.kind == .click, feed != nil {
         return "Selected " + (controls[safe: step.target - 1]?.label ?? "video") + "."
       }
-      if (localSelection != nil || named?.kind == .click) && step.kind == .click {
+      if match?.kind == .click && (localSelection != nil || named?.kind == .click) {
         if managed { _ = try await web.snapshot() }
         return "Clicked \(controls[safe:step.target-1]?.label ?? step.value)."
       }

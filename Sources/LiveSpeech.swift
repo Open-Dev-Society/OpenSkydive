@@ -47,6 +47,7 @@ struct LiveSpeech {
       "forget", "and", "then", "and then", "please", "hey", "um", "uh",
       "okay", "ok", "can you",
       "could you", "you", "i", "it", "me", "ok you", "thank", "i want", "i need",
+      "actually", "instead", "no",
       "open up", "switch to", "search for", "stop listening to",
       "show me", "take me", "please open", "please click", "go to", "go ahead", "let me",
     ].contains(text) {
@@ -160,7 +161,17 @@ struct SpokenStep {
     independent || (startsTurn && (QuickCommand.scroll(command) != nil
       || ForegroundIntent.label(command) != nil))
   }
+
+  static func correction(_ command: String) -> String? {
+    guard let text = Intent.group(
+      command, #"^\s*(?:actually[, ]+|instead[, ]+|no,\s*(?:instead[, ]+)?)(.+)$"#
+    )?.first, LiveSpeech.complete(text)
+    else { return nil }
+    return text
+  }
 }
+
+struct DirectionChanged: Error {}
 
 extension Session {
   func hear(_ fragment: String, final: Bool) {
@@ -237,22 +248,36 @@ extension Session {
       cancelActions()
       return
     }
-    // Never replace an in-flight click, or let two tasks operate the desktop at once.
-    let correction = Intent.strip(command, #"^(?:actually|instead|no[, ]+instead)[, ]+"#)
     let target = startsTurn ? utteranceDestination ?? TaskDestination.capture() : nil
-    let step = SpokenStep(correction, startsTurn: startsTurn, destination: target)
-    if correction != command && step.independent {
-      if awaitingFirstPlan && speechQueue.isEmpty && review.isEmpty { interrupt() }
-      speechQueue.append(step)
+    if startsTurn, let correction = SpokenStep.correction(command) {
+      // Supersede queued instructions from the old direction. When input is
+      // already being delivered, change direction at the next safe checkpoint.
+      let continuation = SpokenStep(correction, startsTurn: true, destination: destination ?? target)
+      if busy {
+        speechQueue = [continuation]
+        directionChangePending = true
+        if awaitingPlan {
+          interrupt()
+        } else if authorization != nil {
+          approve(false)
+        }
+      } else {
+        speechQueue.append(SpokenStep(correction, startsTurn: true, destination: target))
+      }
     } else {
-      speechQueue.append(correction == command ? step
-        : SpokenStep(command, startsTurn: startsTurn, destination: target))
+      speechQueue.append(SpokenStep(command, startsTurn: startsTurn, destination: target))
     }
     advanceSpeech()
   }
 
+  func checkForDirectionChange() throws {
+    try Task.checkCancellation()
+    if directionChangePending { throw DirectionChanged() }
+  }
+
   func advanceSpeech() {
     guard work == nil, !busy, !speechQueue.isEmpty else { return }
+    directionChangePending = false
     let command = speechQueue.removeFirst()
     submit(command.command, dictated: true,
       target: command.startsTurn ? command.destination : destination)

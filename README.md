@@ -61,7 +61,7 @@ For debugging, open **Workspace → Show Run Inspector**. It shows the current v
 
 Tasks keep their original app and window when you switch away. The connected browser also keeps the task’s tab. When a desktop action needs macOS keyboard or pointer input, the inspector shows which window or tab it is waiting for. Use **Cancel task** to stop a run.
 
-Click the waveform to stop listening. Accepted tasks continue. The floating bar’s square stop button cancels the task and queued requests while keeping the mic on. You can also say **Cancel task**. **Esc twice** stops both the microphone and pending work.
+Click the waveform to stop listening. Accepted tasks continue. While OpenSkydive works, say **Actually, scroll up** to change direction at the next safe point. The floating bar’s square stop button cancels the task and queued requests while keeping the mic on. You can also say **Cancel task**. **Esc twice** stops both the microphone and pending work.
 
 The pointer follows your mouse while you speak and moves to controls when a task runs. Hover to see the current phrase or task. Progress and answers appear on the desktop. Try **Explain this page**, then **What does number two do?**
 

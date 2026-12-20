@@ -157,6 +157,15 @@ import SwiftUI
       throw Problem("Contextual Home did not navigate within the Vivaldi fixture.")
     }
     print("Verified contextual Home navigation in Vivaldi without opening an app")
+    _ = try await pipe.call(["op": "open", "url": endpoint + "/recovery", "current": true])
+    _ = try await test.run(
+      "Click the project overview tile and type hello into the Destination field in connected window",
+      profile: profile)
+    let draft = try await test.web.snapshot().1
+    guard draft.contains(where: { $0.name == "draft ready" }) else {
+      throw Problem("The compound task stopped after the planner’s invalid control proposal.")
+    }
+    print("Recovered from an invalid control and completed the connected browser chain")
   }
 
   static func testInterfaceMap() throws {
@@ -542,6 +551,18 @@ import SwiftUI
     precondition(SpokenStep("Scroll down", startsTurn: true).canStartAfterFailure)
     precondition(!SpokenStep("Scroll down", startsTurn: false).canStartAfterFailure)
     precondition(!SpokenStep("Then scroll down", startsTurn: true).canStartAfterFailure)
+    precondition(SpokenStep.correction("Actually, scroll up") == "scroll up")
+    let changing = Session()
+    changing.listening = true
+    changing.status = "Working"
+    changing.speechQueue = [SpokenStep("Then scroll down", startsTurn: false)]
+    changing.hear("Actually, scroll up", final: true)
+    precondition(changing.speechQueue.map(\.command) == ["scroll up"])
+    do {
+      try changing.checkForDirectionChange()
+      throw Problem("A spoken correction did not stop the old direction.")
+    } catch is DirectionChanged {}
+    changing.stop()
     precondition(ForegroundIntent.videoTitle("Open OpenAI Skydive video") == "OpenAI Skydive")
     precondition(ForegroundIntent.videoTitle("Play the first video") == nil)
     precondition(ForegroundIntent.videoTitle("Search Google for OpenAI Skydive video") == nil)

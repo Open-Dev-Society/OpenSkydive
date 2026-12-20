@@ -78,7 +78,7 @@ extension Session {
   // AX actions on a specific control can work in the background. Coordinate or
   // keyboard input stays pending until the same window and tab can receive it.
   func waitForDestination(_ target: TaskDestination?, foreground: Bool = false) async throws {
-    try Task.checkCancellation()
+    try checkForDirectionChange()
     guard let target else { return }
     try target.checkAlive()
     let ready = { foreground ? target.acceptsForegroundInput : target.selectedTab }
@@ -90,6 +90,7 @@ extension Session {
     defer { if !Task.isCancelled { status = previous } }
     repeat {
       try await Task.sleep(for: .milliseconds(170))
+      try checkForDirectionChange()
       try target.checkAlive()
     } while !ready()
   }

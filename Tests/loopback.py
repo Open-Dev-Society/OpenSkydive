@@ -26,6 +26,12 @@ class Completions(BaseHTTPRequestHandler):
             <nav><a href="/v1/home">Home</a></nav><main><h1>Notifications</h1></main>"""
         if self.path == "/v1/home":
             page = b"""<!doctype html><title>Home</title><main><button>Timeline ready</button></main>"""
+        if self.path == "/v1/recovery":
+            page = b"""<!doctype html><title>Project</title>
+            <button onclick="this.remove();document.querySelector('section').hidden=false">Show Overview</button>
+            <section hidden><button>Overview ready</button>
+            <input aria-label="Destination" oninput="if(this.value==='hello')this.previousElementSibling.textContent='Draft ready'">
+            </section>"""
         if self.path == "/v1/likes":
             page = b"""<!doctype html><title>Local likes</title>
             <button onclick="this.textContent='Explored'">Explore</button>
@@ -50,6 +56,13 @@ class Completions(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         assert body["model"] == "test"
         prompt = body["messages"][0]["content"]
+        if "User request: Click the project overview tile" in prompt:
+            if "Overview ready" in prompt:
+                step = dict(kind="finish", target=0, value="Opened the overview.")
+            else:
+                target = 1 if "last proposed action was rejected" in prompt else 99
+                step = dict(kind="click", target=target, value="")
+            return self.completion(step)
         planned_like = "Click Explore and like the first post" in prompt
         assert "Play" in prompt or planned_like
         if planned_like:
@@ -58,7 +71,10 @@ class Completions(BaseHTTPRequestHandler):
         if ranking:
             assert "Play video Ocean" in prompt and "Play video Hidden" not in prompt
         second = ranking or (planned_like and "1 button Explored" in prompt)
-        action = json.dumps(dict(kind="click", target=2 if second else 1, value=""))
+        self.completion(dict(kind="click", target=2 if second else 1, value=""))
+
+    def completion(self, step):
+        action = json.dumps(step)
         result = json.dumps(dict(choices=[dict(message=dict(content=action))])).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")

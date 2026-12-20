@@ -200,12 +200,13 @@ extension Session {
       return try await runOne(
         chain.next, profile: profile, afterSearch: (front.processIdentifier, result))
     }
-    let parts = QuickCommand.parts(query)
+    let chainQuery = connected ? Intent.withoutConnectedWindowSuffix(query) : query
+    let parts = QuickCommand.parts(chainQuery)
     if parts.count == 1 || strictReview { return try await runOne(query, profile: profile) }
     inspection.expect(parts)
     var result = ""
     for (index, part) in parts.enumerated() {
-      try Task.checkCancellation()
+      try checkForDirectionChange()
       status = "Step \(index + 1) of \(parts.count)"
       if index == 0, let name = Intent.appCommand(
         part, active: destinationApp?.localizedName)
@@ -225,7 +226,7 @@ extension Session {
           }
         }
       } else {
-        result = try await runOne(part, profile: profile, localOnly: true)
+        result = try await runOne(part, profile: profile, partOfChain: true)
         if result == "Cancelled." { return result }
       }
       if index + 1 < parts.count {

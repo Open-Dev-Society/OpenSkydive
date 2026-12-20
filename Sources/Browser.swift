@@ -4,6 +4,10 @@ extension Intent {
   static func referencesConnectedWindow(_ query: String) -> Bool {
     group(query, #"\bin (?:the )?connected (?:window|vivaldi)\b"#) != nil
   }
+
+  static func withoutConnectedWindowSuffix(_ query: String) -> String {
+    strip(query, #"\s+in (?:the )?connected (?:window|vivaldi)[.!?]?$"#)
+  }
 }
 
 /// Owns only the Vivaldi process launched by Browser.cjs with a temporary profile.

@@ -47,12 +47,7 @@ struct Step: Codable {
     }
     if kind == .press {
       let key = value.lowercased()
-      guard
-        key.range(
-          of:
-            "^((cmd|shift|ctrl|alt)\\+)*([a-z0-9]|return|delete|escape|space|tab|up|down|left|right)$",
-          options: .regularExpression) != nil
-      else { throw Problem("Unsupported keyboard shortcut.") }
+      _ = try Native.key(key)
       return ("Press \(key) in \(app)", ["press", "--app", app, key], nil)
     }
     if vision && target == 0 && (kind == .click || kind == .point) {
@@ -126,7 +121,7 @@ enum Planner {
     launch: exact app name only. click: target a numbered control. type: exact text into a numbered field. press: one Mac shortcut like cmd+n or tab.
     scroll: target a scroll area and value up, down, left or right. drag: target a source and use the destination control number as a string value. doubleClick or rightClick: target a numbered control. VisibleText supports only click and point.
     For "where" or "show me" use point with a control number and short instruction. For questions about several controls use answer with up to five lines of ID|caption, one per visible control. For general information use a concise plain answer. Never act on a request for instructions. Resolve references from recent context, but always use fresh IDs from this window. Do not repeat completed steps.
-    Use the prior actions to decide what is still needed. When the goal is met use finish with a short summary. If blocked use answer to explain.
+    Read the latest observation after a sent action. A sent action may have had no effect, so use a different grounded approach if needed. When the goal is visibly met use finish with a short summary. If blocked use answer to explain.
     """
   static func isStandaloneQuestion(_ query: String) -> Bool {
     let q = Intent.clean(query).lowercased()
