@@ -4,6 +4,7 @@ import Foundation
 // consonants. Silence separates turns without restarting the microphone.
 struct SpeechTurns {
   enum Event {
+    case partial([Float])
     case early([Float])
     case final([Float], reuseEarly: Bool)
   }
@@ -17,6 +18,7 @@ struct SpeechTurns {
   private var peak = 0.0
   private var overflow = false
   private var triedEarly = false
+  private var previewAt = 0
   private(set) var earlyValid = false
   var hearingSpeech: Bool { voiced > 0 }
 
@@ -62,6 +64,12 @@ struct SpeechTurns {
         earlyValid = true
         return .early(mono16k(rate: rate))
       }
+      if loud && !overflow && samples.count < Int(rate * 7),
+        voiced >= Int(rate * 0.8), voiced - previewAt >= Int(rate * 0.72)
+      {
+        previewAt = voiced
+        return .partial(mono16k(rate: rate))
+      }
       return nil
     }
     defer {
@@ -71,6 +79,7 @@ struct SpeechTurns {
       overflow = false
       peak = 0
       triedEarly = false
+      previewAt = 0
       earlyValid = false
     }
     guard !overflow else {
@@ -127,6 +136,9 @@ final class LocalWhisper {
   private var earlyDecode: EarlyDecode?
   var hearingSpeech: Bool { turns.hearingSpeech }
   var decoding: ((Bool) -> Void)?
+  var preview: ((String) -> Void)?
+  var rolling: ((String) -> Void)?
+  private var turn = UUID()
   private var pending = 0
   private var stopped = false
   private var timeout: Task<Void, Never>?
@@ -158,6 +170,8 @@ final class LocalWhisper {
     guard !stopped, process.isRunning, pending == 0 else { return false }
     resetTurn()
     decoding = nil
+    preview = nil
+    rolling = nil
     receive = { _, _ in }
     failed = onFailure
     return true
@@ -172,6 +186,7 @@ final class LocalWhisper {
 
   func resetTurn() {
     turns = SpeechTurns()
+    turn = UUID()
     earlyDecode = nil
   }
 
@@ -179,6 +194,12 @@ final class LocalWhisper {
     guard !stopped else { return }
     do {
       switch try turns.feed(frame, rate: rate, rms: rms) {
+      case .partial(let samples) where pending == 0:
+        let id = turn
+        exchange(samples) { [weak self] text in
+          guard let self, self.turn == id, !text.isEmpty, !text.hasPrefix("[") else { return }
+          self.rolling?(text)
+        }
       case .early(let samples) where pending == 0:
         let candidate = EarlyDecode()
         earlyDecode = candidate
@@ -187,9 +208,13 @@ final class LocalWhisper {
             self?.finishEarly(text, final: final)
           } else {
             candidate.text = text
+            if self?.earlyDecode === candidate, !text.isEmpty, !text.hasPrefix("[") {
+              self?.preview?(Self.singleTurn(text))
+            }
           }
         }
       case .final(let samples, let reuseEarly):
+        turn = UUID()
         let candidate = reuseEarly ? earlyDecode : nil
         earlyDecode = nil
         if let candidate {

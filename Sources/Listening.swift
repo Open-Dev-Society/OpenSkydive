@@ -21,7 +21,7 @@ extension Session {
     if listening { endListening() } else { beginListening() }
   }
 
-  func beginListening() {
+  func beginListening(reconnecting: Bool = false) {
     guard !listening, review.isEmpty else { return }
     silence()
     if !busy {
@@ -29,6 +29,9 @@ extension Session {
       answer = ""
     }
     listening = true
+    if !reconnecting { micRecoveryUsed = false }
+    micReconnecting = reconnecting
+    voice.onReplyInterruption = { [weak self] in self?.silence() }
     expanded = false
     let id = recordingID
     listeningTask = Task { [weak self] in
@@ -59,11 +62,21 @@ extension Session {
             }
             self.lastAudio = ProcessInfo.processInfo.systemUptime
             if !self.microphoneReady { self.microphoneReady = true }
+            if self.micReconnecting { self.micReconnecting = false }
             self.level = volume
           },
+          preview: { [weak self] phrase in
+            guard let self, self.recordingID == id, self.listening else { return }
+            self.lastHeard = phrase
+          },
+          rolling: { [weak self] phrase in
+            guard let self, self.recordingID == id, self.listening else { return }
+            self.hear(phrase, final: false, rolling: true)
+          },
+          enableDuplex: self.speechMode != .off,
           failed: { [weak self] message in
             guard let self, self.recordingID == id else { return }
-            self.speechError(message)
+            self.recoverListening(message)
           })
         guard self.recordingID == id, self.listening else { return }
         // Engine startup can succeed before input is delivered. Silent buffers
@@ -81,7 +94,7 @@ extension Session {
               self.level = 0
             }
             if elapsed >= 6 {
-              self.speechError(
+              self.recoverListening(
                 "No audio from the microphone. Check your input device and start voice again.")
               return
             }
@@ -93,5 +106,15 @@ extension Session {
         }
       }
     }
+  }
+
+  private func recoverListening(_ error: String) {
+    guard listening, !micRecoveryUsed, review.isEmpty else {
+      if listening { speechError(error) }
+      return
+    }
+    micRecoveryUsed = true
+    endListening()
+    beginListening(reconnecting: true)
   }
 }

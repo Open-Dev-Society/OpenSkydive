@@ -138,13 +138,15 @@ Say **Open Gmail and then scroll down** to queue two steps. If opening fails, th
 
 Choose **Screen Recording…** in the OpenSkydive menu. Use **Open Settings** to enable **OpenSkydive** under **Privacy & Security → Screen & System Audio Recording**. If the app is missing, **Show in Finder** reveals the running copy. Add that copy and choose **Quit & Reopen** if prompted. The menu shows a checkmark beside **Screen Recording…** when macOS reports access.
 
-This setup turns on **Read active window text**. Bring a window forward and ask “What text can you see in this window?” OpenSkydive can also use this fallback when controls are missing. It captures a still of one window of the foreground app and uses Apple Vision on your Mac. Recognized text can go to the selected AI with your request. Choose **On Device** to keep text local. You can turn off **Read active window text** from the menu. No continuous screen or system audio recording is used.
+This setup turns on **Read active window text**. Bring a window forward and ask “What text can you see in this window?” OpenSkydive can also use this fallback when controls are missing. It captures a still of one window of the foreground app and uses Apple Vision on your Mac. Recognized text can go to the selected AI with your request. Choose **On Device** to keep text local. You can turn off **Read active window text** from the menu.
 
-For a specific window or an image question, use **Share Window**. Clicking and typing require separate device access.
+For a specific window, use the options in **Workspace**. Clicking and typing require separate device access.
 
 ## See one window
 
-Choose **Share Window** from the menu bar. Pick one window in the macOS picker and inspect the thumbnail and destination. Remove it with × or click the microphone and ask “Which controls are available here?”
+Choose **Workspace → Share Window Live…** and pick one window in the macOS picker. Ask “Explain this page,” then “Tell me more.” The assistant can use the window’s latest view and the preceding conversation. Choose **Stop Sharing Window** or say **Stop sharing** to end the capture. The latest frame stays in memory on your Mac. A model request can include recognized text, or the selected window’s image when visual input is enabled for Claude or Codex. System audio is excluded.
+
+Choose **Workspace → Share Snapshot…** to preview a still and attach it to your next question. Remove it with × or click the microphone and ask “Which controls are available here?”
 
 This attaches a single read-only snapshot to the next request. Selecting a window does not send it. When you submit, Claude and Codex receive the image and recognized text. Other external providers receive recognized text. The On Device profile reads text locally. Protected windows may be blank. Keep passwords and personal information out of the selected window.
 

@@ -171,7 +171,9 @@ enum ReplyVoice: String, CaseIterable {
     return phrases
   }
 
-  func speak(_ text: String, voice: ReplyVoice, begin: () -> Bool) async throws {
+  func speak(_ text: String, voice: ReplyVoice, output: Voice.ReplyOutput? = nil,
+    begin: () -> Bool
+  ) async throws {
     guard player == nil else { throw CancellationError() }
     startedPlayback = false
     guard try prepare(), let worker else { throw Problem("Caramel‑2 is unavailable.") }
@@ -203,26 +205,28 @@ enum ReplyVoice: String, CaseIterable {
       }
     }
 
-    let engine = AVAudioEngine()
-    let node = AVAudioPlayerNode()
-    let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!
+    let engine = output == nil ? AVAudioEngine() : nil
+    let node = output?.node ?? AVAudioPlayerNode()
+    let format = Voice.ReplyOutput.format
     player = node
     defer {
       stop()
       rendering = false
       player = nil
-      engine.stop()
+      engine?.stop()
       timeout.cancel()
     }
 
-    engine.attach(node)
-    engine.connect(node, to: engine.mainMixerNode, format: format)
+    if let engine {
+      engine.attach(node)
+      engine.connect(node, to: engine.mainMixerNode, format: format)
+    }
     for try await chunk in chunks {
       try Task.checkCancellation()
       try enqueue(chunk, on: node, format: format)
       if !startedPlayback {
         guard begin() else { throw CancellationError() }
-        try engine.start()
+        try engine?.start()
         node.play()
         startedPlayback = true
       }

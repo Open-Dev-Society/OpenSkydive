@@ -33,7 +33,7 @@ This example runs locally without a provider account. [Install from source](#bui
 
 OpenSkydive can open the browser and point to a uniquely labeled button locally. When a request needs context, it asks your chosen model for the next step. You can use Apple Intelligence, run a model through Ollama, or connect an existing AI account.
 
-[Open Dev Society](https://github.com/Open-Dev-Society) builds OpenSkydive independently. The project takes inspiration from [OpenAI’s Skydive](https://openai.com/index/meet-skydive/). OpenAI describes a continuous stream of desktop video and voice. This implementation transcribes speech on the Mac and observes the window between actions. It has no affiliation with OpenAI.
+[Open Dev Society](https://github.com/Open-Dev-Society) builds OpenSkydive independently. The project takes inspiration from [OpenAI’s Skydive](https://openai.com/index/meet-skydive/). The current source build transcribes speech on the Mac and can keep a selected window live for the next step or follow-up question.
 
 **[Download the early preview for Apple silicon](https://github.com/Open-Dev-Society/OpenSkydive/releases/download/v0.1.0-preview.2/OpenSkydive-0.1.0-preview-arm64.dmg)** · macOS 26+ · 11 MB · [Release notes](https://github.com/Open-Dev-Society/OpenSkydive/releases/tag/v0.1.0-preview.2) · [SHA-256](https://github.com/Open-Dev-Society/OpenSkydive/releases/download/v0.1.0-preview.2/OpenSkydive-0.1.0-preview-arm64.dmg.sha256)
 
@@ -49,7 +49,7 @@ OpenSkydive can open the browser and point to a uniquely labeled button locally.
 
 **Control–Option–T** opens or closes typing. You can also click the keyboard button while listening. Switching to typing stops the microphone. Return runs the command and Shift–Return adds a line.
 
-**Control–Option–V** starts or stops voice. You can also hover over the notch or press **Control–Space** and choose **Click to speak**. With the notch collapsed, a floating waveform stays in the display area, including in full screen. It says **Listening** once audio starts arriving. Speech is transcribed on the Mac. Your selected AI may receive the resulting text.
+**Control–Option–V** starts or stops voice. You can also hover over the notch or press **Control–Space** and choose **Click to speak**. The floating waveform shows the transcript and listening status, including in full screen. Ask follow-ups without restarting the mic. With spoken replies on and echo cancellation available, speaking interrupts playback. Speech is transcribed on the Mac. Your selected AI may receive the resulting text.
 
 Navigation uses the active app. Say **Go to home** while browsing X in Vivaldi to stay in the same tab, or say **Launch the Home app** to open Apple Home. It tries a visible matching control before planning with your selected AI. Claude profiles with an empty model field use Sonnet 5.5. If Claude reaches its usage limit, supported Macs can answer or plan from readable controls using Apple Intelligence.
 
@@ -200,7 +200,7 @@ CLI profiles use the tool’s active login. For Ollama, the default endpoint is 
 
 **Screen Recording** enables visual features. With **Read active window text** enabled, Apple Vision can extract text locally when an app exposes few controls. The selected model may receive that text.
 
-**Share Window** lets you preview a single still before asking a read-only question. Claude and Codex can receive the image when you submit. Other profiles use recognized text.
+**Workspace → Share Window Live…** keeps one selected window available across tasks and follow-up questions. Choose **Stop Sharing Window** or say **Stop sharing** to end it. Capture stays on your Mac. When a step needs the latest view, the chosen provider can receive visible text, or a frame of that window with visual input enabled for Claude or Codex. **Share Snapshot…** attaches one still to a read-only question.
 
 **Full-display images** are a separate opt-in for Claude and Codex. Enabling this can send the entire primary display on each planning step, including unrelated windows.
 

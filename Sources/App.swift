@@ -59,7 +59,17 @@ import SwiftUI
       guard let self else { return }
       self.approval.update(self.session)
     }
-    session.present = { [weak self] kind, text in self?.message.show(kind, text: text) }
+    session.present = { [weak self] kind, text in
+      guard let self else { return }
+      if kind == .error && self.session.browserNeedsLiveShare {
+        self.message.show(kind, text: text, action: ("Share Window Live", { [weak self] in
+          self?.message.hide()
+          self?.session.share(live: true)
+        }))
+      } else {
+        self.message.show(kind, text: text)
+      }
+    }
     session.dismissMessage = { [weak self] in self?.message.hide() }
     session.showVoice = { [weak self] in
       guard let self else { return }
@@ -235,7 +245,9 @@ import SwiftUI
     }
 
     let workspace = group("Workspace", "macwindow", in: menu)
-    _ = add("Share Window…", #selector(share), in: workspace)
+    _ = add(session.liveWindowName == nil ? "Share Window Live…" : "Stop Sharing Window",
+      #selector(toggleLiveShare), in: workspace)
+    _ = add("Share Snapshot…", #selector(share), in: workspace)
     _ = add("Open connected Vivaldi window", #selector(webOpen), in: workspace)
     if session.web.connected { _ = add("Close connected window", #selector(webClose), in: workspace) }
     workspace.addItem(.separator())
@@ -393,6 +405,10 @@ import SwiftUI
     show()
     session.share()
   }
+  @objc func toggleLiveShare() {
+    if session.liveWindowName != nil { session.picker.stopLive() }
+    else { session.share(live: true) }
+  }
   @objc func webOpen() {
     show()
     session.connectedWindow()
@@ -413,6 +429,7 @@ import SwiftUI
     whisperDownload?.cancel()
     session.web.close()
     session.mute()
+    session.picker.stopLive()
     session.caramel.unload()
     session.caramel.closeStudio()
     Swooplet.shared.stop()
@@ -534,6 +551,7 @@ import SwiftUI
   }
   @objc func cancelMicrophone() {
     if session.listening { session.mute() }
+    session.picker.stopLive()
     message.hide()
     session.cards.clear()
   }

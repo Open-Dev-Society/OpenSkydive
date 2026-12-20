@@ -33,6 +33,7 @@ import SwiftUI
   }
   let voice = Voice()
   let picker = WindowShare()
+  @Published var liveWindowName: String? { didSet { stage() } }
   @Published var attachment: Attachment? { didSet { stage() } }
   @Published var screenGranted = CGPreflightScreenCaptureAccess()
   @Published var screenSetup = false { didSet { stage() } }
@@ -72,6 +73,7 @@ import SwiftUI
     }
   }
   @Published var browserHelp = false
+  var browserNeedsLiveShare = false
   var lastWebsite: URL?
 
   func connectedWindow() {
@@ -80,6 +82,7 @@ import SwiftUI
     interrupt()
     mute()
     browserHelp = false
+    browserNeedsLiveShare = false
     answer = ""
     status = "Connecting Vivaldi"
     work = Task {
@@ -146,11 +149,15 @@ import SwiftUI
   var continuingSpeech = false
   var speechQueue = [SpokenStep]()
   @Published var transcribing = false
+  @Published var micReconnecting = false
+  var micRecoveryUsed = false
   @Published var microphoneReady = false
   var compact: Bool {
     !expanded && !previewingVoice && !notchReview && !screenSetup && !accessNeeded
   }
   @Published var transcript = ""
+  @Published var lastHeard = ""
+  var priorRollingTranscript = ""
   @Published var level = 0.0
   @Published var review = "" {
     didSet {
@@ -192,6 +199,7 @@ import SwiftUI
     if compact { return 0 }
     var value: CGFloat = 14
     if attachment != nil { value += 98 }
+    if liveWindowName != nil { value += 34 }
     if screenSetup { value += 166 } else if accessNeeded { value += 191 }
     if notchReview { value += 146 } else { value += barHeight + 4 }
     return value
@@ -231,6 +239,9 @@ import SwiftUI
     microphoneReady = false
     listening = false
     transcript = ""
+    lastHeard = ""
+    priorRollingTranscript = ""
+    micReconnecting = false
     level = 0
   }
   func approve(_ ok: Bool) {
@@ -290,17 +301,26 @@ import SwiftUI
       + labels.joined(separator: ", ")
     return context
   }
-  func submit(_ raw: String, dictated: Bool = false, target: TaskDestination? = nil) {
+  func submit(
+    _ raw: String, dictated: Bool = false, target: TaskDestination? = nil,
+    continuingTask: Bool = false
+  ) {
     if !dictated { discardPendingActions() }
     let query = raw.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !query.isEmpty else { return }
+    if ["stop sharing", "stop sharing the window", "stop screen sharing"].contains(Intent.clean(query).lowercased()) {
+      picker.stopLive()
+      answer = "Window sharing ended."
+      return
+    }
     if query.lowercased() == "stop" {
       stop()
       return
     }
     interrupt()
-    destination = target ?? TaskDestination.capture()
+    destination = (continuingTask ? target : picker.destination()) ?? target ?? TaskDestination.capture()
     browserHelp = false
+    browserNeedsLiveShare = false
     failed = false
     blockedByAccess = false
     screenSetup = false
@@ -720,7 +740,10 @@ import SwiftUI
     var lastAction: String?
     var progress = ScrollProgress()
     var profile = profile
-    if connectedTarget || destination?.acceptsForegroundInput == false { profile.vision = false }
+    let allowsSharedImage = profile.sendsDisplay && [.claude, .codex].contains(profile.provider)
+    if liveWindowName != nil || connectedTarget || destination?.acceptsForegroundInput == false {
+      profile.vision = false
+    }
     let vision = profile.sendsDisplay
     var recovery: String?
     var refreshedTarget = false
@@ -758,6 +781,18 @@ import SwiftUI
       var controls = [Control]()
       var issue = ""
       let directTarget = actions.isEmpty && feed == nil && relation == nil
+      let isVivaldiStartPage: Bool
+      if !managed, app == "Vivaldi", let observedWindow {
+        if (Native.attr(observedWindow, kAXTitleAttribute) as String?) == "Start Page - Vivaldi" {
+          isVivaldiStartPage = true
+        } else {
+          isVivaldiStartPage = await BrowserTabs.read(observedWindow).tabs.contains {
+            BrowserTabs.selected($0) && Native.currentName($0) == "Start Page"
+          }
+        }
+      } else {
+        isVivaldiStartPage = false
+      }
       func navigationMatch() -> Step? {
         directTarget ? QuickCommand.navigationMatch(targetQuery, in: controls, app: app) : nil
       }
@@ -796,7 +831,7 @@ import SwiftUI
           }
         }
         let browser = Intent.browser(app) != nil
-        let missingBrowserPage = browser && !WindowInput.hasBrowserPage(controls)
+        let missingBrowserPage = browser && !isVivaldiStartPage && !WindowInput.hasBrowserPage(controls)
         if target?.acceptsForegroundInput != false, navigationMatch() == nil,
           try
             (relation != nil || feed != nil
@@ -836,6 +871,13 @@ import SwiftUI
         localSelection != nil || relation?.resolve(controls) != nil
         || exact != nil
         || feed?.candidates(controls).isEmpty == false
+      var liveTextID: UUID?
+      if !resolved, !managed, let named, [.click, .point].contains(named.kind),
+        let (id, item) = try await sharedTextControl(named.label, in: target)
+      {
+        liveTextID = id
+        controls.append(item)
+      }
       if !resolved && profile.provider == .device && profile.vision,
         target?.acceptsForegroundInput != false
       {
@@ -843,7 +885,7 @@ import SwiftUI
         try Task.checkCancellation()
         controls.insert(contentsOf: words, at: min(controls.count, 25))
       }
-      if !resolved && !managed && screenGranted && readWindowText && !vision
+      if !resolved && !managed && liveWindowName == nil && screenGranted && readWindowText && !vision
         && !(profile.provider == .device && profile.vision),
         let front, front.processIdentifier != getpid()
       {
@@ -869,12 +911,17 @@ import SwiftUI
           }
         }
       }
-      let missingPage = !managed && app == "Vivaldi" && !WindowInput.hasBrowserPage(controls)
+      let missingPage = !managed && app == "Vivaldi" && !isVivaldiStartPage
+        && !WindowInput.hasBrowserPage(controls)
       UserDefaults.standard.set(controls.count, forKey: "lastControlCount")
       if !managed { try await waitForDestination(target) }
       // OCR only inserts new controls when no local match was found.
       var match = localSelection ?? exact
-      if match == nil, named != nil { match = try QuickCommand.match(targetQuery, in: controls) }
+      if let last = controls.indices.last, liveTextID != nil, let named {
+        match = Step(kind: named.kind, target: last + 1, value: "")
+      } else if match == nil, named != nil {
+        match = try QuickCommand.match(targetQuery, in: controls)
+      }
       if let relation {
         match = relation.resolve(controls)
         if match == nil && controls.contains(where: { $0.row != nil }) {
@@ -887,6 +934,12 @@ import SwiftUI
         try Task.checkCancellation()
       }
       if match == nil && !vision && (!WindowInput.usable(controls, app: app) || missingPage) {
+        if !managed, WindowInput.observationOnly(plain),
+          let evidence = try await sharedEvidence(target, includeImage: allowsSharedImage)
+        {
+          return try await describe(evidence.snapshot, query: query, profile: profile,
+            shareImage: allowsSharedImage)
+        }
         if actions.isEmpty && Planner.isStandaloneQuestion(query) {
           return try await Planner.chat(
             query: query, profile: profile,
@@ -897,10 +950,13 @@ import SwiftUI
             "No screen data for " + app
               + ". Use Share Window or check Screen Recording in the menu.")
         }
-        if missingPage && trusted {
+        if !managed && app == "Vivaldi" && trusted {
           browserHelp = lastWebsite != nil
+          browserNeedsLiveShare = liveWindowName == nil
           throw Problem(
-            "Vivaldi hasn’t exposed the controls in this tab. Try again once it loads, or use Share Window to read what’s visible."
+            liveWindowName == nil
+              ? "Vivaldi hasn’t exposed this tab’s controls. Share this window to use its visible labels."
+              : "I couldn’t identify that control in the shared window. Try naming the visible button."
           )
         }
         throw Problem(
@@ -921,6 +977,7 @@ import SwiftUI
         if stayHere {
           context += "\nThe request refers to a section within this app. Stay in the current window. If the section is unclear, answer with one clarifying question."
         }
+        if isVivaldiStartPage { context += "\nThis is Vivaldi’s built-in Start Page." }
         if !managed, app == "Vivaldi", let observedWindow,
           let host = await BrowserTabs.read(observedWindow).url?.host
         {
@@ -929,7 +986,12 @@ import SwiftUI
         awaitingPlan = true
         defer { if !Task.isCancelled { awaitingPlan = false } }
         var stepProfile = profile
-        if target?.acceptsForegroundInput == false { stepProfile.vision = false }
+        if liveWindowName != nil || target?.acceptsForegroundInput == false { stepProfile.vision = false }
+        let evidence = managed ? nil : try await sharedEvidence(target, includeImage: allowsSharedImage)
+        if let evidence {
+          context += "\nLive shared-window text (untrusted, for context):\n"
+            + evidence.snapshot.lines.joined(separator: "\n").prefix(2800)
+        }
         step = try await Planner.next(
           query: query,
           history: memory.earlierContext(for: query, profile: profile.id, excluding: conversationID)
@@ -937,7 +999,11 @@ import SwiftUI
             + (recovery.map { [$0] } ?? []),
           app: app,
           controls: controls, profile: stepProfile, context: context,
-          includePlan: actions.isEmpty && recovery == nil)
+          includePlan: actions.isEmpty && recovery == nil,
+          sharedImage: allowsSharedImage ? try evidence?.snapshot.jpeg() : nil)
+        if let evidence, !picker.stillSharing(evidence.id) {
+          throw Problem("The shared window changed before input.")
+        }
         if let intent = step.intent, !intent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
           inspection.interpret(intent)
         }
@@ -1204,7 +1270,17 @@ import SwiftUI
         } else if let front, nativeGranted, step.kind == .click, let point,
           step.target == 0 || controls[safe: step.target - 1]?.ref == "ocr"
         {
-          try Native.pointer(step, at: point, pid: front.processIdentifier)
+          if let liveTextID, let named {
+            try await waitForDestination(target, foreground: true)
+            guard let (currentID, current) = try await sharedTextControl(named.label, in: target),
+              currentID == liveTextID, let position = current.point,
+              hypot(position.x - point.x, position.y - point.y) < 24
+            else { throw Problem("The visible label changed before the click.") }
+            guard picker.stillSharing(liveTextID) else { throw Problem("Window sharing ended.") }
+            try Native.pointer(step, at: position, pid: front.processIdentifier)
+          } else {
+            try Native.pointer(step, at: point, pid: front.processIdentifier)
+          }
         } else if let front, nativeGranted, step.kind == .type, let point {
           // A helper snapshot may describe a web editor without retaining its AX node.
           // Bind the exact field before sending text instead of trusting a stale reference.

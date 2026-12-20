@@ -22,19 +22,21 @@ struct VoiceMeter: View {
 
 extension Session {
   var micStatus: String {
+    if micReconnecting { return "Reconnecting mic…" }
     if voice.replyAudioPlaying { return "Speaking…" }
     if !microphoneReady { return lastAudio == nil ? "Starting…" : "No audio" }
     if transcribing { return "Decoding…" }
     return "Listening"
   }
   var showVoiceIndicator: Bool { listening && (compact || !review.isEmpty) }
+  var heardText: String { transcript.isEmpty ? lastHeard : transcript }
 }
 
 // This stays in the usable display area even when the menu strip is hidden.
 // Neither the meter nor the stop button takes keyboard focus from the target.
 struct VoiceIndicator: View {
   @ObservedObject var session: Session
-  static let size = CGSize(width: 232, height: 42)
+  static let size = CGSize(width: 338, height: 46)
 
   var body: some View {
     HStack(spacing: 4) {
@@ -43,15 +45,22 @@ struct VoiceIndicator: View {
       } label: {
         HStack(spacing: 9) {
           VoiceMeter(level: session.level, ready: session.microphoneReady)
-          Text(session.micStatus).font(.system(size: 13, weight: .semibold))
-            .lineLimit(1).minimumScaleFactor(0.85)
-            .frame(maxWidth: .infinity, alignment: .leading)
+          VStack(alignment: .leading, spacing: 1) {
+            if !session.heardText.isEmpty {
+              Text(verbatim: session.heardText).font(.system(size: 13, weight: .medium))
+                .lineLimit(1).truncationMode(.head)
+            }
+            Text(session.micStatus)
+              .font(.system(size: session.heardText.isEmpty ? 13 : 10, weight: .semibold))
+              .foregroundStyle(session.heardText.isEmpty ? .white : .secondary)
+              .lineLimit(1)
+          }.frame(maxWidth: .infinity, alignment: .leading)
           Image(systemName: "mic.slash.fill").font(.system(size: 13, weight: .medium))
             .foregroundStyle(.white.opacity(0.82)).frame(width: 28, height: 30)
         }.padding(.leading, 10).frame(height: 36).contentShape(Rectangle())
       }
       .accessibilityLabel("Stop listening")
-      .accessibilityValue(session.micStatus)
+      .accessibilityValue([session.micStatus, session.heardText].filter { !$0.isEmpty }.joined(separator: ", "))
       .help("Stop listening and keep the current task running")
       Capsule().fill(.white.opacity(0.18)).frame(width: 1, height: 17)
       if session.busy {

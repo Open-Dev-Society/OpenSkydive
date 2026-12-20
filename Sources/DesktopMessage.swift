@@ -5,6 +5,7 @@ import SwiftUI
   enum Kind { case answer, error }
   private let panel = Feedback.overlay()
   private var timeout: Task<Void, Never>?
+  private var lastOffer: (String, Date)?
   var visible: Bool { panel.isVisible }
 
   func hide() {
@@ -14,10 +15,14 @@ import SwiftUI
     panel.contentView = nil
   }
 
-  func show(_ kind: Kind, text: String) {
+  func show(_ kind: Kind, text: String, action: (String, () -> Void)? = nil) {
     guard !text.isEmpty else {
       hide()
       return
+    }
+    if action != nil {
+      if let lastOffer, lastOffer.0 == text, Date().timeIntervalSince(lastOffer.1) < 25 { return }
+      lastOffer = (text, .now)
     }
     timeout?.cancel()
     let screens = NSScreen.screens
@@ -33,14 +38,15 @@ import SwiftUI
     let area = screen.visibleFrame.insetBy(dx: 16, dy: 20)
     let layout = DesktopText.layout(for: text, area: area.size)
     let long = layout.scroll
-    let view = NSHostingView(
+    let view = DesktopMessageHost(
       rootView: DesktopText(
-        kind: kind, message: text, layout: layout, close: { [weak self] in self?.hide() }))
+        kind: kind, message: text, layout: layout, close: { [weak self] in self?.hide() },
+        action: action))
     let size = view.fittingSize
     let rect = CGRect(
       x: area.midX - size.width / 2, y: area.minY, width: size.width, height: size.height)
     view.sizingOptions = []
-    panel.ignoresMouseEvents = !long
+    panel.ignoresMouseEvents = !long && action == nil
     panel.setFrame(rect.integral, display: true)
     panel.contentView = view
     panel.orderFrontRegardless()
@@ -56,6 +62,10 @@ import SwiftUI
   }
 }
 
+private final class DesktopMessageHost: NSHostingView<DesktopText> {
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
 struct DesktopText: View {
   let kind: DesktopMessage.Kind
   let message: String
@@ -66,6 +76,7 @@ struct DesktopText: View {
   }
   let layout: Layout
   let close: () -> Void
+  var action: (String, () -> Void)? = nil
 
   private static func label(_ text: String, width: CGFloat) -> some View {
     Text(verbatim: text)
@@ -89,18 +100,25 @@ struct DesktopText: View {
   }
 
   var body: some View {
-    HStack(alignment: layout.height > 30 ? .top : .center, spacing: 12) {
-      Image(systemName: kind == .error ? "exclamationmark.circle" : "sparkles")
-        .font(.system(size: 17, weight: .semibold))
-        .foregroundStyle(kind == .error ? Color.orange : .cyan)
-      if layout.scroll {
-        ScrollView {
+    VStack(alignment: .leading, spacing: 8) {
+      HStack(alignment: layout.height > 30 ? .top : .center, spacing: 12) {
+        Image(systemName: kind == .error ? "exclamationmark.circle" : "sparkles")
+          .font(.system(size: 17, weight: .semibold))
+          .foregroundStyle(kind == .error ? Color.orange : .cyan)
+        if layout.scroll {
+          ScrollView {
+            Self.label(message, width: layout.width)
+          }.frame(width: layout.width, height: layout.height)
+          Button(action: close) { Image(systemName: "xmark.circle.fill").font(.title3) }
+            .buttonStyle(.plain).accessibilityLabel("Dismiss answer")
+        } else {
           Self.label(message, width: layout.width)
-        }.frame(width: layout.width, height: layout.height)
-        Button(action: close) { Image(systemName: "xmark.circle.fill").font(.title3) }
-          .buttonStyle(.plain).accessibilityLabel("Dismiss answer")
-      } else {
-        Self.label(message, width: layout.width)
+        }
+      }
+      if let (title, run) = action {
+        Button(title, action: run)
+          .buttonStyle(.borderedProminent).tint(.blue).controlSize(.small)
+          .padding(.leading, 28)
       }
     }
     .foregroundStyle(.white)

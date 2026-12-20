@@ -3,12 +3,20 @@ import SwiftUI
 
 final class WindowShare: NSObject, SCContentSharingPickerObserver {
   weak var session: Session?
-  @MainActor func choose(_ session: Session) {
+  @MainActor private var wantsLive = false
+  @MainActor private var choosing = false
+  @MainActor private var live: (id: UUID, stream: SCStream, output: LiveWindowCapture,
+    app: NSRunningApplication, window: AXUIElement?)?
+  @MainActor private var change = UUID()
+  @MainActor func choose(_ session: Session, live: Bool) {
     self.session = session
+    wantsLive = live
+    choosing = true
     let picker = SCContentSharingPicker.shared
     picker.remove(self)
     var config = SCContentSharingPickerConfiguration()
     config.allowedPickerModes = [.singleWindow]
+    config.allowsChangingSelectedContent = false
     config.excludedBundleIDs = [Bundle.main.bundleIdentifier ?? "org.opendevsociety.openskydive"]
     picker.defaultConfiguration = config
     picker.add(self)
@@ -19,10 +27,17 @@ final class WindowShare: NSObject, SCContentSharingPickerObserver {
     _ picker: SCContentSharingPicker, didUpdateWith filter: SCContentFilter, for stream: SCStream?
   ) {
     Task { @MainActor in
-      guard let session else { return }
+      guard choosing, stream == nil, let session else { return }
+      choosing = false
       defer {
-        picker.remove(self)
-        picker.isActive = false
+        if live == nil {
+          picker.remove(self)
+          picker.isActive = false
+        }
+      }
+      if wantsLive {
+        await startLive(filter, session: session)
+        return
       }
       let cfg = SCStreamConfiguration()
       let rect = filter.contentRect
@@ -49,15 +64,115 @@ final class WindowShare: NSObject, SCContentSharingPickerObserver {
   }
   func contentSharingPicker(_ picker: SCContentSharingPicker, didCancelFor stream: SCStream?) {
     Task { @MainActor in
-      picker.remove(self)
-      picker.isActive = false
+      choosing = false
+      if live == nil {
+        picker.remove(self)
+        picker.isActive = false
+      }
     }
   }
   func contentSharingPickerStartDidFailWithError(_ error: Error) {
     Task { @MainActor in
+      choosing = false
+      if live == nil {
+        SCContentSharingPicker.shared.remove(self)
+        SCContentSharingPicker.shared.isActive = false
+      }
+      session?.answer = error.localizedDescription
+    }
+  }
+
+  @MainActor private func startLive(_ filter: SCContentFilter, session: Session) async {
+    guard filter.includedWindows.count == 1, let selected = filter.includedWindows.first,
+      let owner = selected.owningApplication, owner.processID != getpid(),
+      let app = NSRunningApplication(processIdentifier: owner.processID)
+    else {
+      session.answer = "Choose one window to share live."
+      return
+    }
+    stopLive(keepPicker: true)
+    let id = change
+    let root = AXUIElementCreateApplication(owner.processID)
+    let windows: [AXUIElement] = Native.attr(root, kAXWindowsAttribute) ?? []
+    let matching = windows.filter { window in
+      guard let frame = Native.frame(window) else { return false }
+      return abs(frame.minX - selected.frame.minX) < 6
+        && abs(frame.minY - selected.frame.minY) < 6
+        && abs(frame.width - selected.frame.width) < 6
+        && abs(frame.height - selected.frame.height) < 6
+        && (selected.title?.isEmpty != false
+          || (Native.attr(window, kAXTitleAttribute) as String?) == selected.title)
+    }
+    let cfg = SCStreamConfiguration()
+    let area = filter.contentRect
+    let ratio = min(CGFloat(filter.pointPixelScale), 1440 / max(1, max(area.width, area.height)))
+    cfg.width = max(2, Int(area.width * ratio))
+    cfg.height = max(2, Int(area.height * ratio))
+    cfg.minimumFrameInterval = CMTime(value: 1, timescale: 8)
+    cfg.queueDepth = 3
+    cfg.showsCursor = false
+    cfg.capturesAudio = false
+    cfg.ignoreShadowsSingleWindow = true
+    cfg.pixelFormat = kCVPixelFormatType_32BGRA
+    let output = LiveWindowCapture { [weak self] in
+      Task { @MainActor in
+        guard let self, self.change == id else { return }
+        self.stopLive()
+      }
+    }
+    let stream = SCStream(filter: filter, configuration: cfg, delegate: output)
+    live = (id, stream, output, app, matching.count == 1 ? matching[0] : nil)
+    do {
+      try stream.addStreamOutput(output, type: .screen, sampleHandlerQueue: output.queue)
+      try await stream.startCapture()
+      guard change == id else {
+        try? await stream.stopCapture()
+        return
+      }
+      session.attachment = nil
+      session.liveWindowName = selected.title.flatMap { $0.isEmpty ? nil : $0 } ?? owner.applicationName
+      session.accessNeeded = false
+      session.screenSetup = false
+      session.answer = ""
+      session.showVoice()
+    } catch {
+      if change == id {
+        stopLive()
+        session.answer = "Couldn’t start live window sharing. " + error.localizedDescription
+      }
+    }
+  }
+
+  @MainActor func destination() -> TaskDestination? {
+    guard let live, let window = live.window, !live.app.isTerminated else { return nil }
+    return TaskDestination(live.app, window: window)
+  }
+
+  @MainActor func frame(for destination: TaskDestination?) -> (UUID, CGImage)? {
+    guard let live, let window = live.window, let destination,
+      destination.pid == live.app.processIdentifier, destination.window == window
+    else { return nil }
+    return frameForReading()
+  }
+
+  @MainActor func frameForReading() -> (UUID, CGImage)? {
+    guard let live, !live.app.isTerminated, let image = live.output.image() else { return nil }
+    return (live.id, image)
+  }
+
+  @MainActor func stillSharing(_ id: UUID) -> Bool { live?.id == id }
+
+  @MainActor func stopLive(keepPicker: Bool = false) {
+    change = UUID()
+    if let capture = live {
+      Task { try? await capture.stream.stopCapture() }
+    }
+    live = nil
+    session?.liveWindowName = nil
+    if !keepPicker {
+      choosing = false
       SCContentSharingPicker.shared.remove(self)
       SCContentSharingPicker.shared.isActive = false
-      session?.answer = error.localizedDescription
     }
   }
 }
@@ -95,15 +210,56 @@ struct SharePreview: View {
 }
 
 extension Session {
-  func share() {
+  func sharedTextControl(_ name: String, in target: TaskDestination?) async throws
+    -> (UUID, Control)?
+  {
+    guard let (id, image) = picker.frame(for: target),
+      let area = target?.window.flatMap(Native.frame)
+    else { return nil }
+    let matches = try await Desktop.recognize(image).filter { Intent.key($0.name) == Intent.key(name) }
+    try checkForDirectionChange()
+    guard picker.stillSharing(id), target?.window.flatMap(Native.frame) == area,
+      matches.count == 1, var item = matches.first, let point = item.point
+    else { return nil }
+    item.point = CGPoint(x: area.minX + point.x * area.width / CGFloat(image.width),
+      y: area.minY + point.y * area.height / CGFloat(image.height))
+    guard let adjusted = item.point, area.contains(adjusted) else { return nil }
+    return (id, item)
+  }
+
+  func sharedEvidence(_ target: TaskDestination?, includeImage: Bool) async throws
+    -> (id: UUID, snapshot: Attachment)?
+  {
+    try await sharedEvidence(from: picker.frame(for: target), includeImage: includeImage)
+  }
+
+  func sharedEvidence(from frame: (UUID, CGImage)?, includeImage: Bool) async throws
+    -> (id: UUID, snapshot: Attachment)?
+  {
+    guard let name = liveWindowName, let (id, image) = frame else { return nil }
+    let lines: [String]
+    if includeImage {
+      lines = []
+    } else {
+      lines = try await Desktop.recognize(image).prefix(32).map {
+        String($0.label.dropFirst("VisibleText ".count))
+      }
+    }
+    try Task.checkCancellation()
+    guard picker.stillSharing(id) else { return nil }
+    return (id, Attachment(image: image, name: name, lines: lines))
+  }
+
+  func share(live: Bool = false) {
     discardPendingActions()
     interrupt()
-    mute()
+    if live { silence() } else { mute() }
     expanded = true
-    picker.choose(self)
+    picker.choose(self, live: live)
   }
-  func describe(_ snapshot: Attachment, query: String, profile: Profile) async throws -> String {
-    if snapshot.lines.isEmpty && ![Provider.codex, .claude].contains(profile.provider) {
+  func describe(_ snapshot: Attachment, query: String, profile: Profile, shareImage: Bool = true) async throws -> String {
+    let visual = shareImage && [.claude, .codex].contains(profile.provider)
+    if snapshot.lines.isEmpty && !visual {
       throw Problem("No text found. Choose Claude or Codex to interpret the image.")
     }
     status = "Reading " + snapshot.name
@@ -120,7 +276,6 @@ extension Session {
     if profile.local {
       return try await Planner.chat(query: prompt, profile: safe)
     }
-    let visual = profile.provider == .claude || profile.provider == .codex
     let step = try await Planner.external(
       prompt, profile: safe,
       rulesOverride:

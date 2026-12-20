@@ -174,13 +174,28 @@ struct SpokenStep {
 struct DirectionChanged: Error {}
 
 extension Session {
-  func hear(_ fragment: String, final: Bool) {
+  func hear(_ fragment: String, final: Bool, rolling: Bool = false) {
     guard listening else { return }
     let before = liveSpeech.pending
     // A fresh, complete navigation command supersedes an abandoned
     // fragment such as “open the …”. Never splice it onto literal dictation.
     let corrected = memory.correctSpeech(fragment)
-    if final && !before.isEmpty && !LiveSpeech.complete(before),
+    if !corrected.isEmpty { lastHeard = corrected }
+    if rolling {
+      let old = priorRollingTranscript
+      priorRollingTranscript = corrected
+      // Only expose clause boundaries that survived two observations. The
+      // final transcript owns the unfinished tail.
+      let prefix = corrected.commonPrefix(with: old)
+      let next = corrected.dropFirst(prefix.count).first
+      let stable = next?.isWhitespace == true
+        ? prefix
+        : String(prefix.prefix(upTo: prefix.lastIndex(where: \.isWhitespace) ?? prefix.startIndex))
+      guard !stable.isEmpty else { return }
+      dispatchSpeech(liveSpeech.update(stable, final: false), final: false)
+      return
+    }
+    if final && !continuingSpeech && !before.isEmpty && !LiveSpeech.complete(before),
       !Intent.clean(before).lowercased().hasPrefix("type "),
       SpokenStep(corrected, startsTurn: true).independent
     {
@@ -189,15 +204,8 @@ extension Session {
     }
     let ready = liveSpeech.update(corrected, final: final)
     transcript = liveSpeech.pending
-    for (index, command) in ready.enumerated() {
-      guard listening else { return }
-      acceptSpeech(command, startsTurn: index == 0 && !continuingSpeech)
-      continuingSpeech = true
-    }
-    if final && transcript.isEmpty {
-      continuingSpeech = false
-      utteranceDestination = nil
-    }
+    if final { priorRollingTranscript = "" }
+    dispatchSpeech(ready, final: final)
     guard listening, final || before != transcript else { return }
     settleSpeech?.cancel()
     guard LiveSpeech.complete(transcript) else { return }
@@ -218,10 +226,7 @@ extension Session {
         self.preview.prepare(pid)
       }
       try? await Task.sleep(for: .milliseconds(observationLead))
-      // A new word can reach the mic just before its text arrives. Give it
-      // time to extend this turn, but don't wait forever on background noise.
-      for _ in 0..<6 {
-        guard !Task.isCancelled, self.voice.hearingSpeech else { break }
+      while !Task.isCancelled && self.voice.hearingSpeech {
         try? await Task.sleep(for: .milliseconds(80))
       }
       guard !Task.isCancelled, id == self.recordingID, self.listening,
@@ -236,10 +241,26 @@ extension Session {
     }
   }
 
+  private func dispatchSpeech(_ commands: [String], final: Bool) {
+    for (index, command) in commands.enumerated() {
+      guard listening else { return }
+      acceptSpeech(command, startsTurn: index == 0 && !continuingSpeech)
+      continuingSpeech = true
+    }
+    if final && transcript.isEmpty {
+      continuingSpeech = false
+      utteranceDestination = nil
+    }
+  }
+
   private func acceptSpeech(_ command: String, startsTurn: Bool) {
     let normalized = Intent.clean(command).lowercased()
     if ["stop listening", "turn off the microphone", "mute microphone"].contains(normalized) {
       endListening()
+      return
+    }
+    if ["stop sharing", "stop sharing the window", "stop screen sharing"].contains(normalized) {
+      picker.stopLive()
       return
     }
     if ["stop", "stop now", "stop task", "cancel", "cancel task", "stop skydive"].contains(
@@ -280,7 +301,7 @@ extension Session {
     directionChangePending = false
     let command = speechQueue.removeFirst()
     submit(command.command, dictated: true,
-      target: command.startsTurn ? command.destination : destination)
+      target: command.startsTurn ? command.destination : destination, continuingTask: !command.startsTurn)
   }
 
   func discardPendingActions() {

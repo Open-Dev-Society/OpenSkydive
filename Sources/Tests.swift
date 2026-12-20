@@ -574,6 +574,16 @@ import SwiftUI
     var plans = LiveSpeech()
     precondition(
       plans.update("Open Gmail. Scroll down.", final: true) == ["Open Gmail", "Scroll down."])
+    let rolling = Session()
+    rolling.listening = true
+    rolling.status = "Working"
+    rolling.hear("Open browser and search", final: false, rolling: true)
+    precondition(rolling.speechQueue.isEmpty)
+    rolling.hear("Open browser and search for mac shortcuts", final: false, rolling: true)
+    precondition(rolling.speechQueue.map(\.command) == ["Open browser"])
+    rolling.hear("Open browser and search for mac shortcuts", final: true)
+    precondition(rolling.speechQueue.map(\.command) == ["Open browser", "search for mac shortcuts"])
+    rolling.stop()
     let voicePanel = Session()
     voicePanel.hear("Ignored", final: true)
     precondition(voicePanel.transcript.isEmpty && voicePanel.compact)

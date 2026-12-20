@@ -121,12 +121,21 @@ extension Session {
       return "This conversation hasn’t started yet."
     }
     let earlier = memory.earlierContext(for: query, profile: profile.id, excluding: conversationID)
-    if ForegroundIntent.isFollowUp(query), history.isEmpty, earlier.isEmpty {
+    let aboutCurrentView = ["explain ", "tell me more", "continue "].contains { clean.hasPrefix($0) }
+    let useSharedView = aboutCurrentView && ForegroundIntent.isFollowUp(query)
+    let includeImage = profile.sendsDisplay && [.claude, .codex].contains(profile.provider)
+    let evidence = useSharedView
+      ? try await sharedEvidence(from: picker.frameForReading(), includeImage: includeImage) : nil
+    if ForegroundIntent.isFollowUp(query), history.isEmpty, earlier.isEmpty, evidence == nil {
       return "What would you like me to explain or continue?"
     }
-    return try await Planner.chat(
+    let answer = try await Planner.chat(
       query: query, profile: profile, preferences: memory.context(local: profile.local),
-      history: earlier + history)
+      history: earlier + history, sharedWindow: evidence?.snapshot)
+    if let evidence, !picker.stillSharing(evidence.id) {
+      throw Problem("The window share ended while I was answering.")
+    }
+    return answer
   }
 }
 

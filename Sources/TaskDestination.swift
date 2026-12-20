@@ -8,9 +8,10 @@ import AppKit
   var pid: pid_t { app.processIdentifier }
   var name: String { app.localizedName ?? "the target app" }
 
-  init(_ app: NSRunningApplication) {
+  init(_ app: NSRunningApplication, window: AXUIElement? = nil) {
     self.app = app
-    if AXIsProcessTrusted() { window = Native.window(app.processIdentifier) }
+    self.window = window
+    if window == nil && AXIsProcessTrusted() { self.window = Native.window(app.processIdentifier) }
   }
 
   static func capture() -> TaskDestination? {

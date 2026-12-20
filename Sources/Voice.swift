@@ -15,6 +15,15 @@ private final class SpeechInput: @unchecked Sendable {
 }
 
 final class Voice {
+  struct ReplyOutput {
+    let node: AVAudioPlayerNode
+    static let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!
+  }
+  private(set) var replyOutput: ReplyOutput?
+  var onReplyInterruption: (() -> Void)?
+  private var canInterruptReply = false
+  private var replyOnset = 0.0
+  private var replyPreroll = [Float]()
   private var generation = UUID()
   private var input = SpeechInput()
   private var rotation: Task<Void, Never>?
@@ -64,9 +73,12 @@ final class Voice {
   private var request: SFSpeechAudioBufferRecognitionRequest?
   private var token = UUID()
   private var recognizer: SFSpeechRecognizer?
-  @MainActor func pauseForReply() -> Bool {
+  @MainActor func pauseForReply(interruptible: Bool = false) -> Bool {
     guard !hearingSpeech, whisper?.hearingSpeech != true else { return false }
     replyAudioPlaying = true
+    canInterruptReply = interruptible && replyOutput != nil
+    replyOnset = 0
+    replyPreroll.removeAll(keepingCapacity: true)
     input.select(nil)
     whisper?.resetTurn()
     return true
@@ -74,6 +86,9 @@ final class Voice {
   @MainActor func resumeAfterReply() {
     guard replyAudioPlaying else { return }
     replyAudioPlaying = false
+    canInterruptReply = false
+    replyOnset = 0
+    replyPreroll.removeAll(keepingCapacity: true)
     startSegment()
   }
   func endCapture() {
@@ -84,6 +99,7 @@ final class Voice {
     engine?.stop()
     engine?.inputNode.removeTap(onBus: 0)
     engine = nil
+    replyOutput = nil
     request?.endAudio()
     request = nil
   }
@@ -110,6 +126,8 @@ final class Voice {
   }
   @MainActor func begin(
     receive: @escaping (String, Bool) -> Void, level: @escaping (Double) -> Void,
+    preview: @escaping (String) -> Void, rolling: @escaping (String) -> Void,
+    enableDuplex: Bool,
     failed: @escaping (String) -> Void
   ) async throws {
     stop()
@@ -137,7 +155,9 @@ final class Voice {
     }
     guard id == token else { return }
     whisper?.decoding = decoding
-    try startAudio(id: id, receive: receive, level: level, failed: failed)
+    whisper?.preview = preview
+    whisper?.rolling = rolling
+    try startAudio(id: id, receive: receive, level: level, failed: failed, enableDuplex: enableDuplex)
   }
 
   @MainActor private func prepareApple(id: UUID) async throws {
@@ -172,11 +192,22 @@ final class Voice {
 
   @MainActor private func startAudio(
     id: UUID, receive: @escaping (String, Bool) -> Void,
-    level: @escaping (Double) -> Void, failed: @escaping (String) -> Void
+    level: @escaping (Double) -> Void, failed: @escaping (String) -> Void, enableDuplex: Bool
   ) throws {
     let usingWhisper = whisper != nil
     let engine = AVAudioEngine()
     let mic = engine.inputNode
+    var output: ReplyOutput?
+    if enableDuplex { do {
+      try mic.setVoiceProcessingEnabled(true)
+      let node = AVAudioPlayerNode()
+      engine.attach(node)
+      engine.connect(node, to: engine.mainMixerNode, format: ReplyOutput.format)
+      output = ReplyOutput(node: node)
+    } catch {
+      // Some input/output routes do not offer voice processing.
+    } }
+    let duplex = output != nil
     let format = mic.outputFormat(forBus: 0)
     guard format.sampleRate > 0, format.channelCount > 0 else {
       throw Problem("Choose an available microphone in Sound settings.")
@@ -194,12 +225,17 @@ final class Voice {
         let rms = sqrt(Double(energy) / Double(max(1, buffer.frameLength / 8)))
         let volume = min(1, rms * 12)
         let frame =
-          usingWhisper
+          usingWhisper || duplex
           ? Array(UnsafeBufferPointer(start: samples, count: Int(buffer.frameLength))) : []
         DispatchQueue.main.async { [weak self] in
           guard let self, self.token == id else { return }
           if self.replyAudioPlaying {
-            level(0)
+            if self.canInterruptReply {
+              self.listenDuringReply(frame, rate: rate, rms: rms, format: format)
+              level(volume)
+            } else {
+              level(0)
+            }
             return
           }
           if volume > 0.16 { self.lastSound = ProcessInfo.processInfo.systemUptime }
@@ -209,11 +245,47 @@ final class Voice {
       }
     }
     self.engine = engine
+    replyOutput = output
     self.receive = receive
     self.failed = failed
     startSegment()
     engine.prepare()
-    try engine.start()
+    do {
+      try engine.start()
+    } catch {
+      guard enableDuplex else { throw error }
+      engine.stop()
+      mic.removeTap(onBus: 0)
+      self.engine = nil
+      replyOutput = nil
+      try startAudio(id: id, receive: receive, level: level, failed: failed, enableDuplex: false)
+    }
+  }
+
+  @MainActor private func listenDuringReply(
+    _ samples: [Float], rate: Double, rms: Double, format: AVAudioFormat
+  ) {
+    let duration = Double(samples.count) / rate
+    replyOnset = rms >= 0.007 ? replyOnset + duration : 0
+    replyPreroll.append(contentsOf: samples)
+    let excess = replyPreroll.count - Int(rate * 0.17)
+    if excess > 0 { replyPreroll.removeFirst(excess) }
+    guard replyOnset >= 0.085, let onReplyInterruption else { return }
+    let first = replyPreroll
+    onReplyInterruption()
+    lastSound = ProcessInfo.processInfo.systemUptime
+    if let whisper {
+      whisper.append(first, rate: rate, rms: rms)
+    } else if format.channelCount == 1,
+      let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(first.count)),
+      let channel = buffer.floatChannelData?[0]
+    {
+      buffer.frameLength = AVAudioFrameCount(first.count)
+      first.withUnsafeBufferPointer { source in
+        if let data = source.baseAddress { channel.update(from: data, count: source.count) }
+      }
+      input.append(buffer)
+    }
   }
 
   // A silent recognition segment is not a user request to stop recording.
