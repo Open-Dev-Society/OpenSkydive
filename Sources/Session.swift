@@ -57,6 +57,7 @@ import SwiftUI
   let cards = DesktopCards()
   let caramel = CaramelSpeech()
   var speechTask: Task<Void, Never>?
+  var recentReplySpeech: RecentReplySpeech?
   @Published var speaking = false
   @Published var speechMode =
     SpeechMode(rawValue: UserDefaults.standard.string(forKey: "speechMode") ?? "")
@@ -1261,19 +1262,26 @@ import SwiftUI
           } else if step.kind == .type {
             try await Native.insert(step.value, into: el, pid: front.processIdentifier)
           } else {
-            if semanticBackgroundPress {
+            do {
               do {
                 try Native.act(step, element: el, pid: front.processIdentifier,
-                  allowPointer: target?.acceptsForegroundInput != false)
+                  allowPointer: !semanticBackgroundPress || target?.acceptsForegroundInput != false,
+                  window: observedWindow)
               } catch is Native.ForegroundInputNeeded {
                 try await waitForDestination(target, foreground: true)
                 guard let item = controls[safe: step.target - 1],
                   Native.revalidate(item, allowingMovementIn: observedWindow) != nil
                 else { throw Problem("That control changed while waiting for its window.") }
-                try Native.act(step, element: el, pid: front.processIdentifier)
+                try Native.act(step, element: el, pid: front.processIdentifier, window: observedWindow)
               }
-            } else {
-              try Native.act(step, element: el, pid: front.processIdentifier)
+            } catch let rejected as Native.PressRejected {
+              inspection.mark(plannedAction, .stopped)
+              if !strictReview, match == nil {
+                try reconsider(rejected.message,
+                  note: "The control rejected input. Observe the window again and choose a different control for the same task if one is available.")
+                continue
+              }
+              throw rejected
             }
           }
         } else if let front, nativeGranted, step.kind == .click, let point,

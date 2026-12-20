@@ -536,6 +536,13 @@ import SwiftUI
     precondition(!Voice.isQuietSegment(NSError(domain: "kAFAssistantErrorDomain", code: 1700)))
     precondition(LocalWhisper.singleTurn("Open Gmail. Open Gmail.") == "Open Gmail")
     precondition(LocalWhisper.singleTurn("Type yes. yes.") == "Type yes. yes.")
+    precondition(LocalWhisper.requestText("Thank you.") == nil)
+    precondition(LocalWhisper.requestText("Thank you. Open Gmail.") == "Thank you. Open Gmail.")
+    var replyEcho = RecentReplySpeech("The first result matched your query.")
+    replyEcho.expires = 12
+    precondition(replyEcho.matches("first result matched your query", now: 11))
+    precondition(!replyEcho.matches("Open the first result", now: 11))
+    precondition(!replyEcho.matches("The first result matched your query", now: 13))
     precondition(Intent.requestedTab("Switch to my Gmail tab") == "Gmail")
     precondition(Intent.onlyTabToKeep("Keep my youtube tab open and close all the other tabs.") == "youtube")
     precondition(Intent.onlyTabToKeep("Close all tabs except the YouTube tab") == "YouTube")

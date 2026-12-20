@@ -51,7 +51,7 @@ extension Session {
         }
         try await self.voice.begin(
           receive: { [weak self] text, final in
-            guard let self, self.recordingID == id else { return }
+            guard let self, self.recordingID == id, !self.isReplyEcho(text) else { return }
             if text == "[unclear]" {
               if !self.busy { self.present(.error, "I couldn’t make out that command. Still listening.") }
               return
@@ -73,11 +73,11 @@ extension Session {
             self.level = volume
           },
           preview: { [weak self] phrase in
-            guard let self, self.recordingID == id, self.listening else { return }
+            guard let self, self.recordingID == id, self.listening, !self.isReplyEcho(phrase) else { return }
             self.lastHeard = phrase
           },
           rolling: { [weak self] phrase in
-            guard let self, self.recordingID == id, self.listening else { return }
+            guard let self, self.recordingID == id, self.listening, !self.isReplyEcho(phrase) else { return }
             self.hear(phrase, final: false, rolling: true)
           },
           enableDuplex: self.speechMode != .off,

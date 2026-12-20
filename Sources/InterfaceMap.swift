@@ -232,7 +232,7 @@ extension Native {
       String(role.dropFirst(2)).lowercased() == control.role,
       (attr(node, kAXEnabledAttribute) as Bool?) != false
     else { return nil }
-    if control.interactive && !isEditable(node),
+    if (control.interactive || control.role == "statictext") && !isEditable(node),
       String(currentName(node).prefix(200)).lowercased().trimmingCharacters(
         in: .whitespacesAndNewlines) != control.name
     {
@@ -253,12 +253,13 @@ extension Native {
     return refreshed
   }
 
-  static func hits(_ element: AXUIElement, at point: CGPoint) -> Bool {
+  static func hits(_ element: AXUIElement, at point: CGPoint, accepting surfaces: [AXUIElement] = []) -> Bool {
     var hit: AXUIElement?
     guard
       AXUIElementCopyElementAtPosition(
         AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &hit) == .success
     else { return false }
+    if let hit, surfaces.contains(hit) { return true }
     for _ in 0..<8 {
       guard let node = hit else { break }
       if node == element { return true }

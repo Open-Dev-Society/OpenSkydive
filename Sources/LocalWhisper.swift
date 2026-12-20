@@ -197,8 +197,9 @@ final class LocalWhisper {
       case .partial(let samples) where pending == 0:
         let id = turn
         exchange(samples) { [weak self] text in
-          guard let self, self.turn == id, !text.isEmpty, !text.hasPrefix("[") else { return }
-          self.rolling?(text)
+          guard let self, self.turn == id, let speech = Self.requestText(text),
+            !speech.hasPrefix("[") else { return }
+          self.rolling?(speech)
         }
       case .early(let samples) where pending == 0:
         let candidate = EarlyDecode()
@@ -208,8 +209,10 @@ final class LocalWhisper {
             self?.finishEarly(text, final: final)
           } else {
             candidate.text = text
-            if self?.earlyDecode === candidate, !text.isEmpty, !text.hasPrefix("[") {
-              self?.preview?(Self.singleTurn(text))
+            if self?.earlyDecode === candidate, let speech = Self.requestText(text),
+              !speech.hasPrefix("[")
+            {
+              self?.preview?(speech)
             }
           }
         }
@@ -242,9 +245,8 @@ final class LocalWhisper {
   private func finishEarly(_ text: String, final: [Float]) {
     // Reuse a complete result only if no speech resumed. Give an empty
     // or incomplete result the full clip and its longer silence tail.
-    let command = Self.singleTurn(text)
-    if !text.isEmpty,
-      !text.hasPrefix("["), LiveSpeech.complete(command)
+    if let command = Self.requestText(text),
+      !command.hasPrefix("["), LiveSpeech.complete(command)
     {
       deliver(command)
     } else {
@@ -254,11 +256,19 @@ final class LocalWhisper {
 
   private func deliver(_ text: String) {
     decoding?(pending > 0)
+    if let speech = Self.requestText(text) { receive(speech, true) }
+  }
+
+  // Whisper sometimes produces boilerplate from quiet or non-speech input.
+  // Ignore only whole utterances so a real request can follow a courtesy phrase.
+  static func requestText(_ text: String) -> String? {
     let lower = text.lowercased()
     guard !lower.contains("[blank_audio]"), !lower.hasPrefix("[music]"),
       !lower.contains("openskydive, vivaldi, spotify, youtube"), !text.isEmpty
-    else { return }
-    receive(Self.singleTurn(text), true)
+    else { return nil }
+    guard !["thankyou", "thanks", "thankyouforwatching", "thanksforwatching"].contains(Intent.key(text))
+    else { return nil }
+    return singleTurn(text)
   }
 
   // Guard against model loops in one clip. Never deduplicate across turns.

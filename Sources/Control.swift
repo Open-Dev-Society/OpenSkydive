@@ -222,7 +222,8 @@ extension Native {
   }
 
   @MainActor static func pointer(
-    _ step: Step, at p: CGPoint, pid: pid_t, destination: CGPoint? = nil
+    _ step: Step, at p: CGPoint, pid: pid_t, destination: CGPoint? = nil,
+    throughWindowServer: Bool = false
   ) throws {
     try verify(pid, point: p)
     guard [.click, .rightClick, .doubleClick, .drag].contains(step.kind) else {
@@ -256,6 +257,8 @@ extension Native {
         sequence.append(try event(right ? .rightMouseUp : .leftMouseUp, p, i))
       }
     }
-    for e in sequence { e.postToPid(pid) }
+    for e in sequence {
+      if throughWindowServer { e.post(tap: .cghidEventTap) } else { e.postToPid(pid) }
+    }
   }
 }

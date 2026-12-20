@@ -151,32 +151,73 @@ enum Native {
     return list
   }
 
-  // Only use the pointer for an explicitly unsupported action. A timeout
-  // might mean the press was delivered, so it must never trigger a retry.
+  // A timeout can mean action delivery is still in flight. Only a missing
+  // action or an explicit rejection allows physical input.
   @MainActor private static func perform(
     _ action: String, step: Step, element: AXUIElement, pid: pid_t, failure: String,
-    allowPointer: Bool = true
+    allowPointer: Bool = true, window expectedWindow: AXUIElement?
   ) throws {
-    let result = AXUIElementPerformAction(element, action as CFString)
+    var names: CFArray?
+    let available = AXUIElementCopyActionNames(element, &names) == .success ? names as? [String] : nil
+    let result: AXError = available?.contains(action) == false
+      ? .actionUnsupported : AXUIElementPerformAction(element, action as CFString)
     if result == .success { return }
-    if !allowPointer && (result == .actionUnsupported || result == .notImplemented) {
-      throw ForegroundInputNeeded()
+    guard result == .actionUnsupported || result == .notImplemented else {
+      if result == .invalidUIElement {
+        throw PressRejected(message: "The control disappeared before input.")
+      }
+      throw Problem("macOS couldn’t confirm the action. Check the control before trying again.")
     }
-    guard allowPointer, result == .actionUnsupported || result == .notImplemented,
-      (attr(element, kAXEnabledAttribute) as Bool?) != false,
+    if !allowPointer { throw ForegroundInputNeeded() }
+    guard (attr(element, kAXEnabledAttribute) as Bool?) != false,
       let role: String = attr(element, kAXRoleAttribute),
-      !["AXWindow", "AXWebArea", "AXScrollArea", "AXApplication", "AXToolbar"].contains(role),
-      let window: AXUIElement = attr(element, kAXWindowAttribute), Native.window(pid) == window,
-      let point = center(element), let area = frame(window), area.contains(point)
-    else { throw Problem(failure) }
-    guard hits(element, at: point) else { throw Problem(failure) }
-    try pointer(step, at: point, pid: pid)
+      !["AXWindow", "AXSheet", "AXWebArea", "AXScrollArea", "AXApplication", "AXToolbar"].contains(role),
+      let window = expectedWindow ?? Native.window(pid), Native.window(pid) == window,
+      let point = verifiedClickPoint(for: element, in: window)
+    else { throw PressRejected(message: failure) }
+    try pointer(step, at: point, pid: pid, throughWindowServer: true)
   }
 
   struct ForegroundInputNeeded: Error {}
+  struct PressRejected: LocalizedError {
+    let message: String
+    var errorDescription: String? { message }
+  }
+
+  private static func verifiedClickPoint(for element: AXUIElement, in window: AXUIElement) -> CGPoint? {
+    var rowSurfaces: [AXUIElement] = []
+    var node = element
+    let role: String = attr(element, kAXRoleAttribute) ?? ""
+    let isRowLabel = ["AXStaticText", "AXImage", "AXCell"].contains(role)
+    var belongsToWindow = (attr(element, kAXWindowAttribute) as AXUIElement?) == window
+    for _ in 0..<24 {
+      guard let parent: AXUIElement = attr(node, kAXParentAttribute) else { break }
+      if parent == window {
+        belongsToWindow = true
+        break
+      }
+      let role: String = attr(parent, kAXRoleAttribute) ?? ""
+      if role == "AXWindow" || role == "AXApplication" { break }
+      if isRowLabel, ["AXRow", "AXCell"].contains(role),
+        (attr(parent, kAXEnabledAttribute) as Bool?) != false
+      {
+        rowSurfaces.append(parent)
+      }
+      node = parent
+    }
+    guard belongsToWindow, let bounds = frame(element), let area = frame(window) else { return nil }
+    let visible = bounds.intersection(area)
+    guard !visible.isEmpty else { return nil }
+    for offset in [0.5, 0.25, 0.75] {
+      let point = CGPoint(x: visible.minX + visible.width * offset, y: visible.midY)
+      if hits(element, at: point, accepting: rowSurfaces) { return point }
+    }
+    return nil
+  }
 
   @MainActor static func act(
-    _ step: Step, element: AXUIElement, pid: pid_t, allowPointer: Bool = true
+    _ step: Step, element: AXUIElement, pid: pid_t, allowPointer: Bool = true,
+    window: AXUIElement? = nil
   ) throws {
     try Task.checkCancellation()
     var owner: pid_t = 0
@@ -193,11 +234,12 @@ enum Native {
       }
       try perform(
         kAXPressAction, step: step, element: element, pid: pid,
-        failure: "That control didn’t accept a press.", allowPointer: allowPointer)
+        failure: "I couldn’t safely click that control in its window.", allowPointer: allowPointer,
+        window: window)
     case .rightClick:
       try perform(
         kAXShowMenuAction, step: step, element: element, pid: pid,
-        failure: "No menu available.")
+        failure: "I couldn’t open a menu for that control.", window: window)
     default: throw Problem("This action needs a Vercel desktop reference. Try clicking by name.")
     }
   }

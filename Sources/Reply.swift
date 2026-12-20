@@ -7,6 +7,24 @@ enum SpeechMode: String, CaseIterable {
   case off = "Off"
 }
 
+struct RecentReplySpeech {
+  let words: String
+  var expires = Double.infinity
+
+  init(_ text: String) { words = Self.normalized(text) }
+
+  private static func normalized(_ text: String) -> String {
+    text.lowercased().split { !$0.isLetter && !$0.isNumber }.joined(separator: " ")
+  }
+
+  func matches(_ transcript: String, now: TimeInterval) -> Bool {
+    guard now < expires else { return false }
+    let phrase = Self.normalized(transcript)
+    let count = phrase.split(separator: " ").count
+    return (count >= 2 && phrase == words) || (count >= 4 && (" " + words + " ").contains(" " + phrase + " "))
+  }
+}
+
 extension Session {
   static func spokenText(_ message: String) -> String {
     String(message.prefix(1600))
@@ -21,7 +39,7 @@ extension Session {
     speechTask = nil
     voice.replyOutput?.node.stop()
     caramel.stop()
-    voice.resumeAfterReply()
+    finishReplyAudio()
     speaking = false
   }
   func prepareReplyVoice() {
@@ -45,7 +63,7 @@ extension Session {
       if !useSystem {
         do {
           try await caramel.speak(text, voice: selected, output: output) {
-            self.beginReplyAudio(interruptible: output != nil)
+            self.beginReplyAudio(text, interruptible: output != nil)
           }
         } catch is CancellationError {
           // A new utterance takes precedence over audio that hasn't started.
@@ -61,19 +79,19 @@ extension Session {
           } catch is CancellationError {
             // The next utterance or the stop control ended this reply.
           } catch {
-            if !Task.isCancelled && !voice.replyAudioPlaying && beginReplyAudio() {
+            if !Task.isCancelled && !voice.replyAudioPlaying && beginReplyAudio(plainText) {
               _ = try? await Child().run(URL(fileURLWithPath: "/usr/bin/say"), [],
                 input: plainText, timeout: 150)
             }
           }
-        } else if beginReplyAudio() {
+        } else if beginReplyAudio(plainText) {
           _ = try? await Child().run(URL(fileURLWithPath: "/usr/bin/say"), [],
             input: plainText, timeout: 150)
         }
       }
       if voice.replyAudioPlaying { try? await Task.sleep(for: .milliseconds(180)) }
       guard !Task.isCancelled else { return }
-      voice.resumeAfterReply()
+      finishReplyAudio()
       speaking = false
       speechTask = nil
     }
@@ -93,7 +111,7 @@ extension Session {
     guard file.processingFormat.sampleRate == Voice.ReplyOutput.format.sampleRate,
       file.processingFormat.channelCount == Voice.ReplyOutput.format.channelCount,
       let current = voice.replyOutput, current.node === output.node,
-      beginReplyAudio(interruptible: true)
+      beginReplyAudio(text, interruptible: true)
     else { throw CancellationError() }
     let (events, completion) = AsyncStream<Void>.makeStream()
     output.node.scheduleFile(file, at: nil, completionCallbackType: .dataPlayedBack) { _ in
@@ -103,10 +121,22 @@ extension Session {
     for await _ in events {}
   }
 
-  private func beginReplyAudio(interruptible: Bool = false) -> Bool {
+  private func finishReplyAudio() {
+    if recentReplySpeech?.expires == .infinity {
+      recentReplySpeech?.expires = ProcessInfo.processInfo.systemUptime + 2.5
+    }
+    voice.resumeAfterReply()
+  }
+
+  func isReplyEcho(_ transcript: String) -> Bool {
+    recentReplySpeech?.matches(transcript, now: ProcessInfo.processInfo.systemUptime) == true
+  }
+
+  private func beginReplyAudio(_ text: String, interruptible: Bool = false) -> Bool {
     guard !listening || (!transcribing && transcript.isEmpty && voice.pauseForReply(interruptible: interruptible)) else {
       return false
     }
+    if listening { recentReplySpeech = RecentReplySpeech(text) }
     level = 0
     return true
   }
