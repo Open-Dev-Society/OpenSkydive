@@ -12,6 +12,9 @@ private final class SpeechInput: @unchecked Sendable {
   func append(_ buffer: AVAudioPCMBuffer) {
     lock.withLock { current }?.append(buffer)
   }
+  func append(_ buffer: CMSampleBuffer) {
+    lock.withLock { current }?.appendAudioSampleBuffer(buffer)
+  }
 }
 
 final class Voice {
@@ -20,9 +23,15 @@ final class Voice {
     static let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!
   }
   private(set) var replyOutput: ReplyOutput?
-  private var useDirectInput = false
-  @MainActor var captureRunning: Bool { engine?.isRunning == true }
-  @MainActor func fallBackToDirectInput() { useDirectInput = true }
+  private var microphone: MicrophoneCapture?
+  private var route: String?
+  private var failedDuplex = false
+  private static let failedRouteKey = "failedVoiceProcessingRoute"
+  @MainActor var captureRunning: Bool { microphone?.running ?? (engine?.isRunning == true) }
+  @MainActor func fallBackToDirectInput() {
+    failedDuplex = true
+    if let route { UserDefaults.standard.set(route, forKey: Self.failedRouteKey) }
+  }
   var onReplyInterruption: (() -> Void)?
   private var canInterruptReply = false
   private var replyOnset = 0.0
@@ -95,13 +104,15 @@ final class Voice {
     startSegment()
   }
   func endCapture() {
-    if engine == nil { token = UUID() }
+    if engine == nil && microphone == nil { token = UUID() }
     rotation?.cancel()
     rotation = nil
     input.select(nil)
     engine?.stop()
     engine?.inputNode.removeTap(onBus: 0)
     engine = nil
+    microphone?.stop()
+    microphone = nil
     replyOutput = nil
     request?.endAudio()
     request = nil
@@ -160,8 +171,12 @@ final class Voice {
     whisper?.decoding = decoding
     whisper?.preview = preview
     whisper?.rolling = rolling
-    try startAudio(id: id, receive: receive, level: level, failed: failed,
-      enableDuplex: enableDuplex && !useDirectInput)
+    let currentRoute = MicrophoneCapture.route()
+    if currentRoute != route { failedDuplex = false }
+    route = currentRoute
+    let knownFailure = route.map { $0 == UserDefaults.standard.string(forKey: Self.failedRouteKey) } == true
+    try await startAudio(id: id, receive: receive, level: level, failed: failed,
+      enableDuplex: enableDuplex && !failedDuplex && !knownFailure)
   }
 
   @MainActor private func prepareApple(id: UUID) async throws {
@@ -197,41 +212,40 @@ final class Voice {
   @MainActor private func startAudio(
     id: UUID, receive: @escaping (String, Bool) -> Void,
     level: @escaping (Double) -> Void, failed: @escaping (String) -> Void, enableDuplex: Bool
-  ) throws {
-    do {
-      try startAudioEngine(id: id, level: level, enableDuplex: enableDuplex)
-    } catch {
-      guard enableDuplex else { throw error }
-      fallBackToDirectInput()
-      try startAudioEngine(id: id, level: level, enableDuplex: false)
+  ) async throws {
+    if enableDuplex {
+      do {
+        try startAudioEngine(id: id, level: level)
+      } catch {
+        fallBackToDirectInput()
+        try await startMicrophone(id: id, level: level)
+      }
+    } else {
+      try await startMicrophone(id: id, level: level)
     }
+    guard token == id else { return }
     self.receive = receive
     self.failed = failed
     startSegment()
   }
 
   @MainActor private func startAudioEngine(
-    id: UUID, level: @escaping (Double) -> Void, enableDuplex: Bool
+    id: UUID, level: @escaping (Double) -> Void
   ) throws {
     let engine = AVAudioEngine()
     let mic = engine.inputNode
-    var output: ReplyOutput?
     do {
-      if enableDuplex {
-        try mic.setVoiceProcessingEnabled(true)
-        let node = AVAudioPlayerNode()
-        engine.attach(node)
-        engine.connect(node, to: engine.mainMixerNode, format: ReplyOutput.format)
-        output = ReplyOutput(node: node)
-      }
+      try mic.setVoiceProcessingEnabled(true)
+      let node = AVAudioPlayerNode()
+      engine.attach(node)
+      engine.connect(node, to: engine.mainMixerNode, format: ReplyOutput.format)
       let format = mic.outputFormat(forBus: 0)
       guard format.sampleRate > 0, format.channelCount > 0 else {
         throw Problem("Choose an available microphone in Sound settings.")
       }
-      installInputTap(engine: engine, format: format, id: id, usingWhisper: whisper != nil,
-        duplex: output != nil, level: level)
+      installInputTap(engine: engine, format: format, id: id, usingWhisper: whisper != nil, level: level)
       self.engine = engine
-      replyOutput = output
+      replyOutput = ReplyOutput(node: node)
       engine.prepare()
       try engine.start()
     } catch {
@@ -246,7 +260,7 @@ final class Voice {
   }
 
   @MainActor private func installInputTap(
-    engine: AVAudioEngine, format: AVAudioFormat, id: UUID, usingWhisper: Bool, duplex: Bool,
+    engine: AVAudioEngine, format: AVAudioFormat, id: UUID, usingWhisper: Bool,
     level: @escaping (Double) -> Void
   ) {
     let rate = format.sampleRate
@@ -261,9 +275,7 @@ final class Voice {
         }
         let rms = sqrt(Double(energy) / Double(max(1, buffer.frameLength / 8)))
         let volume = min(1, rms * 12)
-        let frame =
-          usingWhisper || duplex
-          ? Array(UnsafeBufferPointer(start: samples, count: Int(buffer.frameLength))) : []
+        let frame = Array(UnsafeBufferPointer(start: samples, count: Int(buffer.frameLength)))
         DispatchQueue.main.async { [weak self] in
           guard let self, let engine, self.engine === engine, self.token == id else { return }
           if self.replyAudioPlaying {
@@ -275,12 +287,46 @@ final class Voice {
             }
             return
           }
-          if volume > 0.16 { self.lastSound = ProcessInfo.processInfo.systemUptime }
-          level(volume)
-          self.whisper?.append(frame, rate: rate, rms: rms)
+          self.processInput(frame, rate: rate, rms: rms, level: level)
         }
       }
     }
+  }
+
+  @MainActor private func startMicrophone(id: UUID, level: @escaping (Double) -> Void) async throws {
+    let input = SpeechInput()
+    self.input = input
+    let usingWhisper = whisper != nil
+    let capture = MicrophoneCapture { [weak self] buffer, samples, rate in
+      if !usingWhisper { input.append(buffer) }
+      let rms = Self.rms(samples)
+      DispatchQueue.main.async { [weak self] in
+        guard let self, self.token == id, self.microphone != nil else { return }
+        if self.replyAudioPlaying {
+          level(0)
+          return
+        }
+        self.processInput(samples, rate: rate, rms: rms, level: level)
+      }
+    }
+    microphone = capture
+    try await capture.start()
+  }
+
+  private static func rms(_ samples: [Float]) -> Double {
+    let sum = stride(from: 0, to: samples.count, by: 8).reduce(Float(0)) { energy, i in
+      energy + samples[i] * samples[i]
+    }
+    return sqrt(Double(sum) / Double(max(1, (samples.count + 7) / 8)))
+  }
+
+  @MainActor private func processInput(
+    _ samples: [Float], rate: Double, rms: Double, level: (Double) -> Void
+  ) {
+    let volume = min(1, rms * 12)
+    if volume > 0.16 { lastSound = ProcessInfo.processInfo.systemUptime }
+    level(volume)
+    whisper?.append(samples, rate: rate, rms: rms)
   }
 
   @MainActor private func listenDuringReply(
@@ -319,7 +365,7 @@ final class Voice {
   // Keep the engine and its tap alive. Invalidate old callbacks before switching
   // audio to the new request, so the previous final cannot execute twice.
   @MainActor func startSegment() {
-    guard !replyAudioPlaying, let recognizer, engine != nil, let receive, let failed else { return }
+    guard !replyAudioPlaying, let recognizer, captureRunning, let receive, let failed else { return }
     rotation?.cancel()
     generation = UUID()
     let id = generation
@@ -358,13 +404,13 @@ final class Voice {
             self.partial = command
           }
           receive(self.partial, result.isFinal)
-          if result.isFinal && self.engine != nil && self.generation == id {
+          if result.isFinal && self.captureRunning && self.generation == id {
             self.startSegment()
           }
         } else if let error {
           if Self.isQuietSegment(error as NSError) {
             receive(self.partial, true)
-            if self.engine != nil && self.generation == id {
+            if self.captureRunning && self.generation == id {
               self.startSegment()
             }
           } else {
