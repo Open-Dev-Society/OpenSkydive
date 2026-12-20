@@ -20,6 +20,9 @@ final class Voice {
     static let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!
   }
   private(set) var replyOutput: ReplyOutput?
+  private var useDirectInput = false
+  @MainActor var captureRunning: Bool { engine?.isRunning == true }
+  @MainActor func fallBackToDirectInput() { useDirectInput = true }
   var onReplyInterruption: (() -> Void)?
   private var canInterruptReply = false
   private var replyOnset = 0.0
@@ -157,7 +160,8 @@ final class Voice {
     whisper?.decoding = decoding
     whisper?.preview = preview
     whisper?.rolling = rolling
-    try startAudio(id: id, receive: receive, level: level, failed: failed, enableDuplex: enableDuplex)
+    try startAudio(id: id, receive: receive, level: level, failed: failed,
+      enableDuplex: enableDuplex && !useDirectInput)
   }
 
   @MainActor private func prepareApple(id: UUID) async throws {
@@ -194,28 +198,61 @@ final class Voice {
     id: UUID, receive: @escaping (String, Bool) -> Void,
     level: @escaping (Double) -> Void, failed: @escaping (String) -> Void, enableDuplex: Bool
   ) throws {
-    let usingWhisper = whisper != nil
+    do {
+      try startAudioEngine(id: id, level: level, enableDuplex: enableDuplex)
+    } catch {
+      guard enableDuplex else { throw error }
+      fallBackToDirectInput()
+      try startAudioEngine(id: id, level: level, enableDuplex: false)
+    }
+    self.receive = receive
+    self.failed = failed
+    startSegment()
+  }
+
+  @MainActor private func startAudioEngine(
+    id: UUID, level: @escaping (Double) -> Void, enableDuplex: Bool
+  ) throws {
     let engine = AVAudioEngine()
     let mic = engine.inputNode
     var output: ReplyOutput?
-    if enableDuplex { do {
-      try mic.setVoiceProcessingEnabled(true)
-      let node = AVAudioPlayerNode()
-      engine.attach(node)
-      engine.connect(node, to: engine.mainMixerNode, format: ReplyOutput.format)
-      output = ReplyOutput(node: node)
+    do {
+      if enableDuplex {
+        try mic.setVoiceProcessingEnabled(true)
+        let node = AVAudioPlayerNode()
+        engine.attach(node)
+        engine.connect(node, to: engine.mainMixerNode, format: ReplyOutput.format)
+        output = ReplyOutput(node: node)
+      }
+      let format = mic.outputFormat(forBus: 0)
+      guard format.sampleRate > 0, format.channelCount > 0 else {
+        throw Problem("Choose an available microphone in Sound settings.")
+      }
+      installInputTap(engine: engine, format: format, id: id, usingWhisper: whisper != nil,
+        duplex: output != nil, level: level)
+      self.engine = engine
+      replyOutput = output
+      engine.prepare()
+      try engine.start()
     } catch {
-      // Some input/output routes do not offer voice processing.
-    } }
-    let duplex = output != nil
-    let format = mic.outputFormat(forBus: 0)
-    guard format.sampleRate > 0, format.channelCount > 0 else {
-      throw Problem("Choose an available microphone in Sound settings.")
+      if self.engine === engine {
+        engine.stop()
+        mic.removeTap(onBus: 0)
+        self.engine = nil
+        replyOutput = nil
+      }
+      throw error
     }
+  }
+
+  @MainActor private func installInputTap(
+    engine: AVAudioEngine, format: AVAudioFormat, id: UUID, usingWhisper: Bool, duplex: Bool,
+    level: @escaping (Double) -> Void
+  ) {
     let rate = format.sampleRate
     let input = SpeechInput()
     self.input = input
-    mic.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
+    engine.inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self, weak engine] buffer, _ in
       if !usingWhisper { input.append(buffer) }
       if buffer.frameLength > 0, let samples = buffer.floatChannelData?[0] {
         var energy: Float = 0
@@ -228,7 +265,7 @@ final class Voice {
           usingWhisper || duplex
           ? Array(UnsafeBufferPointer(start: samples, count: Int(buffer.frameLength))) : []
         DispatchQueue.main.async { [weak self] in
-          guard let self, self.token == id else { return }
+          guard let self, let engine, self.engine === engine, self.token == id else { return }
           if self.replyAudioPlaying {
             if self.canInterruptReply {
               self.listenDuringReply(frame, rate: rate, rms: rms, format: format)
@@ -243,22 +280,6 @@ final class Voice {
           self.whisper?.append(frame, rate: rate, rms: rms)
         }
       }
-    }
-    self.engine = engine
-    replyOutput = output
-    self.receive = receive
-    self.failed = failed
-    startSegment()
-    engine.prepare()
-    do {
-      try engine.start()
-    } catch {
-      guard enableDuplex else { throw error }
-      engine.stop()
-      mic.removeTap(onBus: 0)
-      self.engine = nil
-      replyOutput = nil
-      try startAudio(id: id, receive: receive, level: level, failed: failed, enableDuplex: false)
     }
   }
 

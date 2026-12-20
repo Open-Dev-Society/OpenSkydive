@@ -1,4 +1,7 @@
 import AppKit
+import OSLog
+
+private let micLog = Logger(subsystem: "org.opendevsociety.openskydive", category: "microphone")
 
 extension Session {
   var rightControlName: String {
@@ -61,7 +64,11 @@ extension Session {
               self.utteranceDestination = TaskDestination.capture()
             }
             self.lastAudio = ProcessInfo.processInfo.systemUptime
-            if !self.microphoneReady { self.microphoneReady = true }
+            if !self.microphoneReady {
+              let route = self.voice.replyOutput == nil ? "direct input" : "echo cancellation"
+              micLog.info("Receiving microphone audio through \(route, privacy: .public)")
+              self.microphoneReady = true
+            }
             if self.micReconnecting { self.micReconnecting = false }
             self.level = volume
           },
@@ -84,7 +91,7 @@ extension Session {
         let start = ProcessInfo.processInfo.systemUptime
         self.audioWatch = Task { [weak self] in
           while !Task.isCancelled {
-            try? await Task.sleep(for: .seconds(1))
+            try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled, let self, self.recordingID == id, self.listening else {
               return
             }
@@ -93,9 +100,11 @@ extension Session {
               self.microphoneReady = false
               self.level = 0
             }
-            if elapsed >= 6 {
+            let timeout = self.voice.replyOutput == nil ? 5.0 : 2.5
+            if elapsed >= timeout || (elapsed >= 0.6 && !self.voice.captureRunning) {
               self.recoverListening(
-                "No audio from the microphone. Check your input device and start voice again.")
+                "No audio from the microphone. Check Sound → Input in System Settings.",
+                inputStalled: true)
               return
             }
           }
@@ -108,13 +117,22 @@ extension Session {
     }
   }
 
-  private func recoverListening(_ error: String) {
-    guard listening, !micRecoveryUsed, review.isEmpty else {
+  private func recoverListening(_ error: String, inputStalled: Bool = false) {
+    let useDirectInput = inputStalled && voice.replyOutput != nil
+    guard listening, (useDirectInput || !micRecoveryUsed), review.isEmpty else {
       if listening { speechError(error) }
       return
     }
-    micRecoveryUsed = true
+    if useDirectInput {
+      micLog.notice("Echo-cancelling input stalled. Reopening the microphone with direct input.")
+      voice.fallBackToDirectInput()
+    } else {
+      micRecoveryUsed = true
+    }
+    let previousTranscript = lastHeard
+    silence()
     endListening()
     beginListening(reconnecting: true)
+    lastHeard = previousTranscript
   }
 }
