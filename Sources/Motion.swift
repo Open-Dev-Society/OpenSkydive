@@ -102,10 +102,17 @@ struct Island: View {
       } label: {
         Orb(listening: session.listening, busy: session.busy, volume: session.level)
           .scaleEffect(height * 0.72 / 62).frame(width: geometry.wing, height: height)
+          .overlay(alignment: .trailing) {
+            if session.liveDisplayCount > 0 {
+              Circle().fill(.orange).frame(width: 6, height: 6).padding(.trailing, 3)
+                .accessibilityHidden(true)
+            }
+          }
           .offset(x: 2).contentShape(Rectangle())
       }.buttonStyle(.plain)
         .help("Microphone controls")
         .accessibilityLabel("OpenSkydive microphone controls")
+        .accessibilityValue(session.liveDisplayCount > 0 ? "Sharing all displays live" : "")
       // The camera cutout occupies this entire span. Never put content beneath it.
       Color.clear.frame(width: geometry.gap, height: height).accessibilityHidden(true)
       Button {

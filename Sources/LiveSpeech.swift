@@ -259,8 +259,8 @@ extension Session {
       endListening()
       return
     }
-    if ["stop sharing", "stop sharing the window", "stop screen sharing"].contains(normalized) {
-      picker.stopLive()
+    if ["stop sharing", "stop sharing the window", "stop sharing all displays", "stop screen sharing"].contains(normalized) {
+      stopSharing()
       return
     }
     if ["stop", "stop now", "stop task", "cancel", "cancel task", "stop skydive"].contains(

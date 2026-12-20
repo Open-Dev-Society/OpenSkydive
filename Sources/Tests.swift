@@ -490,6 +490,22 @@ import SwiftUI
     otherSection.section = "Favorites"
     precondition(sidebarLabel.replacement(in: [otherSection, redrawnLabel])?.point == redrawnLabel.point)
     precondition(sidebarLabel.replacement(in: [redrawnLabel, redrawnLabel]) == nil)
+    if let sampleCanvas = CGContext(data: nil, width: 120, height: 70, bitsPerComponent: 8,
+      bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue),
+      let image = sampleCanvas.makeImage()
+    {
+      guard let layout = DisplayObservation.compose([
+        (1, CGRect(x: 0, y: 0, width: 1440, height: 840), image),
+        (2, CGRect(x: -1200, y: -200, width: 1200, height: 700), image),
+      ], id: UUID()) else { throw Problem("Missing live display layout") }
+      let first = layout.tiles[0].pixels
+      let second = layout.tiles[1].pixels
+      precondition(layout.screenPoint(CGPoint(x: first.midX, y: first.midY)) == CGPoint(x: 720, y: 420))
+      precondition(layout.screenPoint(CGPoint(x: second.midX, y: second.midY)) == CGPoint(x: -600, y: 150))
+      precondition(layout.screenPoint(CGPoint(x: first.maxX, y: first.midY)) == nil)
+    } else {
+      throw Problem("Couldn’t create test display content")
+    }
     precondition(WindowInput.hasBrowserPage(pageControls))
     precondition(
       !WindowInput.hasBrowserPage(pageControls.map { item in

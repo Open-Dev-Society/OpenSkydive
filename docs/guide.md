@@ -150,6 +150,10 @@ Choose **Workspace → Share Snapshot…** to preview a still and attach it to y
 
 This attaches a single read-only snapshot to the next request. Selecting a window does not send it. When you submit, Claude and Codex receive the image and recognized text. Other external providers receive recognized text. The On Device profile reads text locally. Protected windows may be blank. Keep passwords and personal information out of the selected window.
 
+### Share all displays live
+
+Choose **Workspace → Share All Displays Live…** or say **Share all displays live**. macOS requires Screen Recording permission for this mode. The notch shows a sharing indicator while the session is active. With Claude or Codex selected, ask **What’s visible on my screens?** or ask it to find a control in the app you’re using. Visual model requests can include the latest view of all displays, including other visible apps. Clicks use the intended foreground window. Choose **Stop Sharing All Displays** or say **Stop sharing** when you’re done.
+
 **Open Wi-Fi settings**, **Open System Settings and go to Bluetooth**, **Open Privacy & Security** and **Show me Device Control** are local navigation shortcuts. They request a pane without changing a setting. Reading controls and making changes requires separate device access.
 
 ## Mac permissions

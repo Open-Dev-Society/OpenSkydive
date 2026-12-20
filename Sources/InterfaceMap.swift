@@ -280,6 +280,22 @@ extension Native {
     }
     return false
   }
+
+  static func hitWindow(at point: CGPoint, window: AXUIElement) -> Bool {
+    guard let area = frame(window), area.contains(point) else { return false }
+    var hit: AXUIElement?
+    guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x),
+      Float(point.y), &hit) == .success, let hit else { return false }
+    if let owner: AXUIElement = attr(hit, kAXWindowAttribute) { return owner == window }
+    var node = hit
+    for _ in 0..<24 {
+      if node == window { return true }
+      if (attr(node, kAXRoleAttribute) as String?) == "AXWindow" { return false }
+      guard let parent: AXUIElement = attr(node, kAXParentAttribute) else { break }
+      node = parent
+    }
+    return false
+  }
 }
 
 // Overlap observation with local transcription or the end-of-speech timer.

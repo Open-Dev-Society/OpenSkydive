@@ -76,6 +76,8 @@ extension Session {
     let screen = CGPreflightScreenCaptureAccess()
     if screenGranted != screen { screenGranted = screen }
     if screen && screenSetup { screenSetup = false }
+    if screen && wantsDisplayAccess { shareAllDisplays() }
+    if !screen && liveDisplayCount > 0 { stopAllDisplays() }
     if UserDefaults.standard.object(forKey: "screenGranted") as? Bool != screen {
       UserDefaults.standard.set(screen, forKey: "screenGranted")
     }
@@ -302,12 +304,15 @@ struct ScreenCard: View {
         Spacer()
         Button {
           s.screenSetup = false
+          s.wantsDisplayAccess = false
         } label: {
           Image(systemName: "xmark")
         }.buttonStyle(.plain)
       }
       Text(
-        s.screenGranted
+        s.wantsDisplayAccess
+          ? "Allow live capture of all connected displays. Codex or Claude can receive the latest view when a request needs images."
+          : s.screenGranted
           ? "OpenSkydive can read visible text in the active window on request. Recognized text goes to your selected AI. Clicking and typing use separate device access."
           : "Enable OpenSkydive in Screen & System Audio Recording. If macOS asks, quit and reopen the app. Only the visible text goes to your AI on request."
       )
@@ -316,6 +321,7 @@ struct ScreenCard: View {
       HStack {
         Button("Share Window") {
           s.screenSetup = false
+          s.wantsDisplayAccess = false
           s.share()
         }
         Spacer()

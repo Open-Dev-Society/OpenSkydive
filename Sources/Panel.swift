@@ -141,12 +141,12 @@ struct PanelView: View {
       }
       if s.screenSetup { ScreenCard(s: s) } else if s.accessNeeded { AccessCard(s: s) }
       if let shot = s.attachment { SharePreview(attachment: shot, session: s, profiles: s.models) }
-      if let name = s.liveWindowName {
+      if let name = s.liveShareName {
         HStack {
           Label("Live · " + name, systemImage: "rectangle.inset.filled.and.person.filled")
             .lineLimit(1).foregroundStyle(.cyan)
           Spacer()
-          Button("Stop sharing") { s.picker.stopLive() }.controlSize(.small)
+          Button("Stop sharing") { s.stopSharing() }.controlSize(.small)
         }.font(.caption).padding(.horizontal, 8).frame(height: 34)
       }
       if !s.notchReview { commandBar }

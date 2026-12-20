@@ -307,11 +307,12 @@ extension Session {
     try await waitForDestination(target)
     var profile = profile
     let sharedVision = profile.sendsDisplay && [.claude, .codex].contains(profile.provider)
-    if liveWindowName != nil || target?.acceptsForegroundInput == false { profile.vision = false }
+    if liveShareName != nil || target?.acceptsForegroundInput == false { profile.vision = false }
     let window = AXIsProcessTrusted() ? target?.window ?? Native.window(pid) : nil
     let notes: [CardContent]
     var guide = false
     var shareID: UUID?
+    var displayID: UUID?
     if case .ink(let plan, _) = request, let local = plan.directNotes {
       notes = local
     } else if case .note(let text) = request {
@@ -391,11 +392,13 @@ extension Session {
           notes = resolved
         } else {
           status = "Planning drawing"
+          let displays = profile.supportsWindowImages ? try await latestDisplayView() : nil
+          displayID = displays?.id
           let step = try await Planner.next(
             query: query, history: history, app: app.localizedName ?? "",
             controls: items, profile: profile,
             context: planningContext(query, profile: profile, items: items), drawing: true,
-            sharedImage: image)
+            sharedImage: image, displays: displays)
           notes = try ScreenInk.decode(step, items: items)
         }
       case .label(let name, let message):
@@ -409,16 +412,19 @@ extension Session {
         guide = !query.localizedCaseInsensitiveContains("card")
         status = "Finding controls"
         items.removeAll { $0.visible == false }
+        let displays = profile.supportsWindowImages ? try await latestDisplayView() : nil
+        displayID = displays?.id
         let step = try await Planner.next(
           query: query, history: history, app: app.localizedName ?? "", controls: items,
           profile: profile, context: planningContext(query, profile: profile, items: items),
-          annotation: true, sharedImage: image)
+          annotation: true, sharedImage: image, displays: displays)
         notes = try CardContent.decode(step, items: items)
       default: return ""
       }
     }
     try await waitForDestination(target, foreground: true)
     if let shareID, !picker.stillSharing(shareID) { throw Problem("The shared window changed.") }
+    if let displayID, !liveDisplays.stillSharing(displayID) { throw Problem("Live display sharing ended.") }
     let count = try cards.show(notes, app: app, window: window, guide: guide)
     if case .ink = request { return "Drawing displayed." }
     if case .explain = request { return notes.map(\.text).joined(separator: "\n") }

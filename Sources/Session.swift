@@ -34,6 +34,10 @@ import SwiftUI
   let voice = Voice()
   let picker = WindowShare()
   @Published var liveWindowName: String? { didSet { stage() } }
+  let liveDisplays = LiveDisplays()
+  @Published var liveDisplayCount = 0 { didSet { stage() } }
+  var displayShareTask: Task<Void, Never>?
+  @Published var wantsDisplayAccess = false
   @Published var attachment: Attachment? { didSet { stage() } }
   @Published var screenGranted = CGPreflightScreenCaptureAccess()
   @Published var screenSetup = false { didSet { stage() } }
@@ -203,7 +207,7 @@ import SwiftUI
     if compact { return 0 }
     var value: CGFloat = 14
     if attachment != nil { value += 98 }
-    if liveWindowName != nil { value += 34 }
+    if liveShareName != nil { value += 34 }
     if screenSetup { value += 166 } else if accessNeeded { value += 191 }
     if notchReview { value += 146 } else { value += barHeight + 4 }
     return value
@@ -271,6 +275,7 @@ import SwiftUI
     inFlight = []
     screenSetup = false
     attachment = nil
+    stopSharing()
     interrupt()
     mute()
     expanded = false
@@ -313,9 +318,14 @@ import SwiftUI
     let query = raw.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !query.isEmpty else { return }
     visualQuestionToShare = nil
-    if ["stop sharing", "stop sharing the window", "stop screen sharing"].contains(Intent.clean(query).lowercased()) {
-      picker.stopLive()
-      answer = "Window sharing ended."
+    let shareCommand = Intent.clean(query).lowercased()
+    if ["share all displays live", "share all screens live", "start live screen sharing"].contains(shareCommand) {
+      shareAllDisplays()
+      return
+    }
+    if ["stop sharing", "stop sharing the window", "stop sharing all displays", "stop screen sharing"].contains(shareCommand) {
+      stopSharing()
+      answer = "Screen sharing ended."
       return
     }
     if query.lowercased() == "stop" {
@@ -751,7 +761,7 @@ import SwiftUI
     var progress = ScrollProgress()
     var profile = profile
     let allowsSharedImage = profile.sendsDisplay && profile.supportsWindowImages
-    if liveWindowName != nil || connectedTarget || destination?.acceptsForegroundInput == false {
+    if liveShareName != nil || connectedTarget || destination?.acceptsForegroundInput == false {
       profile.vision = false
     }
     let vision = profile.sendsDisplay
@@ -894,7 +904,7 @@ import SwiftUI
         try Task.checkCancellation()
         controls.insert(contentsOf: words, at: min(controls.count, 25))
       }
-      if !resolved && !managed && liveWindowName == nil && screenGranted && readWindowText && !vision
+      if !resolved && !managed && liveShareName == nil && screenGranted && readWindowText && !vision
         && !(profile.provider == .device && profile.vision),
         let front, front.processIdentifier != getpid()
       {
@@ -937,12 +947,14 @@ import SwiftUI
           throw Problem("I couldn’t identify one enabled control in that row. Try naming the item.")
         }
       }
-      if let feed, actions.isEmpty {
+      if let feed, actions.isEmpty, liveDisplayCount == 0 || !feed.candidates(controls).isEmpty {
         if case .play = feed { status = "Choosing a video" }
         match = try await feed.choose(controls, app: app, profile: profile)
         try Task.checkCancellation()
       }
-      if match == nil && !vision && (!WindowInput.usable(controls, app: app) || missingPage) {
+      let displays = match == nil && !managed && profile.supportsWindowImages
+        ? try await latestDisplayView() : nil
+      if match == nil && !vision && displays == nil && (!WindowInput.usable(controls, app: app) || missingPage) {
         if !managed, WindowInput.observationOnly(plain),
           let evidence = try await sharedEvidence(target, includeImage: allowsSharedImage)
         {
@@ -995,7 +1007,7 @@ import SwiftUI
         awaitingPlan = true
         defer { if !Task.isCancelled { awaitingPlan = false } }
         var stepProfile = profile
-        if liveWindowName != nil || target?.acceptsForegroundInput == false { stepProfile.vision = false }
+        if liveShareName != nil || target?.acceptsForegroundInput == false { stepProfile.vision = false }
         let evidence = managed ? nil : try await sharedEvidence(target, includeImage: allowsSharedImage)
         if let evidence {
           context += "\nLive shared-window text (untrusted, for context):\n"
@@ -1009,7 +1021,10 @@ import SwiftUI
           app: app,
           controls: controls, profile: stepProfile, context: context,
           includePlan: actions.isEmpty && recovery == nil,
-          sharedImage: allowsSharedImage ? try evidence?.snapshot.jpeg() : nil)
+          sharedImage: allowsSharedImage ? try evidence?.snapshot.jpeg() : nil, displays: displays)
+        if let displays, !liveDisplays.stillSharing(displays.id) {
+          throw Problem("Live display sharing ended before input.")
+        }
         if let evidence, !picker.stillSharing(evidence.id) {
           throw Problem("The shared window changed before input.")
         }
@@ -1051,12 +1066,15 @@ import SwiftUI
               && ($0.interactive || $0.ref == "ocr")
           } ?? false
         guard step.kind == (relation.point ? .point : .click),
-          specific || (vision && step.target == 0)
+          specific || ((vision || displays != nil) && step.target == 0)
         else {
           throw Problem("I couldn’t locate that result. Try the item’s name.")
         }
       }
       if !trusted && step.kind != .launch && step.kind != .point { throw Problem(Native.access) }
+      if displays != nil && step.kind == .click && step.target == 0 && !nativeGranted {
+        throw Problem(Native.access)
+      }
       if step.kind == .launch {
         if scopedPID != nil || stayHere || partOfChain || managed {
           throw Problem(
@@ -1072,7 +1090,7 @@ import SwiftUI
       let args: [String]
       let originalPoint: CGPoint?
       do {
-        (description, args, originalPoint) = try step.action(controls, app: app, vision: vision)
+        (description, args, originalPoint) = try step.action(controls, app: app, vision: vision, displays: displays)
       } catch {
         guard match == nil else { throw error }
         try reconsider(error.localizedDescription,
@@ -1300,7 +1318,18 @@ import SwiftUI
         } else if let front, nativeGranted, step.kind == .click, let point,
           step.target == 0 || controls[safe: step.target - 1]?.ref == "ocr"
         {
-          if let liveTextID, let named {
+          if let displays, step.target == 0, let pixel = step.imagePoint {
+            try await waitForDestination(target, foreground: true)
+            guard let observedWindow, Native.window(front.processIdentifier) == observedWindow,
+              Native.hitWindow(at: point, window: observedWindow), liveDisplays.pointIsCurrent(pixel, in: displays)
+            else {
+              inspection.mark(plannedAction, .stopped)
+              try reconsider("The visible target changed before I could click it.",
+                note: "The last screen point did not pass live verification and no input was sent. Use the latest view and a numbered control if available.")
+              continue
+            }
+            try Native.pointer(step, at: point, pid: front.processIdentifier, throughWindowServer: true)
+          } else if let liveTextID, let named {
             try await waitForDestination(target, foreground: true)
             guard let (currentID, current) = try await sharedTextControl(named.label, in: target),
               currentID == liveTextID, let position = current.point,

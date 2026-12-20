@@ -125,15 +125,20 @@ extension Session {
     let aboutCurrentView = ["explain ", "tell me more", "continue "].contains { clean.hasPrefix($0) }
     let useSharedView = aboutCurrentView && ForegroundIntent.isFollowUp(query)
     let continuingVisualTopic = visualConversationShare.map(picker.stillSharing) == true
-    let includeImage = profile.supportsWindowImages && (profile.sendsDisplay || continuingVisualTopic)
+    let displays = useSharedView && profile.supportsWindowImages ? try await latestDisplayView() : nil
+    let includeImage = profile.supportsWindowImages && (profile.sendsDisplay || continuingVisualTopic || displays != nil)
     let evidence = useSharedView
       ? try await sharedEvidence(from: picker.frameForReading(), includeImage: includeImage) : nil
-    if ForegroundIntent.isFollowUp(query), history.isEmpty, earlier.isEmpty, evidence == nil {
+    if ForegroundIntent.isFollowUp(query), history.isEmpty, earlier.isEmpty, evidence == nil, displays == nil {
       return "What would you like me to explain or continue?"
     }
     let answer = try await Planner.chat(
       query: query, profile: profile, preferences: memory.context(local: profile.local),
-      history: earlier + history, sharedWindow: evidence?.snapshot, includeSharedImage: includeImage)
+      history: earlier + history, sharedWindow: displays?.snapshot ?? evidence?.snapshot,
+      includeSharedImage: includeImage)
+    if let displays, !liveDisplays.stillSharing(displays.id) {
+      throw Problem("Display sharing ended while I was answering.")
+    }
     if let evidence, !picker.stillSharing(evidence.id) {
       throw Problem("The window share ended while I was answering.")
     }

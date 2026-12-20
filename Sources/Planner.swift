@@ -24,6 +24,15 @@ struct Step: Codable {
   @Guide(description: "Optional short list of intended actions. Describe the plan, without private reasoning.")
   var plan: [String]?
 
+  var imagePoint: CGPoint? {
+    let coordinates = value.split(separator: ",", omittingEmptySubsequences: false)
+    guard coordinates.count == 2,
+      let x = Int(coordinates[0].trimmingCharacters(in: .whitespaces)),
+      let y = Int(coordinates[1].trimmingCharacters(in: .whitespaces))
+    else { return nil }
+    return CGPoint(x: x, y: y)
+  }
+
   func control(in controls: [Control]) throws -> Control {
     guard target > 0, target <= controls.count else {
       throw Problem("I couldn’t locate that control. Try its exact name.")
@@ -36,7 +45,7 @@ struct Step: Codable {
     return Step(kind: .launch, target: 0, value: name)
   }
 
-  func action(_ controls: [Control], app: String, vision: Bool) throws -> (
+  func action(_ controls: [Control], app: String, vision: Bool, displays: DisplayObservation? = nil) throws -> (
     String, [String], CGPoint?
   ) {
     if kind == .launch {
@@ -50,12 +59,13 @@ struct Step: Codable {
       _ = try Native.key(key)
       return ("Press \(key) in \(app)", ["press", "--app", app, key], nil)
     }
-    if vision && target == 0 && (kind == .click || kind == .point) {
-      let coords = value.split(separator: ",").compactMap {
-        Int($0.trimmingCharacters(in: .whitespaces))
+    if (vision || displays != nil) && target == 0 && (kind == .click || kind == .point) {
+      guard let pixel = imagePoint else { throw Problem("Missing coordinates.") }
+      if let displays {
+        guard let point = displays.screenPoint(pixel) else { throw Problem("Point outside the live displays.") }
+        return ("\(kind == .click ? "Click" : "Point at") \(Int(point.x)),\(Int(point.y)) in \(app)", [], point)
       }
-      guard coords.count == 2 else { throw Problem("Missing coordinates.") }
-      let point = CGPoint(x: coords[0], y: coords[1])
+      let point = pixel
       guard CGDisplayBounds(CGMainDisplayID()).contains(point) else {
         throw Problem("Point outside the primary display.")
       }
@@ -199,10 +209,10 @@ enum Planner {
   static func next(
     query: String, history: [String], app: String, controls: [Control], profile: Profile,
     context: String = "", annotation: Bool = false, drawing: Bool = false,
-    includePlan: Bool = false, sharedImage: Data? = nil
+    includePlan: Bool = false, sharedImage: Data? = nil, displays: DisplayObservation? = nil
   ) async throws -> Step {
     let cloud = !profile.local
-    if controls.isEmpty && !profile.sendsDisplay && sharedImage == nil && !drawing {
+    if controls.isEmpty && !profile.sendsDisplay && sharedImage == nil && displays == nil && !drawing {
       if app == "Test" {
         return Step(kind: .answer, target: 0, value: try await chat(query: query, profile: profile))
       }
@@ -239,10 +249,20 @@ enum Planner {
         : instructions
     if cloud {
       do {
-        let visionRules = sharedImage == nil ? rules : rules
-          + "\nThe attached live frame is cropped to the user's selected window. Use its image as context and use numbered controls for actions. Never return image coordinates."
+        let visionRules: String
+        if let displays {
+          let coordinates = annotation || drawing ? "Use numbered controls for annotations."
+            : "Use numbered controls when possible. If a visible target in the current app has no matching control, use click or point with target 0 and value x,y in pixels measured from the top left of the attached image."
+          visionRules = rules + "\nThe attached image is the latest view of the user's live displays. "
+            + coordinates + "\n" + displays.layout
+        } else if sharedImage != nil {
+          visionRules = rules
+            + "\nThe attached live frame is cropped to the user's selected window. Use its image as context and use numbered controls for actions. Never return image coordinates."
+        } else {
+          visionRules = rules
+        }
         return try await external(prompt, profile: profile, rulesOverride: visionRules,
-          attachment: sharedImage, quick: quick,
+          attachment: try displays?.snapshot.jpeg() ?? sharedImage, quick: quick,
           includePlan: includePlan)
       } catch Profile.ClaudeError.quota where !controls.isEmpty && SystemLanguageModel.default.isAvailable {
         try Task.checkCancellation()

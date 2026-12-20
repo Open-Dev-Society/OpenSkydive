@@ -140,6 +140,9 @@ import SwiftUI
     if args.contains("--request-screen") {
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.session.requestScreen() }
     }
+    if args.contains("--share-displays") {
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { self.session.shareAllDisplays() }
+    }
     if args.contains("--show-run-inspector") { toggleRunInspector() }
     if args.contains("--smoke") {
       Task { @MainActor in
@@ -250,6 +253,9 @@ import SwiftUI
     }
 
     let workspace = group("Workspace", "macwindow", in: menu)
+    let sharingDisplays = session.liveDisplayCount > 0 || session.wantsDisplayAccess || session.displayShareTask != nil
+    _ = add(sharingDisplays ? "Stop Sharing All Displays" : "Share All Displays Live…",
+      #selector(toggleDisplayShare), in: workspace, symbol: "display.2")
     _ = add(session.liveWindowName == nil ? "Share Window Live…" : "Stop Sharing Window",
       #selector(toggleLiveShare), in: workspace)
     _ = add("Share Snapshot…", #selector(share), in: workspace)
@@ -414,6 +420,13 @@ import SwiftUI
     if session.liveWindowName != nil { session.picker.stopLive() }
     else { session.share(live: true) }
   }
+  @objc func toggleDisplayShare() {
+    if session.liveDisplayCount > 0 || session.wantsDisplayAccess || session.displayShareTask != nil {
+      session.stopAllDisplays()
+    } else {
+      session.shareAllDisplays()
+    }
+  }
   @objc func webOpen() {
     show()
     session.connectedWindow()
@@ -434,7 +447,7 @@ import SwiftUI
     whisperDownload?.cancel()
     session.web.close()
     session.mute()
-    session.picker.stopLive()
+    session.stopSharing()
     session.caramel.unload()
     session.caramel.closeStudio()
     Swooplet.shared.stop()
@@ -531,6 +544,10 @@ import SwiftUI
   @objc func prefsClosed() { NSApp.deactivate() }
   @objc func layout() {
     panel.mount(notchScreen)
+    if session.liveDisplayCount > 0 {
+      session.stopAllDisplays()
+      session.shareAllDisplays()
+    }
   }
   func show() { panel.openVoice() }
   func hide() { panel.collapse() }
@@ -556,7 +573,7 @@ import SwiftUI
   }
   @objc func cancelMicrophone() {
     if session.listening { session.mute() }
-    session.picker.stopLive()
+    session.stopSharing()
     message.hide()
     session.cards.clear()
   }
