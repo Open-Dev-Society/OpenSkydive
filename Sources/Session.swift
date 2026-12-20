@@ -756,7 +756,6 @@ import SwiftUI
     }
     let vision = profile.sendsDisplay
     var recovery: String?
-    var refreshedTarget = false
     func reconsider(_ reason: String, note: String) throws {
       guard recovery == nil else { throw Problem(reason) }
       recovery = note
@@ -1156,6 +1155,20 @@ import SwiftUI
       if !managed && step.kind != .launch {
         try await waitForDestination(target, foreground: !semanticBackgroundPress)
       }
+      func checkControl(_ item: Control, foreground: Bool) async throws -> Control? {
+        let moving = [.click, .rightClick, .type].contains(step.kind)
+        if let refreshed = Native.revalidate(item, allowingMovementIn: moving ? observedWindow : nil) {
+          return refreshed
+        }
+        guard moving, !strictReview, relation == nil, feed == nil,
+          let front, let observedWindow, item.native != nil
+        else { return nil }
+        let fresh = try await Native.tree(front.processIdentifier, window: observedWindow)
+        try await waitForDestination(target, foreground: foreground)
+        return item.replacement(in: fresh).flatMap {
+          Native.revalidate($0, allowingMovementIn: observedWindow)
+        }
+      }
       if !managed, step.kind != .launch, let front, let observedWindow {
         guard semanticBackgroundPress || Native.window(front.processIdentifier) == observedWindow else {
           throw Problem("The target window changed before input.")
@@ -1166,36 +1179,35 @@ import SwiftUI
           let fresh = try await Native.tree(front.processIdentifier, window: observedWindow)
           try await waitForDestination(target, foreground: !semanticBackgroundPress)
           guard let result = relation.resolve(fresh), let current = try? result.control(in: fresh),
-            current.native == element, current.row?.title == rowControl.row?.title,
-            current.label == rowControl.label
+            let currentNode = current.native, current.row?.title == rowControl.row?.title,
+            current.label == rowControl.label,
+            currentNode == element || (!strictReview && rowControl.replacement(in: fresh)?.native == currentNode)
           else { throw Problem("The requested row changed before input. No action taken.") }
+          controls[step.target - 1] = current
+          if let newPoint = current.point, newPoint != point {
+            point = newPoint
+            marker(newPoint, String(description.prefix(40)))
+          }
         }
         let targetIndex = step.target - 1
-        if let target = controls[safe: targetIndex],
+        if let item = controls[safe: targetIndex],
           step.kind != .press, step.kind != .scroll, like == nil
         {
-          let followsNativeTarget = [.click, .rightClick, .type].contains(step.kind)
-          if let refreshed = Native.revalidate(
-            target, allowingMovementIn: followsNativeTarget ? observedWindow : nil)
-          {
+          if let refreshed = try await checkControl(item, foreground: !semanticBackgroundPress) {
             controls[targetIndex] = refreshed
-            if refreshed.point != target.point, let newPoint = refreshed.point {
+            if refreshed.point != item.point, let newPoint = refreshed.point {
               point = newPoint
               marker(newPoint, step.kind == .type ? "Type here" : String(description.prefix(40)))
             }
           } else {
-            // This step has sent no input. Try resolving an explicit name once.
-            if !refreshedTarget, !strictReview, named != nil,
-              [.click, .type].contains(step.kind), relation == nil, feed == nil
-            {
-              refreshedTarget = true
-              guard semanticBackgroundPress || Native.window(front.processIdentifier) == observedWindow else {
-                throw Problem("The window changed before I could use that control.")
-              }
-              inspection.mark(plannedAction, .stopped)
+            let reason = "I couldn’t match the same control in the current \(app) window."
+            inspection.mark(plannedAction, .stopped)
+            if !strictReview, match == nil {
+              try reconsider(reason,
+                note: "The original control could not be verified before input. Use the fresh observation and act only if the requested target can be identified.")
               continue
             }
-            throw Problem("The control moved or changed before I could use it. Try again when it’s visible.")
+            throw Problem(reason)
           }
         }
       }
@@ -1270,9 +1282,10 @@ import SwiftUI
               } catch is Native.ForegroundInputNeeded {
                 try await waitForDestination(target, foreground: true)
                 guard let item = controls[safe: step.target - 1],
-                  Native.revalidate(item, allowingMovementIn: observedWindow) != nil
-                else { throw Problem("That control changed while waiting for its window.") }
-                try Native.act(step, element: el, pid: front.processIdentifier, window: observedWindow)
+                  let refreshed = try await checkControl(item, foreground: true), let current = refreshed.native
+                else { throw Native.PressRejected(message: "I couldn’t match the same control in the current \(app) window.") }
+                controls[step.target - 1] = refreshed
+                try Native.act(step, element: current, pid: front.processIdentifier, window: observedWindow)
               }
             } catch let rejected as Native.PressRejected {
               inspection.mark(plannedAction, .stopped)

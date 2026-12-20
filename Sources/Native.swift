@@ -184,7 +184,7 @@ enum Native {
     var errorDescription: String? { message }
   }
 
-  private static func verifiedClickPoint(for element: AXUIElement, in window: AXUIElement) -> CGPoint? {
+  static func verifiedClickPoint(for element: AXUIElement, in window: AXUIElement) -> CGPoint? {
     var rowSurfaces: [AXUIElement] = []
     var node = element
     let role: String = attr(element, kAXRoleAttribute) ?? ""

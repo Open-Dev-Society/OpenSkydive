@@ -98,6 +98,20 @@ extension Control {
       "textfield", "textarea", "combobox", "searchbox", "textbox", "searchfield",
     ].contains(role)
   }
+
+  // A new AX handle may describe the same control after a view redraws.
+  // Resolve it only from a fresh observation of the original window.
+  func replacement(in controls: [Control]) -> Control? {
+    guard native != nil, !name.isEmpty else { return nil }
+    let matches = controls.filter { candidate in
+      candidate.native != nil && candidate.enabled && candidate.visible != false
+        && candidate.role == role && candidate.name == name && candidate.section == section
+        && candidate.row?.title == row?.title && candidate.row?.originalName == row?.originalName
+        && candidate.inBrowserPage == inBrowserPage && candidate.pageURL == pageURL
+        && candidate.post == post
+    }
+    return matches.count == 1 ? matches.first : nil
+  }
 }
 
 /// Resolve a relation to an actual row first, then find its child. Never count Play buttons
@@ -222,8 +236,7 @@ extension Native {
     revalidate(control) != nil
   }
 
-  // A moving native control can still be the same target. Accept its new
-  // position only if the hit test finds the exact element or its descendant.
+  // Use the same hit test as click delivery, including the label's own row.
   static func revalidate(_ control: Control, allowingMovementIn window: AXUIElement? = nil)
     -> Control?
   {
@@ -245,10 +258,10 @@ extension Native {
     guard let now = center(node) else { return nil }
     if hypot(now.x - point.x, now.y - point.y) < 4 { return control }
     guard let window, control.visible != false,
-      let area = frame(window), area.contains(now), hits(node, at: now)
+      let visiblePoint = verifiedClickPoint(for: node, in: window)
     else { return nil }
     var refreshed = control
-    refreshed.point = now
+    refreshed.point = visiblePoint
     refreshed.bounds = frame(node)
     return refreshed
   }

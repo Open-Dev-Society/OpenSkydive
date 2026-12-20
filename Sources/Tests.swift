@@ -480,6 +480,16 @@ import SwiftUI
     let vivaldiWindow: Object = ["role": "AXWebArea", "children": [formOnlyPage]]
     let pageControls = Control.flatten(vivaldiWindow, vivaldi: true)
     precondition(!WindowInput.hasBrowserPage(Control.flatten(vivaldiChrome, vivaldi: true)))
+    let simulatedNode = AXUIElementCreateApplication(getpid())
+    let sidebarLabel = Control(ref: "@native:1", label: "StaticText Blue", point: .zero,
+      native: simulatedNode, visible: true, section: "Tags")
+    var redrawnLabel = sidebarLabel
+    redrawnLabel.ref = "@native:2"
+    redrawnLabel.point = CGPoint(x: 90, y: 75)
+    var otherSection = redrawnLabel
+    otherSection.section = "Favorites"
+    precondition(sidebarLabel.replacement(in: [otherSection, redrawnLabel])?.point == redrawnLabel.point)
+    precondition(sidebarLabel.replacement(in: [redrawnLabel, redrawnLabel]) == nil)
     precondition(WindowInput.hasBrowserPage(pageControls))
     precondition(
       !WindowInput.hasBrowserPage(pageControls.map { item in
