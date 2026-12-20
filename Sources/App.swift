@@ -143,6 +143,9 @@ import SwiftUI
     if args.contains("--share-displays") {
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { self.session.shareAllDisplays() }
     }
+    if args.contains("--pick-display") {
+      DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { self.session.shareEntireDisplay() }
+    }
     if args.contains("--show-run-inspector") { toggleRunInspector() }
     if args.contains("--smoke") {
       Task { @MainActor in
@@ -253,7 +256,11 @@ import SwiftUI
     }
 
     let workspace = group("Workspace", "macwindow", in: menu)
-    let sharingDisplays = session.liveDisplayCount > 0 || session.wantsDisplayAccess || session.displayShareTask != nil
+    let pickedDisplay = session.liveDisplays.usesPicker
+    _ = add(pickedDisplay ? "Stop Sharing Display" : "Share Entire Display Live…",
+      #selector(toggleEntireDisplayShare), in: workspace, symbol: "display")
+    let sharingDisplays = !pickedDisplay && (session.liveDisplayCount > 0 || session.wantsDisplayAccess
+      || session.displayShareTask != nil)
     _ = add(sharingDisplays ? "Stop Sharing All Displays" : "Share All Displays Live…",
       #selector(toggleDisplayShare), in: workspace, symbol: "display.2")
     _ = add(session.liveWindowName == nil ? "Share Window Live…" : "Stop Sharing Window",
@@ -421,11 +428,17 @@ import SwiftUI
     else { session.share(live: true) }
   }
   @objc func toggleDisplayShare() {
-    if session.liveDisplayCount > 0 || session.wantsDisplayAccess || session.displayShareTask != nil {
+    if !session.liveDisplays.usesPicker && (session.liveDisplayCount > 0 || session.wantsDisplayAccess
+      || session.displayShareTask != nil)
+    {
       session.stopAllDisplays()
     } else {
       session.shareAllDisplays()
     }
+  }
+  @objc func toggleEntireDisplayShare() {
+    if session.liveDisplays.usesPicker { session.stopAllDisplays() }
+    else { session.shareEntireDisplay() }
   }
   @objc func webOpen() {
     show()
@@ -545,8 +558,12 @@ import SwiftUI
   @objc func layout() {
     panel.mount(notchScreen)
     if session.liveDisplayCount > 0 {
-      session.stopAllDisplays()
-      session.shareAllDisplays()
+      if session.liveDisplays.usesPicker {
+        if !session.liveDisplays.layoutIsCurrent { session.stopAllDisplays() }
+      } else {
+        session.stopAllDisplays()
+        session.shareAllDisplays()
+      }
     }
   }
   func show() { panel.openVoice() }

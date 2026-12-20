@@ -11,26 +11,28 @@ struct WindowQuestion {
 final class WindowShare: NSObject, SCContentSharingPickerObserver {
   weak var session: Session?
   @MainActor private var wantsLive = false
+  @MainActor private var wantsDisplay = false
   @MainActor private var choosing = false
   @MainActor private var answerAfterPicking: WindowQuestion?
   @MainActor private var live: (id: UUID, stream: SCStream, output: LiveWindowCapture,
     app: NSRunningApplication, window: AXUIElement?)?
   @MainActor private var change = UUID()
-  @MainActor func choose(_ session: Session, live: Bool, answering: WindowQuestion? = nil) {
+  @MainActor func choose(_ session: Session, live: Bool, display: Bool = false, answering: WindowQuestion? = nil) {
     self.session = session
     wantsLive = live
+    wantsDisplay = display
     answerAfterPicking = answering
     choosing = true
     let picker = SCContentSharingPicker.shared
     picker.remove(self)
     var config = SCContentSharingPickerConfiguration()
-    config.allowedPickerModes = [.singleWindow]
+    config.allowedPickerModes = display ? [.singleDisplay] : [.singleWindow]
     config.allowsChangingSelectedContent = false
     config.excludedBundleIDs = [Bundle.main.bundleIdentifier ?? "org.opendevsociety.openskydive"]
     picker.defaultConfiguration = config
     picker.add(self)
     picker.isActive = true
-    picker.present(using: .window)
+    picker.present(using: display ? .display : .window)
   }
   func contentSharingPicker(
     _ picker: SCContentSharingPicker, didUpdateWith filter: SCContentFilter, for stream: SCStream?
@@ -40,11 +42,13 @@ final class WindowShare: NSObject, SCContentSharingPickerObserver {
       choosing = false
       let question = answerAfterPicking
       answerAfterPicking = nil
-      defer {
-        if live == nil {
-          picker.remove(self)
-          picker.isActive = false
-        }
+      defer { finishIfIdle() }
+      if wantsDisplay {
+        stopLive(keepPicker: true)
+        session.stopAllDisplays(keepPicker: true)
+        session.startDisplayCapture(selected: filter)
+        await session.displayShareTask?.value
+        return
       }
       if wantsLive {
         await startLive(filter, session: session)
@@ -87,20 +91,14 @@ final class WindowShare: NSObject, SCContentSharingPickerObserver {
     Task { @MainActor in
       choosing = false
       answerAfterPicking = nil
-      if live == nil {
-        picker.remove(self)
-        picker.isActive = false
-      }
+      finishIfIdle()
     }
   }
   func contentSharingPickerStartDidFailWithError(_ error: Error) {
     Task { @MainActor in
       choosing = false
       answerAfterPicking = nil
-      if live == nil {
-        SCContentSharingPicker.shared.remove(self)
-        SCContentSharingPicker.shared.isActive = false
-      }
+      finishIfIdle()
       session?.answer = error.localizedDescription
     }
   }
@@ -185,6 +183,12 @@ final class WindowShare: NSObject, SCContentSharingPickerObserver {
 
   @MainActor func stillSharing(_ id: UUID) -> Bool { live?.id == id }
 
+  @MainActor func finishIfIdle() {
+    guard !choosing, live == nil, session?.liveDisplays.usesPicker != true else { return }
+    SCContentSharingPicker.shared.remove(self)
+    SCContentSharingPicker.shared.isActive = false
+  }
+
   @MainActor func stopLive(keepPicker: Bool = false) {
     change = UUID()
     if let capture = live {
@@ -195,8 +199,7 @@ final class WindowShare: NSObject, SCContentSharingPickerObserver {
     if !keepPicker {
       choosing = false
       answerAfterPicking = nil
-      SCContentSharingPicker.shared.remove(self)
-      SCContentSharingPicker.shared.isActive = false
+      finishIfIdle()
     }
   }
 }

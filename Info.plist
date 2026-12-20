@@ -14,4 +14,5 @@
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>NSMicrophoneUsageDescription</key><string>Listen to requests while voice mode is active.</string>
 <key>NSSpeechRecognitionUsageDescription</key><string>Transcribe your spoken instructions on this Mac.</string>
+<key>NSScreenCaptureUsageDescription</key><string>See the display or window you share so OpenSkydive can answer questions and help with desktop tasks.</string>
 </dict></plist>

@@ -77,7 +77,7 @@ extension Session {
     if screenGranted != screen { screenGranted = screen }
     if screen && screenSetup { screenSetup = false }
     if screen && wantsDisplayAccess { shareAllDisplays() }
-    if !screen && liveDisplayCount > 0 { stopAllDisplays() }
+    if !screen && liveDisplayCount > 0 && !liveDisplays.usesPicker { stopAllDisplays() }
     if UserDefaults.standard.object(forKey: "screenGranted") as? Bool != screen {
       UserDefaults.standard.set(screen, forKey: "screenGranted")
     }
@@ -319,10 +319,9 @@ struct ScreenCard: View {
       .font(.callout).fixedSize(horizontal: false, vertical: true)
       Spacer(minLength: 0)
       HStack {
-        Button("Share Window") {
+        Button(s.wantsDisplayAccess ? "Pick a Display" : "Share Window") {
           s.screenSetup = false
-          s.wantsDisplayAccess = false
-          s.share()
+          if s.wantsDisplayAccess { s.shareEntireDisplay() } else { s.share() }
         }
         Spacer()
         if s.screenGranted {

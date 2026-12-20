@@ -429,6 +429,9 @@ import SwiftUI
         throw Problem("Missing menu group " + title)
       }
     }
+    let workspace = appMenu.item(withTitle: "Workspace")?.submenu
+    precondition(workspace?.item(withTitle: "Share Entire Display Live…") != nil)
+    precondition(workspace?.item(withTitle: "Share Window Live…") != nil)
     guard appMenu.items.first?.title == "Start listening",
       appMenu.item(withTitle: "Type a command…") != nil,
       appMenu.item(withTitle: "Updates")?.submenu?.item(withTitle: "Check for Updates…") != nil

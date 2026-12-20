@@ -74,26 +74,39 @@ struct DisplayObservation {
   private var id = UUID()
   private var displays = [Display]()
   var running: Bool { !displays.isEmpty }
+  private(set) var usesPicker = false
+  var layoutIsCurrent: Bool { displays.allSatisfy { CGDisplayBounds($0.id) == $0.bounds } }
 
-  func start(onStop: @escaping () -> Void) async throws -> Int {
-    guard CGPreflightScreenCaptureAccess() else {
+  func start(selected: SCContentFilter? = nil, onStop: @escaping () -> Void) async throws -> Int {
+    try Task.checkCancellation()
+    guard selected != nil || CGPreflightScreenCaptureAccess() else {
       throw Problem("Allow Screen Recording to share all displays live.")
     }
     stop()
     let active = id
-    let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+    let sources: [(SCDisplay, SCContentFilter)]
+    if let selected {
+      guard selected.includedDisplays.count == 1, let display = selected.includedDisplays.first else {
+        throw Problem("Select one entire display in the macOS picker.")
+      }
+      sources = [(display, selected)]
+      usesPicker = true
+    } else {
+      let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+      let excluded = content.applications.filter { $0.processID == getpid() }
+      sources = content.displays.sorted { lhs, rhs in
+        if lhs.displayID == CGMainDisplayID() { return rhs.displayID != CGMainDisplayID() }
+        if rhs.displayID == CGMainDisplayID() { return false }
+        return lhs.displayID < rhs.displayID
+      }.map { display in
+        (display, SCContentFilter(display: display, excludingApplications: excluded, exceptingWindows: []))
+      }
+    }
     try Task.checkCancellation()
     guard active == id else { throw CancellationError() }
-    let excluded = content.applications.filter { $0.processID == getpid() }
-    let available = content.displays.sorted { lhs, rhs in
-      if lhs.displayID == CGMainDisplayID() { return rhs.displayID != CGMainDisplayID() }
-      if rhs.displayID == CGMainDisplayID() { return false }
-      return lhs.displayID < rhs.displayID
-    }
-    guard !available.isEmpty else { throw Problem("macOS reported no displays to share.") }
+    guard !sources.isEmpty else { throw Problem("macOS reported no displays to share.") }
     do {
-      for screen in available {
-        let filter = SCContentFilter(display: screen, excludingApplications: excluded, exceptingWindows: [])
+      for (screen, filter) in sources {
         let config = SCStreamConfiguration()
         let scale = min(1, 1536.0 / Double(max(1, screen.width, screen.height)))
         config.width = max(2, Int(Double(screen.width) * scale))
@@ -130,6 +143,7 @@ struct DisplayObservation {
 
   func stop() {
     id = UUID()
+    usesPicker = false
     let previous = displays
     displays.removeAll()
     for display in previous { Task { try? await display.stream.stopCapture() } }
@@ -182,7 +196,7 @@ extension Session {
   }
 
   func shareAllDisplays() {
-    guard displayShareTask == nil, liveDisplayCount == 0 else { return }
+    guard displayShareTask == nil, liveDisplayCount == 0 || liveDisplays.usesPicker else { return }
     guard CGPreflightScreenCaptureAccess() else {
       wantsDisplayAccess = true
       screenSetup = true
@@ -192,14 +206,25 @@ extension Session {
       refreshPermissions()
       return
     }
+    stopAllDisplays()
     wantsDisplayAccess = false
     screenSetup = false
     picker.stopLive()
+    startDisplayCapture()
+  }
+
+  func shareEntireDisplay() {
+    wantsDisplayAccess = false
+    screenSetup = false
+    picker.choose(self, live: true, display: true)
+  }
+
+  func startDisplayCapture(selected: SCContentFilter? = nil) {
     displayShareTask = Task { [weak self] in
       guard let self else { return }
       defer { if !Task.isCancelled { self.displayShareTask = nil } }
       do {
-        let count = try await self.liveDisplays.start { [weak self] in
+        let count = try await self.liveDisplays.start(selected: selected) { [weak self] in
           guard let self, self.liveDisplayCount > 0 else { return }
           self.stopAllDisplays()
           self.present(.error, "Live display sharing ended. You can start it again from Workspace.")
@@ -215,13 +240,14 @@ extension Session {
     }
   }
 
-  func stopAllDisplays() {
+  func stopAllDisplays(keepPicker: Bool = false) {
     displayShareTask?.cancel()
     displayShareTask = nil
     if wantsDisplayAccess { screenSetup = false }
     wantsDisplayAccess = false
     liveDisplays.stop()
     liveDisplayCount = 0
+    if !keepPicker { picker.finishIfIdle() }
   }
 
   func stopSharing() {

@@ -204,6 +204,8 @@ CLI profiles use the tool’s active login. For Ollama, the default endpoint is 
 
 **Workspace → Share All Displays Live…** keeps a current view of every connected display. Claude and Codex can use that view to answer questions and choose the next action. Before a visual click, OpenSkydive maps it to the correct display and checks the target window and latest image. Live capture stays in memory on the Mac. The provider receives a current image when a model step uses vision. Use **Stop Sharing All Displays** or say **Stop sharing** to end the session.
 
+**Workspace → Share Entire Display Live…** opens the macOS picker for one whole desktop, including visible windows from different apps. The picker authorizes that display for the sharing session.
+
 **Full-display images** are a separate opt-in for Claude and Codex. Enabling this can send the entire primary display on each planning step, including unrelated windows.
 
 <br clear="right" />

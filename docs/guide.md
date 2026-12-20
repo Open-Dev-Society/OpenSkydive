@@ -152,6 +152,8 @@ This attaches a single read-only snapshot to the next request. Selecting a windo
 
 ### Share all displays live
 
+For a single desktop, choose **Workspace → Share Entire Display Live…** and pick the monitor in the macOS picker. The selected display can include windows from any app, and the picker grants access for that sharing session.
+
 Choose **Workspace → Share All Displays Live…** or say **Share all displays live**. macOS requires Screen Recording permission for this mode. The notch shows a sharing indicator while the session is active. With Claude or Codex selected, ask **What’s visible on my screens?** or ask it to find a control in the app you’re using. Visual model requests can include the latest view of all displays, including other visible apps. Clicks use the intended foreground window. Choose **Stop Sharing All Displays** or say **Stop sharing** when you’re done.
 
 **Open Wi-Fi settings**, **Open System Settings and go to Bluetooth**, **Open Privacy & Security** and **Show me Device Control** are local navigation shortcuts. They request a pane without changing a setting. Reading controls and making changes requires separate device access.

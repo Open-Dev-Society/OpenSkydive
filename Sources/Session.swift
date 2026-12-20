@@ -319,6 +319,10 @@ import SwiftUI
     guard !query.isEmpty else { return }
     visualQuestionToShare = nil
     let shareCommand = Intent.clean(query).lowercased()
+    if ["share this display live", "share the entire display", "share my whole screen"].contains(shareCommand) {
+      shareEntireDisplay()
+      return
+    }
     if ["share all displays live", "share all screens live", "start live screen sharing"].contains(shareCommand) {
       shareAllDisplays()
       return
