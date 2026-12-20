@@ -74,6 +74,8 @@ import SwiftUI
   }
   @Published var browserHelp = false
   var browserNeedsLiveShare = false
+  var visualQuestionToShare: WindowQuestion?
+  var visualConversationShare: UUID?
   var lastWebsite: URL?
 
   func connectedWindow() {
@@ -83,6 +85,7 @@ import SwiftUI
     mute()
     browserHelp = false
     browserNeedsLiveShare = false
+    visualQuestionToShare = nil
     answer = ""
     status = "Connecting Vivaldi"
     work = Task {
@@ -308,6 +311,7 @@ import SwiftUI
     if !dictated { discardPendingActions() }
     let query = raw.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !query.isEmpty else { return }
+    visualQuestionToShare = nil
     if ["stop sharing", "stop sharing the window", "stop screen sharing"].contains(Intent.clean(query).lowercased()) {
       picker.stopLive()
       answer = "Window sharing ended."
@@ -334,6 +338,7 @@ import SwiftUI
       if previous != nil { cards.clear() }
       history.removeAll()
       conversationID = UUID()
+      visualConversationShare = nil
       previous = profile
     } else if !inFlight.isEmpty {
       history = Array(
@@ -346,6 +351,7 @@ import SwiftUI
       lastWebsite = nil
       history.removeAll()
       conversationID = UUID()
+      visualConversationShare = nil
       memory.selectConversation(nil)
       cancelActions()
       answer = "Conversation cleared."
@@ -377,6 +383,9 @@ import SwiftUI
         } else if let snapshot {
           inspection.interpret("Read the shared window")
           result = try await describe(snapshot, query: query, profile: profile)
+        } else if WindowInput.visualQuestion(query) {
+          inspection.interpret("Look at the selected window image")
+          result = try await answerVisualQuestion(query, profile: profile, dictated: dictated)
         } else if ForegroundIntent.isFollowUp(query) {
           inspection.interpret("Continue the conversation")
           result = try await conversationReply(query, profile: profile)
@@ -740,7 +749,7 @@ import SwiftUI
     var lastAction: String?
     var progress = ScrollProgress()
     var profile = profile
-    let allowsSharedImage = profile.sendsDisplay && [.claude, .codex].contains(profile.provider)
+    let allowsSharedImage = profile.sendsDisplay && profile.supportsWindowImages
     if liveWindowName != nil || connectedTarget || destination?.acceptsForegroundInput == false {
       profile.vision = false
     }

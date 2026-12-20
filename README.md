@@ -200,7 +200,7 @@ CLI profiles use the tool’s active login. For Ollama, the default endpoint is 
 
 **Screen Recording** enables visual features. With **Read active window text** enabled, Apple Vision can extract text locally when an app exposes few controls. The selected model may receive that text.
 
-**Workspace → Share Window Live…** keeps one selected window available across tasks and follow-up questions. Choose **Stop Sharing Window** or say **Stop sharing** to end it. Capture stays on your Mac. When a step needs the latest view, the chosen provider can receive visible text, or a frame of that window with visual input enabled for Claude or Codex. **Share Snapshot…** attaches one still to a read-only question.
+**Workspace → Share Window Live…** keeps one selected window available across tasks and follow-up questions. Choose **Stop Sharing Window** or say **Stop sharing** to end it. An explicit visual question can send the latest frame of that window to Claude or Codex. If you haven’t shared a window, **Share Window & Answer** lets you pick one and resumes the question. **Share Snapshot…** attaches one still to a read-only question.
 
 **Full-display images** are a separate opt-in for Claude and Codex. Enabling this can send the entire primary display on each planning step, including unrelated windows.
 

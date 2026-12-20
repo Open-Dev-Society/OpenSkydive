@@ -750,6 +750,21 @@ import SwiftUI
     precondition(!passive.accessNeeded && !passive.screenSetup)
     precondition(WindowInput.observationOnly("what is on my screen"))
     precondition(!WindowInput.observationOnly("click play"))
+    let thumbnailQuestion = "Which of these YouTube thumbnails has someone holding a bag?"
+    precondition(WindowInput.visualQuestion(thumbnailQuestion))
+    precondition(!WindowInput.visualQuestion("What is a YouTube thumbnail?"))
+    precondition(!WindowInput.visualQuestion("Click the first thumbnail"))
+    let visualSession = Session()
+    let visualProfile = Profile(.claude)
+    precondition(visualProfile.supportsWindowImages && !visualProfile.sendsDisplay)
+    do {
+      _ = try await visualSession.answerVisualQuestion(thumbnailQuestion, profile: visualProfile, dictated: true)
+      throw Problem("A visual question ran without selecting a window.")
+    } catch {
+      guard let capture = visualSession.visualQuestionToShare, capture.query == thumbnailQuestion,
+        capture.profile == visualProfile.id, capture.dictated
+      else { throw error }
+    }
     var photo = Profile(.claude)
     precondition(!photo.sendsDisplay)
     photo.vision = true

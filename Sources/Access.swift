@@ -213,6 +213,20 @@ enum WindowInput {
         #"^(?:what|which|where|tell me|describe|look|see|read|summari[sz]e|explain|show me|can you see|point to)\b"#,
       options: [.regularExpression, .caseInsensitive]) != nil
   }
+
+  static func visualQuestion(_ request: String) -> Bool {
+    let text = Intent.clean(request).lowercased()
+    guard text.range(
+      of: #"^(?:(?:can|could|do) you )?(?:what|which|who|where|how many|is there|are there|describe|explain|look at|tell me|see)\b"#,
+      options: .regularExpression) != nil,
+      text.range(of: #"^what (?:is|are) (?:(?:a|an) )?(?:youtube )?(?:thumbnails?|photos?|images?|pictures?)$"#,
+        options: .regularExpression) == nil,
+      QuickCommand.parts(text).count == 1
+    else { return false }
+    return text.range(
+      of: #"\b(?:thumbnails?|photos?|pictures?|images?|illustrations?|faces?|colou?rs?|outfits?|wearing|looks? like|people (?:on|in)|you see|on (?:this|my|the) (?:screen|display)|(?:describe|look at) (?:this|the|my) (?:screen|window))\b"#,
+      options: .regularExpression) != nil
+  }
   // No control list is ever sent as a successful observation of a Mac window.
   static func usable(_ controls: [Control], app: String) -> Bool {
     controls.contains { usableControl($0, app: app) }

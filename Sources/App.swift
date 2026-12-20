@@ -61,11 +61,16 @@ import SwiftUI
     }
     session.present = { [weak self] kind, text in
       guard let self else { return }
-      if kind == .error && self.session.browserNeedsLiveShare {
+      if kind == .error, let question = self.session.visualQuestionToShare {
+        self.message.show(kind, text: text, action: ("Share Window & Answer", { [weak self] in
+          self?.message.hide()
+          self?.session.shareForQuestion(question)
+        }))
+      } else if kind == .error && self.session.browserNeedsLiveShare {
         self.message.show(kind, text: text, action: ("Share Window Live", { [weak self] in
           self?.message.hide()
           self?.session.share(live: true)
-        }))
+        }), quietRepeats: true)
       } else {
         self.message.show(kind, text: text)
       }

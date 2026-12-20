@@ -316,6 +316,7 @@ extension Session {
 
   func cancelActions() {
     discardPendingActions()
+    visualQuestionToShare = nil
     inFlight = []
     interrupt()
     cards.clear()

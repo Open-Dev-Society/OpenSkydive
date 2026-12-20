@@ -138,7 +138,7 @@ enum Planner {
   }
   static func chat(
     query: String, profile: Profile, preferences: String = "", history: [String] = [],
-    sharedWindow: Attachment? = nil
+    sharedWindow: Attachment? = nil, includeSharedImage: Bool = false
   ) async throws -> String
   {
     let observationRule = sharedWindow == nil
@@ -170,7 +170,7 @@ enum Planner {
       let step = try await external(
         String(prompt.prefix(12000)), profile: textProfile,
         rulesOverride: instruction + " Return kind answer, target 0, and the answer in value.",
-        attachment: profile.sendsDisplay ? try sharedWindow?.jpeg() : nil)
+        attachment: includeSharedImage && profile.supportsWindowImages ? try sharedWindow?.jpeg() : nil)
       guard step.kind == .answer else { throw Problem("I didn’t get a text answer. Try again.") }
       return step.value
     } catch Profile.ClaudeError.quota where SystemLanguageModel.default.isAvailable {

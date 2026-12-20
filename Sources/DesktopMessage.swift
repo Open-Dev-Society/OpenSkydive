@@ -15,12 +15,12 @@ import SwiftUI
     panel.contentView = nil
   }
 
-  func show(_ kind: Kind, text: String, action: (String, () -> Void)? = nil) {
+  func show(_ kind: Kind, text: String, action: (String, () -> Void)? = nil, quietRepeats: Bool = false) {
     guard !text.isEmpty else {
       hide()
       return
     }
-    if action != nil {
+    if quietRepeats {
       if let lastOffer, lastOffer.0 == text, Date().timeIntervalSince(lastOffer.1) < 25 { return }
       lastOffer = (text, .now)
     }

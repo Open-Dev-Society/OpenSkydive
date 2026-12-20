@@ -144,7 +144,7 @@ For a specific window, use the options in **Workspace**. Clicking and typing req
 
 ## See one window
 
-Choose **Workspace → Share Window Live…** and pick one window in the macOS picker. Ask “Explain this page,” then “Tell me more.” The assistant can use the window’s latest view and the preceding conversation. Choose **Stop Sharing Window** or say **Stop sharing** to end the capture. The latest frame stays in memory on your Mac. A model request can include recognized text, or the selected window’s image when visual input is enabled for Claude or Codex. System audio is excluded.
+Choose **Workspace → Share Window Live…** and pick one window in the macOS picker. Ask “What do you see in these thumbnails?” then “Tell me more.” With Claude or Codex selected, visual questions can send the latest image of that window with the request. With no live share, choose **Share Window & Answer** to pick a window and resume the question. Choose **Stop Sharing Window** or say **Stop sharing** to end the capture. System audio is excluded.
 
 Choose **Workspace → Share Snapshot…** to preview a still and attach it to your next question. Remove it with × or click the microphone and ask “Which controls are available here?”
 

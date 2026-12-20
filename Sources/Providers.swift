@@ -54,7 +54,8 @@ struct Profile: Identifiable, Codable, Equatable {
   var endpoint = ""
   var vision = false
   var local: Bool { provider == .device || provider == .swooplet }
-  var sendsDisplay: Bool { vision && (provider == .claude || provider == .codex || provider == .swooplet) }
+  var supportsWindowImages: Bool { provider == .claude || provider == .codex }
+  var sendsDisplay: Bool { vision && (supportsWindowImages || provider == .swooplet) }
   var title: String { name.isEmpty ? provider.rawValue : name }
   init(_ provider: Provider) {
     self.provider = provider
